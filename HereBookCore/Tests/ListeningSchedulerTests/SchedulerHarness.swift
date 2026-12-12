@@ -368,16 +368,17 @@ extension SchedulerHarness {
             allowsCellular: allowsCellular, isTaskAttached: taskAttached, isInBackground: inBackground)
     }
 
-    /// The end of chapter `chapter` of the test book (exclusive), as a download end.
+    /// The end of chapter `chapter` of the test book (exclusive), as a download end: a
+    /// position in the stored text, as every download position is (decision 121).
     func endOfChapter(_ chapter: Int) async throws -> TextPosition {
         let sentences = try await sentences(chapter: chapter)
-        return TextPosition(chapterIndex: chapter, utf16Offset: sentences.last!.sentence.range.upperBound)
+        return TextPosition(chapterIndex: chapter, utf16Offset: sentences.last!.storedRange.upperBound)
     }
 
-    /// A position just after sentence `sentence` of `chapter`.
+    /// A position just after sentence `sentence` of `chapter`, in the stored text.
     func position(after sentence: Int, chapter: Int = 0) async throws -> TextPosition {
         let sentences = try await sentences(chapter: chapter)
-        return TextPosition(chapterIndex: chapter, utf16Offset: sentences[sentence].sentence.range.upperBound)
+        return TextPosition(chapterIndex: chapter, utf16Offset: sentences[sentence].storedRange.upperBound)
     }
 
     func setDownload(_ demand: DownloadDemand?) async {

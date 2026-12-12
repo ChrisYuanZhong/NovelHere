@@ -6,7 +6,8 @@ import SwiftUI
 /// iOS 27 it sits at the bottom while active, above the keyboard), the number of hits so
 /// far, and the hits under their chapters' titles as they come, each with its match
 /// emphasized in its snippet. When the library stopped at its limit, the list says so.
-/// Choosing a hit goes to it with the match marked.
+/// Choosing a hit goes to it with the match marked: a hit's place and range are offsets of
+/// the shown text (decision 121), which is what `onChoose` takes here.
 struct BookSearchList: View {
     @Bindable var search: BookSearch
     let bookID: String

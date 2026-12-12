@@ -8,7 +8,10 @@ import UIKit
 /// `ReaderModel+Surface`, so the reading position, listening, bookmarks and what the sheets
 /// use stay in the model, apart from UIKit.
 ///
-/// Offsets are UTF-16 offsets into a chapter's display text.
+/// Offsets are UTF-16 offsets into a chapter's display text: the SHOWN text, with the book's
+/// text replacements applied (decision 121). The model converts at its own edge, with the
+/// map of the chapter the surface displays (`shownChapter`): what it saves and hands on is in
+/// the stored text.
 @MainActor
 protocol ReaderSurface: AnyObject {
     /// The type to set chapters in; a change lays the text out again at the same place.
@@ -68,6 +71,28 @@ protocol ReaderSurface: AnyObject {
 
     /// The sentence menu is up over the text: read-along leaves the text alone under it.
     var isMenuUp: Bool { get }
+
+    /// The chapter as the surface has it: the one drawn on screen, else the one made ready
+    /// for the current layout; nil for a chapter it holds neither way. Its `map` is the map
+    /// of the very text a place or a selection on screen is an offset of, and its
+    /// `textVersion` says whether that is still the book's text (decision 121).
+    func shownChapter(_ index: Int) -> ReaderChapter?
+
+    /// The book's shown text changed under the same stored text (a text replacement added,
+    /// changed or removed, decision 121). `place` is the reader's place in the new text: the
+    /// text is laid out again around it, as after a change of font (never only recolored: the
+    /// lines are other lines), the text of before staying on screen until the new one can be
+    /// drawn. A search hit waiting to be marked, the menu, a scrub and a chapter on its way go
+    /// with the old text; a rest of the old text is not reported once this was called.
+    ///
+    /// A replacement that changed nothing on screen moves nothing on screen: a chapter read
+    /// again and set exactly as it is drawn (`ReaderChapter.isSetLike`) keeps its lines and
+    /// pages (the scrolling text keeps its whole strip, untouched, when no chapter of it
+    /// changed; the pages come back from the engine as they were), and where the chapter on
+    /// screen did change, the place's line stays where it stands (the scrolling text) or
+    /// begins the page (the pages, cut anew around it). The listening sentence stays marked
+    /// on the same words of the text of before meanwhile (`ListeningMark.drawn`).
+    func textChanged(at place: TextPosition)
 
     /// The text is shown in pages (the reader's Play with no listening progress starts at the
     /// first sentence that starts on the page, `ReaderPlayStart`).

@@ -21,8 +21,8 @@ import UIKit
 /// the text, then the first line below the reading top. Scrolling and following are in
 /// `+Scrolling`, the strip and its chapters in `+Window`, what the reader's model asks in
 /// `+Surface`, the long-press menu in `+Selection`, VoiceOver in `+Accessibility`, the bottom
-/// bar's chapter scrubber in `+Scrub`, and the status bar's tap (to the chapter's start) in
-/// `+ChapterStart`.
+/// bar's chapter scrubber in `+Scrub`, the status bar's tap (to the chapter's start) in
+/// `+ChapterStart`, and a change of the book's text (decision 121) in `+TextChange`.
 final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     /// What a chapter not shown yet is awaited for, and where its text goes once it comes.
     enum TargetKind: Equatable {
@@ -42,6 +42,11 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         /// An explicit reveal (decisions 58, 69): once the chapter is shown, the text glides
         /// to the target from a screen short of it on the side it comes from.
         var glide: ReturnGlide.Travel?
+        /// A jump's or a layout's place after a change of the book's text (decision 121): the
+        /// screen y its line's top had in the text of before, where the new text shows it
+        /// again (`ScrollGeometry.offset(showing:lineAt:)`), so the line the reader was on
+        /// does not move. Nil: where its kind puts it.
+        var lineY: CGFloat?
     }
 
     /// A chapter's text being read for a layout.
@@ -96,6 +101,10 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     var keptJump = false
     /// A chapter on its way to the screen, and where its text goes.
     var target: Target?
+    /// The strip's chapters are being read again after a change of the book's text, to see
+    /// whether any of them changed (`+TextChange`, decision 121); nil otherwise.
+    var textCheck: TextCheck?
+    var textCheckCount = 0
     /// A search hit to mark once it is on screen, and the one marked now.
     var pendingMark: (chapter: Int, range: Range<Int>)?
     var flashing: (chapter: Int, range: Range<Int>)?
@@ -194,6 +203,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
 
     isolated deinit {
         for read in reading.values { read.task.cancel() }
+        textCheck?.task?.cancel()
         unmarking?.cancel()
         scrubLink?.invalidate()
         glideLink?.invalidate()
@@ -322,6 +332,10 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
             return
         }
         interruptScrub()
+        // A new layout reads every chapter anyway: it goes around the new text's place.
+        if let check = endTextCheck(), target == nil {
+            target = Target(position: check.target.position, kind: check.target.kind)
+        }
         keepPlaceOnScreen()
         layoutCount += 1
         for chapter in chapters.values { chapter.cancel() }
@@ -358,6 +372,9 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
             read.task.cancel()
             prepare(index, around: read.anchor)
         }
+        // The chapters read again after a change of the book's text are read in the new
+        // colors (the read in the old ones gives nothing any more).
+        startTextCheck()
     }
 
     /// Scroll (Infinite) or Scroll, from the appearance. Joining lets the window grow;
@@ -437,7 +454,17 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         let old = listening
         listening = sentence
         guard old != sentence else { return }
-        redraw([old, sentence].compactMap { $0.map { ($0.chapterIndex, $0.utf16Range) } })
+        redraw([old, sentence].compactMap { $0.map(onStrip).map { ($0.chapterIndex, $0.utf16Range) } })
+    }
+
+    /// The sentence where the chapter the strip draws has it (`ListeningMark.drawn`, decision
+    /// 121): what is marked on the strip's lines and measured against them. After a change
+    /// of the book's text the strip of before stays on screen until the new text is laid
+    /// out, while the reader's mark is already placed in the new text; the strip keeps the
+    /// mark on the same words, and reads on from them, meanwhile. A sentence of a chapter
+    /// not in the strip stays as it came.
+    func onStrip(_ sentence: ListeningMark) -> ListeningMark {
+        sentence.drawn(in: blocks[sentence.chapterIndex]?.chapter)
     }
 
     /// The book's joined chapters, read again when its chapter count changes (the books'
@@ -479,7 +506,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     func marks(for chapter: Int) -> PageMarks {
         let selection = sentenceMenu.selection
         return PageMarks(
-            listening: listening, chapter: chapter, mark: flashing?.chapter == chapter ? flashing?.range : nil,
+            listening: listening.map(onStrip), chapter: chapter, mark: flashing?.chapter == chapter ? flashing?.range : nil,
             selection: selection?.chapterIndex == chapter ? selection?.range : nil)
     }
 

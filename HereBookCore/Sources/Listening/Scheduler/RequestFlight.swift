@@ -66,6 +66,10 @@ struct RequestFlight: Sendable {
     /// Its fingerprint stopped being current and it gave up its limiter class slot
     /// (`KeyLimiter.Slot.yieldClassSlot`, design-2 §1.5).
     var classSlotYielded = false
+    /// The shown text of its book changed while it was in flight (`BookTextChange
+    /// .textChanged`, decision 121): `piece.sentenceRange` counts in the sentences it was
+    /// planned from, which may no longer be the chapter's (`matches`).
+    var plannedBeforeTextChange = false
 
     /// The speed the audio is made at (the SSML prosody rate), 1 without one: the pause
     /// thresholds of the analysis are divided by it above 1× (design-2 §1.7).
@@ -87,7 +91,77 @@ struct RequestFlight: Sendable {
             createdAt: .distantPast)
     }
 
-    /// `ChapterAudio.arriving` for this response, while it arrives.
+    /// Whether `piece.sentenceRange` names the same sentences in `current`, the chapter's
+    /// sentences as they are now, as in the sentences the piece was planned from (decision
+    /// 121): each at the same place in the stored text, with the same TTS text. Always for a
+    /// flight no text change passed over: its indices are the chapter's.
+    ///
+    /// After a change of the book's text replacements the chapter may be split otherwise,
+    /// and an index of the old split names another sentence, or none; or a sentence may stand
+    /// where it stood and say something else. For a flight that does not match, nothing is
+    /// recorded under its indices when it settles (`SynthesisScheduler.indicesHold`), and
+    /// what it is bringing is counted sentence by sentence (`sentencesInFlight(in:)`). Its
+    /// audio is stored all the same and serves, by hash, the sentences that kept their text.
+    func matches(_ current: [TTSSentence]) -> Bool {
+        guard plannedBeforeTextChange else { return true }
+        return namesSameSentences(current) && piece.sentenceRange.allSatisfy { sentences[$0].hash == current[$0].hash }
+    }
+
+    /// Whether `piece.sentenceRange` names, in `current`, sentences at the same places in
+    /// the stored text as the ones the piece was planned from, whatever they say now: the
+    /// chapter is split there as it was (decision 121). What playback is told of an arriving
+    /// response goes by this (`arriving(in:)`), as the coordinator's own test of a split does
+    /// (`BookSession.isOfSplit`). Always for a flight no text change passed over.
+    func namesSameSentences(_ current: [TTSSentence]) -> Bool {
+        guard plannedBeforeTextChange else { return true }
+        guard piece.sentenceRange.upperBound <= current.count, piece.sentenceRange.upperBound <= sentences.count else {
+            return false
+        }
+        return piece.sentenceRange.allSatisfy { sentences[$0].storedRange == current[$0].storedRange }
+    }
+
+    /// The sentences of `current`, the chapter's sentences as they are now, that this
+    /// request is bringing audio for: `piece.sentenceRange` when it still names them
+    /// (`matches`); else those inside the piece's range of the stored text that say what a
+    /// sentence of the piece says (by TTS-text hash, as stored audio serves sentences;
+    /// decision 121). Planning counts them as on their way, so text whose audio is coming is
+    /// not bought a second time under its new indices. A sentence in that range whose text
+    /// changed is not among them: this request will never bring its audio, so it is a hole
+    /// at once and is bought without waiting for the old request to end. They need not be
+    /// next to each other, hence a set.
+    func sentencesInFlight(in current: [TTSSentence]) -> RangeSet<Int> {
+        if matches(current) { return RangeSet(piece.sentenceRange) }
+        let bringing = Set(piece.sentenceRange.clamped(to: 0..<sentences.count).map { sentences[$0].hash })
+        var lower = 0
+        while lower < current.count, current[lower].storedRange.lowerBound < piece.utf16Range.lowerBound { lower += 1 }
+        var result = RangeSet<Int>()
+        var index = lower
+        while index < current.count, current[index].storedRange.upperBound <= piece.utf16Range.upperBound {
+            if bringing.contains(current[index].hash) { result.insert(contentsOf: index..<index + 1) }
+            index += 1
+        }
+        return result
+    }
+
+    /// `arriving`, when the piece's sentence indices still name sentences at the same places
+    /// of the stored text in `current`, the chapter's sentences as they are now
+    /// (`namesSameSentences`); nil for a flight planned on another split of the chapter,
+    /// whose audio playback would say under other sentences.
+    ///
+    /// A change that only reworded a sentence of the piece keeps it announced (decision
+    /// 121): playback may be playing this very response, and a piece being stored is never
+    /// left out of what it is told (`PlaybackCoordinator.updateQueuedRuns` would take the
+    /// item for one whose piece was not kept, and say a sentence twice). What plays out of it
+    /// says the old wording once, as everything queued does when a text replacement leaves
+    /// the sentences where they are; an item of it not yet started is assembled again when
+    /// the response has settled and the reworded sentence is a hole, which the scheduler
+    /// buys meanwhile (`sentencesInFlight(in:)`).
+    func arriving(in current: [TTSSentence]) -> ArrivingPiece? {
+        namesSameSentences(current) ? arriving : nil
+    }
+
+    /// `ChapterAudio.arriving` for this response, while it arrives. Its sentence indices are
+    /// those of the sentences it was planned from: `arriving(in:)` for what playback is told.
     var arriving: ArrivingPiece? {
         guard isArriving, let sink else { return nil }
         return ArrivingPiece(

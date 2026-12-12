@@ -164,6 +164,11 @@ extension SynthesisScheduler {
         var next: [UInt64] = []
         for (index, loaded) in chain.enumerated() {
             let view = view(of: loaded, voices: voices)
+            // The chapter's flights of those voices, oldest first, with what each brings.
+            let carried = flights.values
+                .filter { $0.chapter == loaded.key && fingerprints.contains($0.config.fingerprint) }
+                .sorted { $0.id < $1.id }
+                .map { (id: $0.id, sentences: $0.sentencesInFlight(in: view.sentences)) }
             var sentence = index == 0 && loaded.key.chapterIndex == demand.playhead.chapterIndex
                 ? max(demand.playhead.sentenceIndex, 0) : 0
             while sentence < view.sentences.count {
@@ -172,13 +177,14 @@ extension SynthesisScheduler {
                     sentence += 1
                     continue
                 }
-                let carrying = flights.values.filter {
-                    $0.chapter == loaded.key && fingerprints.contains($0.config.fingerprint)
-                        && $0.piece.sentenceRange.contains(sentence)
-                }
-                guard let flight = carrying.min(by: { $0.id < $1.id }) else { return next }
-                if !next.contains(flight.id) { next.append(flight.id) }
-                sentence = max(sentence + 1, flight.piece.sentenceRange.upperBound)
+                // The first of them that brings this sentence, and how far it brings without
+                // a break (`RequestFlight.sentencesInFlight(in:)`).
+                guard let (flight, run) = carried.lazy
+                    .compactMap({ carried in carried.sentences.ranges.first { $0.contains(sentence) }.map { (carried.id, $0) } })
+                    .first
+                else { return next }
+                if !next.contains(flight) { next.append(flight) }
+                sentence = max(sentence + 1, run.upperBound)
             }
         }
         return next
@@ -531,7 +537,9 @@ extension SynthesisScheduler {
     func view(of loaded: LoadedChapter, voices: [ConfigRoster.Usable]) -> ChapterView {
         var byFingerprint: [VoiceFingerprint: RangeSet<Int>] = [:]
         for flight in flights.values where flight.chapter == loaded.key {
-            byFingerprint[flight.config.fingerprint, default: RangeSet()].insert(contentsOf: flight.piece.sentenceRange)
+            // In the chapter's sentences as they are now (decision 121, `RequestFlight.sentencesInFlight(in:)`).
+            byFingerprint[flight.config.fingerprint, default: RangeSet()]
+                .formUnion(flight.sentencesInFlight(in: loaded.sentences))
         }
         return ChapterView(
             chapter: loaded.key, sentences: loaded.sentences,
@@ -547,34 +555,83 @@ extension SynthesisScheduler {
             isLocalOnly: demand.voice == .onDevice || activeConfigID == nil, playsFromAbove: loaded.playsFromAbove)
     }
 
+    /// The book's outline, read once and kept until a `BookTextChange` names the book. One
+    /// read while such a change passed is not kept, and is read again (`sentences(of:)`).
     private func outline(_ bookID: String) async -> BookOutline? {
-        if let outline = plans.outlines[bookID] { return outline }
-        let outline: BookOutline
-        do {
-            outline = try await dependencies.bookText.outline(bookID: bookID)
-        } catch {
-            noteTextReadFailed(error)
-            return nil
+        while true {
+            if let outline = plans.outlines[bookID] { return outline }
+            let generation = textGeneration
+            let outline: BookOutline
+            do {
+                outline = try await dependencies.bookText.outline(bookID: bookID)
+            } catch {
+                noteTextReadFailed(error)
+                return nil
+            }
+            guard generation == textGeneration else { continue }
+            textReadFailureRecorded = false
+            plans.store(outline)
+            return outline
         }
-        textReadFailureRecorded = false
-        plans.store(outline)
-        return outline
     }
 
+    /// The chapter's sentences, read once and kept until a `BookTextChange` names the book.
+    ///
+    /// The scheduler is reentrant at the read: a change of the book's text (decision 121: a
+    /// text replacement may split the chapter otherwise) can be handled while it waits, and
+    /// the chapter that comes back may have been served before the change. Kept, it would be
+    /// planned, announced and recorded in the indices of a split the coordinator no longer
+    /// holds, which refuses all audio of it (`BookSession.isOfSplit`), until the next
+    /// change. So a chapter read across a change (`textGeneration`) is not kept and is read
+    /// again, as the download's chapters are (`downloadGeneration`); once per change, so it
+    /// ends.
     private func sentences(of chapter: ChapterKey) async -> [TTSSentence]? {
-        let key = ChapterPlans.TextKey(chapter: chapter, speaksTitle: demand.speaksChapterTitles)
-        if let sentences = plans.sentences(for: key) { return sentences }
-        let prepared: PreparedChapter
-        do {
-            prepared = try await dependencies.bookText.chapter(bookID: chapter.bookID, index: chapter.chapterIndex)
-        } catch {
-            noteTextReadFailed(error)
-            return nil
+        while true {
+            let key = ChapterPlans.TextKey(chapter: chapter, speaksTitle: demand.speaksChapterTitles)
+            if let sentences = plans.sentences(for: key) { return sentences }
+            let generation = textGeneration
+            let prepared: PreparedChapter
+            do {
+                prepared = try await dependencies.bookText.chapter(bookID: chapter.bookID, index: chapter.chapterIndex)
+            } catch {
+                noteTextReadFailed(error)
+                return nil
+            }
+            guard generation == textGeneration else { continue }
+            textReadFailureRecorded = false
+            let sentences = prepared.sentences(speakingTitle: key.speaksTitle)
+            plans.store(sentences, for: key)
+            alignPlayhead()
+            return sentences
         }
-        textReadFailureRecorded = false
-        let sentences = prepared.sentences(speakingTitle: key.speaksTitle)
-        plans.store(sentences, for: key)
-        return sentences
+    }
+
+    /// Puts `demand.playhead` on the sentence that holds the stored place the coordinator
+    /// gave with it (`ListeningDemand.playheadStoredOffset`, decision 121), when the index
+    /// does not name a sentence that starts there in the chapter's sentences as the scheduler
+    /// holds them: the two sides hold other splits of the chapter for a moment after a text
+    /// replacement changed, whichever hears of it first, and an index of the one names
+    /// another sentence in the other. Planning, the buffer level, the ranking of flights and
+    /// retention then count from the sentence the listener is at, not from one some sentences
+    /// before or after it. By the coordinator's own rule
+    /// (`PreparedChapter.sentenceIndex(in:containingStored:)`), so both agree once both hold
+    /// the new split. Nothing to do while the index and the place agree, which is always but
+    /// in that moment, nor before the chapter's sentences are read (`sentences(of:)` calls
+    /// this when they are).
+    func alignPlayhead() {
+        guard let bookID = demand.bookID, let offset = demand.playheadStoredOffset else { return }
+        let key = ChapterPlans.TextKey(
+            chapter: ChapterKey(bookID: bookID, chapterIndex: demand.playhead.chapterIndex),
+            speaksTitle: demand.speaksChapterTitles)
+        guard let sentences = plans.sentences[key] else { return }
+        let index = demand.playhead.sentenceIndex
+        if sentences.indices.contains(index) {
+            guard sentences[index].storedRange.lowerBound != offset else { return }
+        } else if index >= sentences.count, offset >= sentences.last?.storedRange.upperBound ?? 0 {
+            // Past the chapter's last sentence in both.
+            return
+        }
+        demand.playhead.sentenceIndex = PreparedChapter.sentenceIndex(in: sentences, containingStored: offset) ?? 0
     }
 
     /// Planning buys nothing for text it cannot read. The catalog or the text file failing

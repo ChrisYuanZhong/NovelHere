@@ -29,13 +29,13 @@ import Testing
             #expect(piece.characterCount <= piece.sizeLimit || spoken.count == 1, sourceLocation: sourceLocation)
             #expect(piece.sizeLimit <= planner.requestSize, sourceLocation: sourceLocation)
             #expect(
-                piece.utf16Range == sentences[piece.sentenceRange.lowerBound].sentence.range.lowerBound
-                    ..< sentences[piece.sentenceRange.upperBound - 1].sentence.range.upperBound,
+                piece.utf16Range == sentences[piece.sentenceRange.lowerBound].storedRange.lowerBound
+                    ..< sentences[piece.sentenceRange.upperBound - 1].storedRange.upperBound,
                 sourceLocation: sourceLocation
             )
             #expect(
                 piece.sentences == spoken.map {
-                    StoredPiece.SentenceEntry(utf16Range: sentences[$0].sentence.range, hash: sentences[$0].hash!)
+                    StoredPiece.SentenceEntry(utf16Range: sentences[$0].storedRange, hash: sentences[$0].hash!)
                 },
                 sourceLocation: sourceLocation
             )
@@ -256,6 +256,54 @@ import Testing
         // Skipped sentences ride along.
         let gaps = PiecePlanner(sentences: syntheticSentences([8, 9, 136, 9, 20], skipped: [1, 3]), requestSize: 300)
         #expect(gaps.firstPiece(in: 0..<5, maxCharacters: 60, minimumCharacters: 30)?.sentenceRange == 0..<4)
+    }
+
+    /// Decision 121: what a piece records is persisted, so it is in the stored text, whatever
+    /// the text replacements make of the shown text.
+    @Test func piecesRecordStoredRanges() throws {
+        var rng = SplitMix64(seed: 118)
+        let body = randomChapterText(paragraphs: 40, using: &rng)
+        let text = "张三慢慢地走进了那间屋子。\n求收藏！求打赏！\n" + body
+        let plain = ttsSentences(for: text)
+        let rules = [
+            ReplacementRule(pattern: "张三", replacement: "张三丰道长", scope: .displayAndTTS),
+            ReplacementRule(pattern: "^求收藏.*$", replacement: "", isRegex: true, scope: .displayAndTTS),
+        ]
+        let (chapter, sentences) = shownSentences(for: text, rules: rules)
+        // The first sentence grew by three units, and the second paragraph (8 units and its
+        // line break) is gone with its sentences.
+        #expect(chapter.content.text.utf16.count == text.utf16.count + 3 - 9)
+        let gone = plain.filter { $0.sentence.paragraphIndex == 1 }.count
+        #expect(gone >= 1 && plain[0].sentence.paragraphIndex == 0 && plain[1].sentence.paragraphIndex == 1)
+        #expect(sentences.count == plain.count - gone)
+        #expect(zip(sentences.dropFirst(), plain.dropFirst(1 + gone)).allSatisfy {
+            $0.sentence.range != $1.sentence.range && $0.storedRange == $1.sentence.range && $0.hash == $1.hash
+        })
+        #expect(sentences[0].storedRange == plain[0].sentence.range)
+        #expect(sentences[0].hash != plain[0].hash)
+
+        let planner = PiecePlanner(sentences: sentences, requestSize: 300)
+        let pieces = planner.plan(hole: 0..<sentences.count)
+        #expect(pieces.count > 3)
+        checkPartition(pieces, hole: 0..<sentences.count, planner: planner)
+        // The first piece starts at the start of the stored chapter and reaches over the
+        // deleted paragraph; the last ends where the stored chapter does.
+        #expect(pieces[0].utf16Range.lowerBound == 0)
+        #expect(pieces[0].utf16Range.upperBound == sentences[pieces[0].sentenceRange.upperBound - 1].storedRange.upperBound)
+        #expect(try #require(pieces.last).utf16Range.upperBound == text.utf16.count)
+        // Apart from the changed first sentence, the entries are those the chapter has
+        // without any rule: same stored ranges, same hashes.
+        let entries = pieces.flatMap(\.sentences)
+        let plainEntries = plain.filter { $0.sentence.paragraphIndex != 1 }.compactMap { sentence in
+            sentence.hash.map { StoredPiece.SentenceEntry(utf16Range: sentence.sentence.range, hash: $0) }
+        }
+        #expect(Array(entries.dropFirst()) == Array(plainEntries.dropFirst()))
+        #expect(entries[0].utf16Range == plainEntries[0].utf16Range)
+        #expect(entries[0].hash != plainEntries[0].hash)
+        // The same holds for one piece planned alone.
+        let first = try #require(planner.firstPiece(in: 1..<sentences.count, maxCharacters: 80))
+        #expect(first.utf16Range.lowerBound == sentences[1].storedRange.lowerBound)
+        #expect(first.sentences.first?.utf16Range == sentences[1].storedRange)
     }
 
     @Test func latencyModelArithmetic() {

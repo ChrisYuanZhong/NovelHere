@@ -5,10 +5,12 @@ import TTSPlanning
 ///
 /// Implemented in the app by an adapter over `Storage.ReplacementRuleRepository` (in the
 /// `Listening` facade) and by in-memory fakes in tests. Called by `BookLibrary` when it
-/// prepares a chapter whose book has no rules loaded since the last `rulesChanged`.
+/// serves a chapter, shown (`shownChapter`, `displayChapter`) or prepared (`chapter`),
+/// before any rules were loaded, and once by every `rulesChanged`.
 ///
 /// Invariant: returns every rule, enabled or not, global or per book, in the user's order;
-/// the library keeps the ones `TTSTextPipeline(rules:bookID:)` keeps.
+/// the library keeps the ones `TextReplacer(rules:bookID:)` (text rules, decision 121) and
+/// `TTSTextPipeline(rules:bookID:)` (pronunciation rules) keep.
 public protocol ReplacementRuleSource: Sendable {
     func replacementRules() async throws -> [ReplacementRule]
 }

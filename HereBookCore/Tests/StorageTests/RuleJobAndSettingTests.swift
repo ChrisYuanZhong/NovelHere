@@ -42,6 +42,8 @@ import TTSPlanning
         #expect(try await database.replacementRules.all() == [first, second])
     }
 
+    /// Decision 121: the named rules change places among themselves; a rule not named keeps
+    /// its place.
     @Test func rulesCanBeReorderedAndRemoved() async throws {
         let database = try makeLibrary()
         let rules = ["a", "b", "c"].map { ReplacementRule(pattern: $0, replacement: "x") }
@@ -49,13 +51,80 @@ import TTSPlanning
             try await database.replacementRules.save(rule)
         }
         try await database.replacementRules.reorder([rules[2].id, UUID(), rules[0].id])
-        #expect(try await database.replacementRules.all().map(\.pattern) == ["c", "a", "b"])
+        #expect(try await database.replacementRules.all().map(\.pattern) == ["c", "b", "a"])
+        try await database.replacementRules.reorder([rules[1].id, rules[2].id, rules[0].id, rules[1].id])
+        #expect(try await database.replacementRules.all().map(\.pattern) == ["b", "c", "a"])
         try await database.replacementRules.remove(id: rules[0].id)
         try await database.replacementRules.remove(id: UUID())
-        #expect(try await database.replacementRules.all().map(\.pattern) == ["c", "b"])
+        #expect(try await database.replacementRules.all().map(\.pattern) == ["b", "c"])
         // A new rule goes last, also after a reorder.
         try await database.replacementRules.save(ReplacementRule(pattern: "d", replacement: "x"))
-        #expect(try await database.replacementRules.all().map(\.pattern) == ["c", "b", "d"])
+        #expect(try await database.replacementRules.all().map(\.pattern) == ["b", "c", "d"])
+        // One rule, or none that exists, has no one to change places with.
+        try await database.replacementRules.reorder([rules[2].id])
+        try await database.replacementRules.reorder([UUID()])
+        try await database.replacementRules.reorder([])
+        #expect(try await database.replacementRules.all().map(\.pattern) == ["b", "c", "d"])
+    }
+
+    /// Decision 121: a book's rules are arranged in the places they hold; the rules for
+    /// every book and another book's rules stay where they are, before and between them.
+    @Test func reorderInBookPermutesOnlyItsSlots() async throws {
+        let database = try makeLibrary()
+        let rules = [
+            ReplacementRule(pattern: "g1", replacement: "x"),
+            ReplacementRule(pattern: "one-a", replacement: "x", bookID: "book-1"),
+            ReplacementRule(pattern: "two-a", replacement: "x", bookID: "book-2"),
+            ReplacementRule(pattern: "one-b", replacement: "x", scope: .displayAndTTS, bookID: "book-1"),
+            ReplacementRule(pattern: "g2", replacement: "x"),
+            ReplacementRule(pattern: "one-c", replacement: "x", bookID: "book-1"),
+        ]
+        for rule in rules {
+            try await database.replacementRules.save(rule)
+        }
+        try await database.replacementRules.reorder([rules[5].id, rules[1].id, rules[3].id])
+        #expect(try await database.replacementRules.all().map(\.pattern) == ["g1", "one-c", "two-a", "one-a", "g2", "one-b"])
+        #expect(
+            try await database.replacementRules.rules(forBook: "book-2").map(\.pattern) == ["g1", "two-a", "g2"])
+        // A part of the book's rules (one section of its page): only those change places.
+        try await database.replacementRules.reorder([rules[1].id, rules[5].id])
+        #expect(try await database.replacementRules.all().map(\.pattern) == ["g1", "one-a", "two-a", "one-c", "g2", "one-b"])
+        // The rule itself is as it was saved.
+        #expect(try await database.replacementRules.all()[5] == rules[3])
+    }
+
+    /// Rows that share a `sortOrder` (written by hand, or by an older build) each hold a
+    /// place of their own once the rules are arranged.
+    @Test func reorderGivesRowsThatShareAPlaceOneEach() async throws {
+        let database = try makeLibrary()
+        let rules = ["a", "b", "c"].map { ReplacementRule(pattern: $0, replacement: "x") }
+        for rule in rules {
+            try await database.replacementRules.save(rule)
+        }
+        try database.execute("UPDATE replacementRule SET sortOrder = 7")
+        #expect(try await database.replacementRules.all().map(\.pattern) == ["a", "b", "c"])
+        try await database.replacementRules.reorder([rules[1].id, rules[0].id])
+        #expect(try await database.replacementRules.all().map(\.pattern) == ["b", "a", "c"])
+    }
+
+    /// Decision 121: a book's Replacements page follows its own rules only.
+    @Test func observeOwnedByIgnoresOtherBooks() async throws {
+        let database = try makeLibrary()
+        var own = database.replacementRules.observe(ownedBy: "book-1").makeAsyncIterator()
+        #expect(await own.next() == [])
+        let first = ReplacementRule(pattern: "a", replacement: "x", bookID: "book-1")
+        let second = ReplacementRule(pattern: "b", replacement: "", scope: .displayAndTTS, bookID: "book-1")
+        try await database.replacementRules.save(first)
+        #expect(await own.next() == [first])
+        // A rule for every book and another book's rule are not the book's own.
+        try await database.replacementRules.save(ReplacementRule(pattern: "g", replacement: "x"))
+        try await database.replacementRules.save(ReplacementRule(pattern: "o", replacement: "x", bookID: "book-2"))
+        try await database.replacementRules.save(second)
+        #expect(await own.next() == [first, second])
+        try await database.replacementRules.reorder([second.id, first.id])
+        #expect(await own.next() == [second, first])
+        try await database.replacementRules.remove(id: first.id)
+        #expect(await own.next() == [second])
     }
 
     @Test func aBookGetsTheGlobalRulesAndItsOwn() async throws {

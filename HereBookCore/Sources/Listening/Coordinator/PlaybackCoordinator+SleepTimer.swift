@@ -124,6 +124,7 @@ extension PlaybackCoordinator {
             let readerPlace = readerBookID == bookID ? readingPlace(of: bookID) : nil
             let (write, reading) = await clearListeningPosition(bookID: bookID, readerPlace: readerPlace)
             if readerPlace == nil, let at = write ?? reading { readingPlace = (bookID, at) }
+            heldTextAnchor = nil
             book?.hasListeningPosition = false
             book?.resumedAt = nil
         }

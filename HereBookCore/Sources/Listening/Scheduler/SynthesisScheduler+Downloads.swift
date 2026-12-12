@@ -543,7 +543,7 @@ extension SynthesisScheduler {
         // bought twice in the gap between the reads.
         var inFlight = RangeSet<Int>()
         for flight in flights.values where flight.chapter == chapter && fingerprints.contains(flight.config.fingerprint) {
-            inFlight.insert(contentsOf: flight.piece.sentenceRange)
+            inFlight.formUnion(flight.sentencesInFlight(in: sentences))
         }
         guard let audio = await downloadVoiceAudio(chapter, fingerprints: fingerprints, sentences: sentences),
               let current = audio[config.fingerprint] else { return nil }

@@ -1,8 +1,9 @@
 /// Values kept within a budget of cost units, the least recently used going first.
 ///
-/// `BookLibrary` keeps four: prepared chapters (cost: estimated bytes, budget:
-/// `cacheBudgetBytes`), and memory-mapped text files, opened EPUBs and outlines (cost 1
-/// each, budget: how many books). A value inside the actor; not shared.
+/// `BookLibrary` keeps five: prepared chapters (cost: estimated bytes, budget:
+/// `cacheBudgetBytes`), shown chapters (the same, budget: `shownBudgetBytes`), and
+/// memory-mapped text files, opened EPUBs and outlines (cost 1 each, budget: how many
+/// books). A value inside the actor; not shared.
 ///
 /// Invariant: `totalCost <= budget` after every call, unless the one value kept costs more
 /// than the whole budget: such a value is kept alone, as the most recently used, because

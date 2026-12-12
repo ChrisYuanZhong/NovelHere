@@ -14,7 +14,7 @@ import TXTImport
 /// One per process, made by the `Listening` facade with `Application Support/Books` as its
 /// root. Called by the facade (import, re-import, delete, covers, rule changes), by the
 /// scheduler and the coordinator through `BookTextSource`, and by the reader through
-/// `displayChapter` and `resource`. The book list itself is observed in Storage
+/// `shownChapter` / `displayChapter` and `resource`. The book list itself is observed in Storage
 /// (`BookRepository.observeBooks`).
 ///
 /// Invariants:
@@ -40,12 +40,23 @@ import TXTImport
 /// - **Outlines** of the `outlineLimit` most recently asked books are kept: a running
 ///   download asks for them once per stored piece. Book and chapter rows change only here
 ///   (import, re-import, restyle, delete), and each of those drops the book's.
-/// - **TTS text** is `PreparedChapter.pipeline(rules:bookID:)` over the user's rules from
-///   `ReplacementRuleSource` (the frozen built-in rules, then the book's and the global
-///   rules; "显示 + 朗读" rules apply to TTS text only, the display text being frozen). The
-///   rules are loaded once and kept until `rulesChanged`; when they cannot be loaded no
-///   chapter is served (`.storage`), never one with the built-in rules alone, whose other
-///   TTS text would mean other hashes and audio bought again.
+/// - **Shown text** (decision 121) is the stored chapter with the book's enabled text
+///   ("显示 + 朗读") rules applied (`TextReplacer`), served with its `OffsetMap` to the
+///   stored text (`shownChapter`); the reader shows it and `chapter` prepares from the same
+///   one. Nothing stored changes: the outline, the hashes and every persisted position stay
+///   in stored coordinates. The replacer never runs on the actor: a chapter is replaced in
+///   a task of its own, shared by the requests that wait for it, and kept (up to
+///   `shownBudgetBytes`) only when the rules it was made with are still the ones in effect
+///   (`shownGeneration`). A book without text rules is served as stored, with nothing kept.
+///   A rule that runs out of `replacementBudget` in a chapter is left out of the whole book
+///   until its text rules change (`stalledRules`), so that the text does not depend on
+///   which chapter was slow; it stays out across launches (`StalledRulesFile`), so that the
+///   text does not depend on which chapters this launch has reached either.
+/// - **TTS text** is `PreparedChapter.pipeline(rules:bookID:)` over the shown sentences (the
+///   frozen built-in rules, then the book's and the global pronunciation rules). The rules
+///   come from `ReplacementRuleSource`, are loaded once and kept until `rulesChanged`; when
+///   they cannot be loaded no chapter is served (`.storage`), never one with the built-in
+///   rules alone, whose other text would mean other hashes and audio bought again.
 /// - **Deleting** is `BookAudioRemoving.removeAudio(ofBook:)`, then
 ///   `BookCatalog.deleteBook`, then the directory, then `BookTextChange.bookRemoved`. The
 ///   caller has stopped playback and scheduling for the book before (`SynthesisScheduling
@@ -59,6 +70,14 @@ public actor BookLibrary: BookTextSource {
     static let openedSourceLimit = 2
     /// Books whose outline is kept.
     static let outlineLimit = 8
+    /// Shown chapters kept in memory (those a text rule changed; the others are the stored
+    /// text itself).
+    static let shownBudgetBytes = 8 << 20
+    /// How long one regex text rule may run in one chapter before it is left out of the
+    /// book (decision 121): the time the rule itself runs (`MatchingBudget`), not time on
+    /// the wall, so a suspended app or a busy device leaves no rule out. Generous: the work
+    /// is off the actor, and a rule the editor accepted stays far under it.
+    public static let defaultReplacementBudget: Duration = .seconds(2)
 
     let root: URL
     let catalog: any BookCatalog
@@ -66,6 +85,7 @@ public actor BookLibrary: BookTextSource {
     let audio: any BookAudioRemoving
     let dates: any DateSource
     let cacheBudgetBytes: Int
+    let replacementBudget: Duration
     let layout: LibraryLayout
     let broadcaster = StreamBroadcaster<BookTextChange>()
     let sourceHashes = SourceHashIndex()
@@ -82,13 +102,43 @@ public actor BookLibrary: BookTextSource {
     var loadedRules: [ReplacementRule]?
     /// Counts `rulesChanged` calls, so that rules loaded across one are loaded again.
     var rulesGeneration = 0
+    /// True from a `rulesChanged` whose load failed, which took away rules that chapters had
+    /// been served under, until rules are loaded again: that load is announced as
+    /// `.textChanged(nil)` whoever makes it, since what the readers still hold is of the
+    /// rules before (decision 121).
+    var rulesLost = false
+    /// The last `rulesChanged` still at work, each waiting for the one before it; and how
+    /// many have not finished. Rule changes are applied one at a time, in the order asked.
+    var ruleChange: Task<Void, Never>?
+    var pendingRuleChanges = 0
+
+    /// Chapters a text rule changed, as shown (decision 121).
+    var shownChapters = RecentlyUsed<ChapterKey, ServedChapter>(budget: BookLibrary.shownBudgetBytes)
+    /// Chapters being replaced off the actor, each with the `shownGeneration` it started in.
+    var showing: [ChapterKey: ShownFlight] = [:]
+    /// Counts every change of what a shown chapter is made from: a book's text rules, the
+    /// rules left out of it, its stored text. A chapter replaced across one is made again,
+    /// never kept or served.
+    var shownGeneration = 0
+    /// The compiled text rules of the books asked for since the rules were last loaded.
+    var replacers: [String: TextReplacer] = [:]
+    /// The text rules left out of a book because they ran out of time in one of its
+    /// chapters, until the book's text rules change. No entry: not asked yet since the
+    /// launch (or since they were last forgotten), and read from the book's
+    /// `StalledRulesFile` when first needed (`leftOutRules`); an empty one: none.
+    var stalled: [String: Set<UUID>] = [:]
+    /// For tests: awaited off the actor before a chapter is replaced, to hold a replacement
+    /// in flight.
+    var beforeReplacing: (@Sendable (ChapterKey) async -> Void)?
 
     /// - Parameters:
     ///   - root: `Application Support/Books`, created when missing. Backed up (PLAN 11).
     ///   - dates: stamps `BookRecord.importedAt`.
+    ///   - replacementBudget: see `defaultReplacementBudget`; tests pass a short one.
     public init(
         root: URL, catalog: any BookCatalog, rules: any ReplacementRuleSource, audio: any BookAudioRemoving,
-        dates: any DateSource, cacheBudgetBytes: Int = BookLibrary.defaultCacheBudgetBytes
+        dates: any DateSource, cacheBudgetBytes: Int = BookLibrary.defaultCacheBudgetBytes,
+        replacementBudget: Duration = BookLibrary.defaultReplacementBudget
     ) {
         self.root = root
         self.catalog = catalog
@@ -96,6 +146,7 @@ public actor BookLibrary: BookTextSource {
         self.audio = audio
         self.dates = dates
         self.cacheBudgetBytes = cacheBudgetBytes
+        self.replacementBudget = replacementBudget
         layout = LibraryLayout(root: root)
         preparedChapters = RecentlyUsed(budget: cacheBudgetBytes)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -257,7 +308,7 @@ public actor BookLibrary: BookTextSource {
         if BookFiles.isPlainName(id) {
             LibraryFiles.remove(layout.directory(ofBook: id))
         }
-        dropCaches(ofBook: id)
+        forgetBook(id)
         broadcaster.yield(.bookRemoved(bookID: id))
     }
 
@@ -285,8 +336,19 @@ public actor BookLibrary: BookTextSource {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
-    /// One chapter as the reader shows it: display text, style runs, attachments.
-    public func displayChapter(bookID: String, index: Int) throws(BookTextError) -> ChapterContent {
+    /// One chapter as the reader shows it: the shown text (the stored text with the book's
+    /// text replacements applied, decision 121), its style runs and attachments. It is
+    /// `shownChapter(bookID:index:).content`; whoever holds positions takes the shown chapter
+    /// with its map instead. Like `chapter`, it needs the user's rules (`.storage` when they
+    /// cannot be loaded).
+    public func displayChapter(bookID: String, index: Int) async throws(BookTextError) -> ChapterContent {
+        try await shownChapter(bookID: bookID, index: index).content
+    }
+
+    /// One chapter as the importer stored it, whatever the rules: what persisted positions
+    /// point into, and what a change of rules is priced from (the facade prepares it under
+    /// the rules in effect and under the proposed ones).
+    public func storedContent(bookID: String, index: Int) throws(BookTextError) -> ChapterContent {
         try storedChapter(bookID: bookID, index: index).content
     }
 
@@ -303,20 +365,6 @@ public actor BookLibrary: BookTextSource {
         } catch {
             throw .resourceNotFound
         }
-    }
-
-    /// The replacement rules changed (the facade calls this after saving a rule): the TTS
-    /// text of the book's chapters (nil: of every book) is prepared again on next use, and
-    /// `.rulesChanged` is sent.
-    public func rulesChanged(bookID: String?) {
-        loadedRules = nil
-        rulesGeneration += 1
-        if let bookID {
-            preparedChapters.removeAll { $0.bookID == bookID }
-        } else {
-            preparedChapters.removeAll { _ in true }
-        }
-        broadcaster.yield(.rulesChanged(bookID: bookID))
     }
 
     // MARK: - BookTextSource
@@ -339,16 +387,20 @@ public actor BookLibrary: BookTextSource {
 
     public func chapter(bookID: String, index: Int) async throws(BookTextError) -> PreparedChapter {
         let key = ChapterKey(bookID: bookID, chapterIndex: index)
-        if let cached = preparedChapters.value(for: key) { return cached }
-        let rules = try await currentRules()
-        // Another request may have prepared it while the rules were loading.
-        if let cached = preparedChapters.value(for: key) { return cached }
-        let stored = try storedChapter(bookID: bookID, index: index)
-        let chapter = PreparedChapter(
-            bookID: bookID, index: index, content: stored.content, textHash: stored.record.textHash,
-            pipeline: PreparedChapter.pipeline(rules: rules, bookID: bookID))
-        preparedChapters.insert(chapter, for: key, cost: PreparedChapterCost.bytes(of: chapter))
-        return chapter
+        while true {
+            if let cached = preparedChapters.value(for: key) { return cached }
+            let served = try await servedChapter(bookID: bookID, index: index, keeping: true)
+            // Another request may have prepared it meanwhile.
+            if let cached = preparedChapters.value(for: key) { return cached }
+            // The shown text and the rules must be the ones in effect now: a chapter
+            // replaced under rules that changed since is made again, not prepared.
+            guard served.generation == shownGeneration, let rules = loadedRules else { continue }
+            let chapter = PreparedChapter(
+                bookID: bookID, index: index, shown: served.chapter.shown, textHash: served.chapter.textHash,
+                pipeline: PreparedChapter.pipeline(rules: rules, bookID: bookID))
+            preparedChapters.insert(chapter, for: key, cost: PreparedChapterCost.bytes(of: chapter))
+            return chapter
+        }
     }
 
     public func changes() -> AsyncStream<BookTextChange> {

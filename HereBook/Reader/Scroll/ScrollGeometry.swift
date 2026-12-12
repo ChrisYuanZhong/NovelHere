@@ -164,6 +164,30 @@ struct ScrollGeometry: Equatable {
         return clamped((block.stripY(line.top) - band.minY).rounded(), in: strip)
     }
 
+    /// The screen y, at `offset`, of the top of the line that holds `position`; nil while its
+    /// chapter is not in the strip or that line not laid out (a chapter without text has
+    /// none). Taken before the text is laid out again after a change of the book's text
+    /// (decision 121), and given to `offset(showing:lineAt:)` in the new strip.
+    func lineY(of position: TextPosition, in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat) -> CGFloat? {
+        guard let (block, _, line) = locate(position, in: strip, columns: columns) else { return nil }
+        return block.stripY(line.top) - offset
+    }
+
+    /// The offset that shows the line holding `position` with its top at screen y `lineY`,
+    /// where `lineY(of:)` found it in the strip of before: the text laid out again after a
+    /// change of the book's text (decision 121) stands where it stood, to the fraction of a
+    /// line, wherever the reading top cut it; a text replacement that changed something
+    /// elsewhere in the chapter moves nothing on screen. As far as the strip's ends and the
+    /// `room` under it allow; not rounded (the caller puts it on the pixel grid, so an
+    /// offset at rest between whole points stays). Nil while the line is not in the strip.
+    func offset(
+        showing position: TextPosition, lineAt lineY: CGFloat, in strip: ScrollStrip, columns: [Int: ChapterColumn],
+        room: CGFloat = 0
+    ) -> CGFloat? {
+        guard let (block, _, line) = locate(position, in: strip, columns: columns) else { return nil }
+        return clamped(block.stripY(line.top) - lineY, in: strip, room: room)
+    }
+
     /// Following's offset (read-along, requests-10 decision 64): the sentence's first line at
     /// its target in the follow band `readable` (screen y), on the line a fifth of the way
     /// down, raised for a sentence too tall to end above the band's bottom from there

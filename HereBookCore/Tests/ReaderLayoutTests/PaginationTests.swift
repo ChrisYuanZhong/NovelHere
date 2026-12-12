@@ -162,6 +162,54 @@ import Testing
         #expect(await engine.layoutsStarted == 4)
     }
 
+    /// Decision 121, review R3: a text the reader showed before (a text replacement turned
+    /// off and on again) has pages kept from then, cut around the place of then. Asked for
+    /// afresh, it is cut around the place of now, whose line begins its page, and that is
+    /// what is kept from then on.
+    @Test func aPaginationAskedForAfreshIsCutAroundItsAnchorAndReplacesTheKeptOne() async throws {
+        let engine = PageLayoutEngine()
+        let text = Fixture.text(Self.longChapter)
+        let kept = await engine.pagination(of: text, in: Fixture.phone)
+        // A line in the middle of one of the kept pages: the reader's place now.
+        let page = kept.pages[kept.pages.count / 2]
+        let lines = PageFrame(text: text, page: page, spec: Fixture.phone).lines
+        let anchor = lines[lines.count / 2].range.lowerBound
+        #expect(anchor > page.range.lowerBound)
+        // Not afresh, the kept pages come back, and the place is in the middle of its page.
+        #expect(await engine.snapshots(of: text, in: Fixture.phone, around: anchor) == [kept])
+
+        var snapshots: [Pagination] = []
+        for await pagination in await engine.layout(text, in: Fixture.phone, around: anchor, afresh: true) {
+            snapshots.append(pagination)
+        }
+        let afresh = try #require(snapshots.last)
+        #expect(await engine.layoutsStarted == 2)
+        Self.expectCovers(afresh, text)
+        let index = try #require(afresh.pageIndex(containing: anchor))
+        #expect(afresh.pages[index].range.lowerBound == anchor)
+        #expect(afresh.pages != kept.pages)
+        // The new pages are the kept ones now.
+        #expect(await engine.cachedLayout(of: text, in: Fixture.phone) == afresh)
+        #expect(await engine.snapshots(of: text, in: Fixture.phone, around: 0) == [afresh])
+        #expect(await engine.layoutsStarted == 2)
+    }
+
+    /// Decision 121: a chapter read again is laid out like the one on screen when the same
+    /// characters are set alike, whatever the colors; another text, size or run is not.
+    @Test func textsLayOutAlikeWhenNothingMovesACharacter() throws {
+        let text = Fixture.text(Self.longChapter)
+        #expect(text.laysOutLike(Fixture.text(Self.longChapter)))
+        #expect(text.laysOutLike(Fixture.text(Self.longChapter, appearance: ReaderAppearance(theme: .dark))))
+        var replaced = Self.longChapter
+        replaced.text = replaced.text.replacingOccurrences(of: "我", with: "吾")
+        #expect(replaced.text != Self.longChapter.text)
+        #expect(!text.laysOutLike(Fixture.text(replaced)))
+        #expect(!text.laysOutLike(Fixture.text(Self.longChapter, size: 20)))
+        var restyled = Self.longChapter
+        restyled.styleRuns.append(.init(range: try #require(Self.secondParagraph), kind: .heading(level: 1)))
+        #expect(!text.laysOutLike(Fixture.text(restyled)))
+    }
+
     /// The launch's restyle (decision 70) gives a chapter new runs under the same text; the
     /// reader that reads it again gets pages laid out with them, not the ones kept for the
     /// old runs.

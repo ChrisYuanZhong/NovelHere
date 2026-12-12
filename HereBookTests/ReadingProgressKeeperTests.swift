@@ -84,6 +84,26 @@ struct StoredListeningTests {
         #expect(stored.mark == Self.mark.paused)
     }
 
+    /// Decision 121: a change of the book's shown text lets the kept sentence go (it may be
+    /// cut otherwise) and says where it began in the stored text, where it is read again; a
+    /// read begun before the change is not applied.
+    @Test func aTextChangeLetsTheSentenceBeReadAgain() {
+        var stored = StoredListening()
+        let mark = ListeningMark(chapterIndex: 2, utf16Range: 14..<34, storedRange: 10..<30, isActive: true)
+        stored.remember(mark, isOpenHere: true, hasPosition: true)
+        let before = stored.generation
+        #expect(stored.textChanged() == TextPosition(chapterIndex: 2, utf16Offset: 10))
+        #expect(stored.mark == nil)
+        let again = ListeningMark(chapterIndex: 2, storedRange: 10..<26, isActive: false)
+        stored.read(again, at: before)
+        #expect(stored.mark == nil)
+        stored.read(again, at: stored.generation)
+        #expect(stored.mark == again)
+        // With none kept there is nothing to read again.
+        var empty = StoredListening()
+        #expect(empty.textChanged() == nil)
+    }
+
     @Test func aStaleSnapshotWithNoPositionKeepsNothing() {
         var stored = StoredListening()
         stored.remember(Self.mark, isOpenHere: true, hasPosition: false)

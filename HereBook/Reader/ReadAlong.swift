@@ -135,7 +135,9 @@ struct ReadAlong: Equatable {
             engage()
             return .reveal
         }
-        guard let previous, previous.chapterIndex != mark.chapterIndex || previous.utf16Range != mark.utf16Range,
+        // Another sentence of the stored text: the same sentence at other offsets (the book's
+        // shown text changed, decision 121) is no change.
+        guard let previous, previous.chapterIndex != mark.chapterIndex || previous.storedRange != mark.storedRange,
             !isHeld
         else {
             return nil

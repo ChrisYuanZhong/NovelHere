@@ -60,6 +60,42 @@ import Testing
 
     /// A download synthesizes only with its frozen settings: its hold names the frozen
     /// fingerprint, so a later edit of the config's live voice changes nothing it holds.
+    /// Decision 121, PLAN 9 (a finished download stays finished after a change of the text
+    /// rules): a hold and the pieces made for it are both in the stored text, so a text
+    /// replacement, which moves only the shown text, takes no piece out of its hold; and a
+    /// piece made under the rule for the same sentences lies in the hold as well.
+    @Test func aHoldKeepsItsPiecesWhenATextRuleShiftsTheShownText() throws {
+        var rng = SplitMix64(seed: 9)
+        let text = "张三慢慢地走进了那间屋子。\n" + randomChapterText(paragraphs: 30, using: &rng)
+        let before = ttsSentences(for: text)
+        // A download of the middle of the chapter: from one sentence start to another.
+        let range = before.count / 3..<2 * before.count / 3
+        let held = DownloadHold(
+            bookID: "book", fingerprints: [testVoice],
+            start: at(0, before[range.lowerBound].sentence.range.lowerBound),
+            end: at(0, before[range.upperBound - 1].sentence.range.upperBound))
+        let pieces = PiecePlanner(sentences: before, requestSize: 200).plan(hole: range).map { stored($0) }
+        #expect(pieces.count > 2)
+        #expect(pieces.allSatisfy(held.holds))
+
+        // The rule lengthens the text before the download by far more than a piece.
+        let rule = ReplacementRule(
+            pattern: "张三", replacement: String(repeating: "张三丰道长", count: 2_000), scope: .displayAndTTS)
+        let (chapter, after) = shownSentences(for: text, rules: [rule])
+        #expect(chapter.content.text.utf16.count > text.utf16.count + 900)
+        // By shown offsets the same sentences now lie past the hold's end.
+        let moved = try #require(after.firstIndex { $0.storedRange == before[range.lowerBound].sentence.range })
+        #expect(after[moved].sentence.range.lowerBound > held.end.utf16Offset)
+        // What is planned for them under the rule is in the hold all the same, and outside it
+        // nothing is.
+        let under = PiecePlanner(sentences: after, requestSize: 200)
+        let again = under.plan(hole: moved..<moved + range.count).map { stored($0) }
+        #expect(again.map(\.utf16Range) == pieces.map(\.utf16Range))
+        #expect(again.allSatisfy(held.holds))
+        #expect(!held.holds(stored(under.plan(hole: 0..<1)[0])))
+        #expect(DownloadHold.heldIDs(of: pieces + again, by: [held]).count == pieces.count + again.count)
+    }
+
     @Test func frozenFingerprintsKeepTheirPiecesAfterTheLiveVoiceChanged() {
         let frozen = testVoice
         let edited = VoiceFingerprint(

@@ -46,14 +46,15 @@ extension PlaybackCoordinator {
                 await queueTitlePause()
                 continue
             }
-            let position = assembly.next
+            // The chapter first: reading it may place assembly (`loadChapter`, decision 121).
             let chapter: PreparedChapter
             do {
-                chapter = try await loadChapter(position.chapterIndex)
+                chapter = try await loadChapter(assembly.next.chapterIndex)
             } catch {
                 fillOutcome = .textUnavailable(error)
                 return
             }
+            let position = assembly.next
             guard position.sentenceIndex < chapter.sentences.count else {
                 if sleepTimer?.chapterEndsLeft == 1 {
                     fillOutcome = .chapterEndForSleep
@@ -228,7 +229,9 @@ extension PlaybackCoordinator {
                   let piece = audio.voices[voiceIndex].coverage.pieces.first(where: { $0.id == location.pieceID })
             else { return nil }
             return CloudCandidate(
-                layout: PieceLayout(stored: piece, configID: audio.voices[voiceIndex].configID),
+                layout: PieceLayout(
+                    stored: piece, configID: audio.voices[voiceIndex].configID,
+                    entryDurations: audio.voices[voiceIndex].coverage.entryDurations(ofPiece: piece.id)),
                 entryIndex: location.entryIndex,
                 runSentences: CloudItemPlanner.spokenRun(from: sentence, count: location.runLength, in: audio.sentences),
                 arriving: nil)
@@ -411,7 +414,8 @@ extension PlaybackCoordinator {
         }
         guard let audio = book?.audio[position.chapterIndex], let voice = audio.voices.first,
               audio.sentences.indices.contains(position.sentenceIndex) else { return nil }
-        let range = audio.sentences[position.sentenceIndex].sentence.range
+        // Pieces record stored ranges (decision 121).
+        let range = audio.sentences[position.sentenceIndex].storedRange
         let nearest = voice.coverage.pieces.sorted { Self.distance(of: $0, to: range) < Self.distance(of: $1, to: range) }
         for piece in nearest.prefix(Self.storedLevelCandidates) {
             if let level = await dependencies.pieces.record(of: piece.id)?.speechLevelDBFS {

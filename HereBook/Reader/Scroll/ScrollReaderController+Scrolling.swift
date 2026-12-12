@@ -105,7 +105,7 @@ extension ScrollReaderController: UIScrollViewDelegate {
     func follow(_ sentence: ListeningMark) -> Bool {
         guard let geometry,
             let offset = geometry.followOffset(
-                for: sentence, in: strip, columns: blockColumns, band: readableBand, room: bottomRoom)
+                for: onStrip(sentence), in: strip, columns: blockColumns, band: readableBand, room: bottomRoom)
         else {
             return false
         }
@@ -201,7 +201,9 @@ extension ScrollReaderController: UIScrollViewDelegate {
             if isAttached { reader.surfaceSpanChanged(scrubSpan()) }
             return
         }
-        guard let geometry, !strip.blocks.isEmpty, target == nil, stripLayout == layoutCount else { return }
+        // Nor while the strip's chapters are read again after a change of the book's text
+        // (decision 121): the place is the new text's already, and the strip's may not be.
+        guard let geometry, !strip.blocks.isEmpty, target == nil, stripLayout == layoutCount, textCheck == nil else { return }
         syncStrip()
         applyWindow()
         // The room the player sheet left behind goes as far as the text no longer uses it.
@@ -222,8 +224,10 @@ extension ScrollReaderController: UIScrollViewDelegate {
             startBenchIfAsked()
         #endif
         guard isAttached else { return }
-        let title = blocks[anchor.chapterIndex]?.chapter.title ?? ""
-        reader.surfaceSettled(at: anchor, title: title, visible: onScreen ?? anchor.utf16Offset...anchor.utf16Offset)
+        let chapter = blocks[anchor.chapterIndex]?.chapter
+        reader.surfaceSettled(
+            at: anchor, title: chapter?.title ?? "", visible: onScreen ?? anchor.utf16Offset...anchor.utf16Offset,
+            offsets: chapter?.map)
     }
 
     #if DEBUG

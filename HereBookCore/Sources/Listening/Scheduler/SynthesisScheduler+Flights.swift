@@ -183,7 +183,8 @@ extension SynthesisScheduler {
 
         switch completion.localFailure {
         case .secretStoreUnavailable: heldForSecrets.insert(flight.config.id)
-        case .nothingToSay: plans.addNothingToSay(flight.piece.sentenceRange, in: flight.chapter)
+        case .nothingToSay:
+            if indicesHold(flight) { plans.addNothingToSay(flight.piece.sentenceRange, in: flight.chapter) }
         case .configUnusable, .sessionRetired, .spendGuard, nil: break
         }
 
@@ -357,6 +358,9 @@ extension SynthesisScheduler {
     /// So does a piece error on the third piece in a row from one voice, and that answer
     /// does not come here: playback moves to the next server voice.)
     private func noteRejection(_ flight: RequestFlight) {
+        // A piece planned on another split of the chapter (decision 121) is asked again as
+        // the new text has it; its range of the old split is not held against this voice.
+        guard indicesHold(flight) else { return }
         let key = rejectionKey(flight)
         let count = (rejections[key] ?? 0) + 1
         rejections[key] = count
@@ -368,7 +372,21 @@ extension SynthesisScheduler {
     /// does not count its own piece error again, since the run that makes a "Voice settings
     /// error" is of pieces (owner, 2026-12-08: about three pieces in a row).
     private func repeatsPieceError(_ flight: RequestFlight) -> Bool {
-        (rejections[rejectionKey(flight)] ?? 0) > 0
+        indicesHold(flight) && (rejections[rejectionKey(flight)] ?? 0) > 0
+    }
+
+    /// Whether `flight.piece.sentenceRange` still names the sentences the request was sent
+    /// for, so that what its answer says about them (nothing to say, a piece error) may be
+    /// recorded under those indices. Always, unless the book's shown text changed while it
+    /// was in flight (decision 121); then only when the chapter's sentences are at hand and
+    /// the piece's are among them unchanged (`RequestFlight.matches`). The records are per
+    /// process and were dropped for the book at the change, so one not made costs at most
+    /// one more request.
+    private func indicesHold(_ flight: RequestFlight) -> Bool {
+        guard flight.plannedBeforeTextChange else { return true }
+        let key = ChapterPlans.TextKey(chapter: flight.chapter, speaksTitle: demand.speaksChapterTitles)
+        guard let current = plans.sentences[key] else { return false }
+        return flight.matches(current)
     }
 
     private func rejectionKey(_ flight: RequestFlight) -> RejectionKey {

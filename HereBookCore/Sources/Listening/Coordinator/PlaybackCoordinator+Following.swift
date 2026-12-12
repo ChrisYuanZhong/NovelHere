@@ -227,6 +227,8 @@ extension PlaybackCoordinator {
             return
         }
         let crossedChapter = sentence.chapterIndex != playhead.chapterIndex
+        // Listening went on: the place is the playhead's own again (`HeldTextAnchor`).
+        heldTextAnchor = nil
         playhead = sentence
         unitLastSentence = last
         submitPosition()

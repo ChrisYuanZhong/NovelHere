@@ -76,9 +76,11 @@ struct PieceLayout: Sendable, Equatable {
     }
 
     /// A stored piece: its aligned offsets, or for a piece that could not be aligned the
-    /// duration shared out by sentence length; its units at most two sentences long
-    /// (`boundedUnits`).
-    init(stored piece: StoredPiece, configID: String) {
+    /// duration shared out among its entries; its units at most two sentences long
+    /// (`boundedUnits`). `entryDurations` is that share as the piece's `CoverageMap` counts
+    /// it, by what each sentence says (`CoverageMap.entryDurations(ofPiece:)`, decision 121);
+    /// without it the entries weigh the length of their stored ranges.
+    init(stored piece: StoredPiece, configID: String, entryDurations: [TimeInterval]? = nil) {
         if let offsets = piece.sentenceOffsets, offsets.count == piece.sentences.count, !offsets.isEmpty {
             let detected = Self.points(offsets)
             self.init(
@@ -86,9 +88,10 @@ struct PieceLayout: Sendable, Equatable {
                 isArriving: false, entryStarts: offsets.map(\.time), entryPoints: Self.boundedUnits(detected),
                 detectedEntryPoints: detected)
         } else {
+            let durations = entryDurations.flatMap { $0.count == piece.sentences.count ? $0 : nil } ?? piece.entryDurations()
             var start: TimeInterval = 0
-            let starts = piece.sentences.indices.map { index -> TimeInterval in
-                defer { start += piece.duration(ofEntry: index) }
+            let starts = durations.map { duration -> TimeInterval in
+                defer { start += duration }
                 return start
             }
             let detected = starts.indices.map { $0 == 0 }
@@ -170,7 +173,7 @@ struct PieceLayout: Sendable, Equatable {
     /// A fallback's stored piece (`ChapterAudio.fallbacks`), labeled by the fallback's own
     /// record of its voice: a download's config may no longer be in the roster.
     init(stored piece: StoredPiece, fallback: SourcedCoverage) {
-        self.init(stored: piece, configID: fallback.configID)
+        self.init(stored: piece, configID: fallback.configID, entryDurations: fallback.coverage.entryDurations(ofPiece: piece.id))
         self.fallback = FallbackAudioLabel(origin: fallback.origin, voiceName: fallback.voiceName, speed: fallback.speed)
     }
 
@@ -185,7 +188,7 @@ struct PieceLayout: Sendable, Equatable {
         }
         for voice in audio.voices {
             if let piece = voice.coverage.pieces.first(where: { $0.id == pieceID }) {
-                self.init(stored: piece, configID: voice.configID)
+                self.init(stored: piece, configID: voice.configID, entryDurations: voice.coverage.entryDurations(ofPiece: piece.id))
                 return
             }
         }

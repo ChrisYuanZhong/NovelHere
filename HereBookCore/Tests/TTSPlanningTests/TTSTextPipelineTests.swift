@@ -220,4 +220,65 @@ import Testing
         #expect(prepared.map(\.isSkipped) == [false, false, true, false, false])
         #expect(prepared[3].ttsText == "Hello there, world.")
     }
+
+    @Test func withoutAMapASentenceIsStoredWhereItIsShown() {
+        let text = "第一句话在这里。第二句话也在这里！\n（本章完）"
+        let sentences = SentenceSplitter().sentences(in: text)
+        let pipeline = TTSTextPipeline()
+        for prepared in [
+            pipeline.prepare(sentences, in: text),
+            pipeline.prepare(sentences, in: text, offsets: .identity(length: text.utf16.count)),
+        ] {
+            #expect(prepared.map(\.storedRange) == sentences.map(\.range))
+        }
+        let sentence = TTSSentence(sentence: Sentence(range: 3..<9, paragraphIndex: 0), ttsText: "甲")
+        #expect(sentence.storedRange == 3..<9)
+    }
+
+    /// Decision 121: each sentence of the shown text knows its stretch of the stored text.
+    @Test func sentencesCarryTheirStoredRanges() throws {
+        let stored = "张三慢慢地走进了那间屋子。李四跟着他也走了进来。\n求月票！求推荐票！\n王五在门外站了很久很久。"
+        let rules = [
+            ReplacementRule(pattern: "张三", replacement: "张三丰", scope: .displayAndTTS),
+            ReplacementRule(pattern: "^求月票.*$", replacement: "", isRegex: true, scope: .displayAndTTS),
+            ReplacementRule(pattern: "王五", replacement: "老王", scope: .ttsOnly),
+        ]
+        let (chapter, sentences) = shownSentences(for: stored, rules: rules)
+        let shown = chapter.content.text
+        #expect(shown == "张三丰慢慢地走进了那间屋子。李四跟着他也走了进来。\n王五在门外站了很久很久。")
+        #expect(sentences.map { shown.substring(utf16Range: $0.sentence.range).map(String.init) } == [
+            "张三丰慢慢地走进了那间屋子。", "李四跟着他也走了进来。", "王五在门外站了很久很久。",
+        ])
+        // The stored text of each: the first with the name as stored, the others unchanged.
+        #expect(sentences.map { stored.substring(utf16Range: $0.storedRange).map(String.init) } == [
+            "张三慢慢地走进了那间屋子。", "李四跟着他也走了进来。", "王五在门外站了很久很久。",
+        ])
+        // The text rule is in the TTS text because it is in the shown text; the
+        // pronunciation is applied on top, and moves nothing.
+        #expect(sentences.map(\.ttsText) == ["张三丰慢慢地走进了那间屋子。", "李四跟着他也走了进来。", "老王在门外站了很久很久。"])
+        #expect(sentences[2].sentence.paragraphIndex == 1)
+
+        // A sentence made skipped keeps both ranges.
+        let skipped = sentences[2].skipped()
+        #expect(skipped.isSkipped && skipped.hash == nil && skipped.characterCount == 0)
+        #expect(skipped.sentence == sentences[2].sentence && skipped.storedRange == sentences[2].storedRange)
+        #expect(skipped.storedRange != skipped.sentence.range)
+    }
+
+    /// Sentences written by one replacement all stand for the stretch it replaced; a
+    /// sentence around a replacement covers it whole. Stored ranges are never empty and
+    /// keep the order of the sentences at both bounds.
+    @Test func sentencesInsideOneReplacementShareItsStoredRange() {
+        let stored = "序言就写在这里了。甲\n后面还有一段正文。"
+        let rule = ReplacementRule(pattern: "甲", replacement: "他来了又走了，走了又回来。他又回来了，回来了又走了。", scope: .displayAndTTS)
+        let (chapter, sentences) = shownSentences(for: stored, rules: [rule])
+        #expect(chapter.offsets.edits.map(\.stored) == [9..<10])
+        #expect(sentences.map(\.storedRange) == [0..<9, 9..<10, 9..<10, 11..<20])
+        // A deletion at the very start and end of the chapter belongs to no sentence.
+        let trimmed = shownSentences(for: "广告\n正文就写在这里了。\n广告", rules: [
+            ReplacementRule(pattern: "广告", replacement: "", scope: .displayAndTTS),
+        ])
+        #expect(trimmed.chapter.content.text == "正文就写在这里了。")
+        #expect(trimmed.sentences.map(\.storedRange) == [3..<12])
+    }
 }

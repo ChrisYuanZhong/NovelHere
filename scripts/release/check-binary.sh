@@ -36,6 +36,8 @@ set -euo pipefail
 markers() {
     cat <<'MARKERS'
 HBAddAzureVoice
+HBAddReplacement
+HBAddReplacementAfter
 HBAheadTargetOverride
 HBAzureBudget
 HBAzureBudgetRemainder
@@ -62,6 +64,7 @@ HBInjectDownloadFault
 HBLoseAudioOutput
 HBMeasureLocalRates
 HBNoticeAXProbe
+HBOpenContents
 HBOpenFirstBook
 HBOpenReaderPlayer
 HBPageTurn

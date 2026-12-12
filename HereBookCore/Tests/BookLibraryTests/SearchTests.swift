@@ -1,8 +1,10 @@
 import CoreModel
 import Foundation
+import ListeningContracts
 import ListeningShared
 import Synchronization
 import Testing
+import TTSPlanning
 @testable import BookLibrary
 
 /// In-book search (PLAN 2 Reader, 10 search): what matches, the snippets, the stream chapter
@@ -387,6 +389,71 @@ import Testing
         var none: [SearchHit] = []
         for try await hit in fixture.library.search(bookID: book.id, query: "没有这句话") { none.append(hit) }
         #expect(none.isEmpty)
+    }
+
+    /// Decision 121: the search goes through the text the reader shows, and its hits point
+    /// into that text.
+    @Test func searchFindsReplacedTextAtShownOffsets() async throws {
+        let fixture = try LibraryFixture()
+        let book = try await fixture.importNew(try fixture.write(try SampleText.data(SampleText.simplified, .utf8), named: "山路.txt"))
+        fixture.rules.set([
+            ReplacementRule(pattern: "我", replacement: "在下", scope: .displayAndTTS, bookID: book.id),
+            ReplacementRule(pattern: "母亲", replacement: "老夫人", scope: .displayAndTTS, bookID: book.id),
+            // A pronunciation is not text: it is not found.
+            ReplacementRule(pattern: "老夫人", replacement: "太夫人", bookID: book.id),
+        ])
+        func hits(_ query: String) async throws -> [SearchHit] {
+            var hits: [SearchHit] = []
+            for try await hit in fixture.library.search(bookID: book.id, query: query) { hits.append(hit) }
+            return hits
+        }
+        let found = try await hits("老夫人")
+        #expect(found.map(\.chapterIndex) == [1, 2])
+        for hit in found {
+            let shown = try await fixture.library.shownChapter(bookID: book.id, index: hit.chapterIndex)
+            let units = Array(shown.content.text.utf16)
+            #expect(String(decoding: units[hit.utf16Range], as: UTF16.self) == "老夫人")
+            #expect(hit.snippet == TextSearch.snippet(of: hit.utf16Range, in: units).text)
+            // Where the reader would persist it: the replaced word in the stored text, which
+            // the rule before moved away from the shown offset.
+            let stored = Array(try await fixture.library.storedContent(bookID: book.id, index: hit.chapterIndex).text.utf16)
+            let storedRange = shown.offsets.stored(fromShown: hit.utf16Range)
+            #expect(String(decoding: stored[storedRange], as: UTF16.self) == "母亲")
+            #expect(hit.chapterIndex == 2 || storedRange != hit.utf16Range)
+        }
+        // What the rules replaced is not in the book any more, and what is only spoken never was.
+        #expect(try await hits("母亲").isEmpty)
+        #expect(try await hits("太夫人").isEmpty)
+        #expect(try await hits("看见老夫人站在门口等在下").count == 1)
+    }
+
+    /// A search replaces every chapter of the book; none of them is kept, and the chapters
+    /// the reader holds stay.
+    @Test func aSearchDoesNotKeepTheChaptersItReplaces() async throws {
+        let fixture = try LibraryFixture()
+        let book = try await fixture.importNew(try fixture.write(try SampleText.data(SampleText.simplified, .utf8), named: "山路.txt"))
+        fixture.rules.set([ReplacementRule(pattern: "母亲", replacement: "老夫人", scope: .displayAndTTS, bookID: book.id)])
+        let gate = ReplacementGate()
+        await fixture.library.holdReplacements(gate.hold)
+        gate.open()
+        func search() async throws -> Int {
+            var count = 0
+            for try await _ in fixture.library.search(bookID: book.id, query: "老夫人") { count += 1 }
+            return count
+        }
+        #expect(try await search() == 2)
+        #expect(gate.replacements == book.chapterCount)
+        #expect(await fixture.library.shownChapters.count == 0)
+
+        let read = try await fixture.library.shownChapter(bookID: book.id, index: 2)
+        let kept = await fixture.library.shownChapters
+        #expect(kept.keys == [ChapterKey(bookID: book.id, chapterIndex: 2)])
+        #expect(try await search() == 2)
+        // The kept chapter served the search; the others were made again and dropped.
+        #expect(gate.replacements == 2 * book.chapterCount)
+        #expect(await fixture.library.shownChapters.keys == kept.keys)
+        #expect(await fixture.library.shownChapters.totalCost == kept.totalCost)
+        #expect(try await fixture.library.shownChapter(bookID: book.id, index: 2) == read)
     }
 
     /// The sample book's hits for the App Store screenshots' queries show whole words at

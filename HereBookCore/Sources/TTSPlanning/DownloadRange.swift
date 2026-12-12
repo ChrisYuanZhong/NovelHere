@@ -144,7 +144,7 @@ public struct DownloadPace: Sendable, Hashable {
 public struct DownloadBook: Sendable, Hashable {
     public struct Chapter: Sendable, Hashable {
         public var index: Int
-        /// UTF-16 length of the chapter's display text (`ChapterOutline.utf16Length`).
+        /// UTF-16 length of the chapter's stored text (`ChapterOutline.utf16Length`).
         public var utf16Length: Int
         /// UTF-16 length of the heading at its start (the title sentences), which is spoken
         /// only while chapter titles are spoken. 0 for a chapter with no heading.
@@ -384,8 +384,9 @@ public struct DownloadRange: Sendable, Hashable {
         }
     }
 
-    /// One sentence of the end chapter, for the exact path: its range in the display text
-    /// and its TTS characters (0 for a skipped one, or a heading not spoken).
+    /// One sentence of the end chapter, for the exact path: its range in the stored text
+    /// (`TTSSentence.storedRange`, decision 121: a download's start, end and cursor are
+    /// stored coordinates) and its TTS characters (0 for a skipped one, or a heading not spoken).
     public struct Sentence: Sendable, Hashable {
         public var utf16Range: Range<Int>
         public var ttsCharacters: Int

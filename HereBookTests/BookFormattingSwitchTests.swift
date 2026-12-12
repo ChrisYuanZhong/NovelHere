@@ -56,7 +56,8 @@ struct BookFormattingSwitchTests {
     let bookID = "book"
     private(set) var appearance = ReaderAppearance()
     private(set) var given: [ReaderAppearance] = []
-    var currentPosition: TextPosition { TextPosition(chapterIndex: 0) }
+    var currentStoredPosition: TextPosition { TextPosition(chapterIndex: 0) }
+    var textVersion: Int { 0 }
     var isBookmarkedHere: Bool { false }
 
     func setAppearance(_ appearance: ReaderAppearance) {
@@ -65,6 +66,8 @@ struct BookFormattingSwitchTests {
     }
 
     func jump(to position: TextPosition, mark: Range<Int>?) {}
+
+    func jump(toStored position: TextPosition) {}
 
     func toggleBookmarkHere() async {}
 }

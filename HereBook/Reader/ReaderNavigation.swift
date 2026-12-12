@@ -6,9 +6,14 @@ import Foundation
 /// nothing else of the reader; the facade they reach through `AppModel.services`
 /// (bookmarks, search, fonts, theme pictures).
 ///
-/// Main-actor and observable: a sheet that reads `appearance` or `isBookmarkedHere` in its
-/// body updates when they change. `currentPosition` is read from the text on screen when
-/// asked (the sheet opens with it; it is not observed while pages turn).
+/// Main-actor and observable: a sheet that reads `appearance`, `isBookmarkedHere` or
+/// `textVersion` in its body updates when they change. `currentStoredPosition` is read from
+/// the text on screen when asked (the sheet opens with it; it is not observed while pages
+/// turn).
+///
+/// Places cross here in the stored text (decision 121), as the contents' entries, the
+/// bookmarks and everything the facade keeps are, with one exception: a search hit, which the
+/// library finds in the shown text and the reader shows as it is (`jump(to:mark:)`).
 @MainActor
 protocol ReaderNavigating: AnyObject, Observable {
     /// The book on screen.
@@ -22,14 +27,25 @@ protocol ReaderNavigating: AnyObject, Observable {
     /// saves it for every book.
     func setAppearance(_ appearance: ReaderAppearance)
 
-    /// The first character on screen: where the contents sheet marks "you are here" and
-    /// where a bookmark made now goes.
-    var currentPosition: TextPosition { get }
+    /// The first character on screen, as a place of the stored text: where the contents
+    /// sheet marks "you are here" and where a bookmark made now goes. Its chapter is the
+    /// chapter on screen (chapters are the same in both texts).
+    var currentStoredPosition: TextPosition { get }
 
-    /// Goes to a place (a TOC entry, a bookmark, a search hit) with `position` at the top
-    /// of the screen, and with `mark` (UTF-16 offsets in that chapter's display text, a
-    /// search hit) marked for a moment so the eye finds it. Stops following the voice.
+    /// Counts the changes of the book's shown text the reader has laid out (a text
+    /// replacement added, changed or removed, decision 121): what was made from the shown
+    /// text under another count (the search's hits) is of a text no longer shown. The
+    /// reader follows the library's changes itself; nothing has to tell it.
+    var textVersion: Int { get }
+
+    /// Goes to a search hit with `position` at the top of the screen and `mark` marked for
+    /// a moment so the eye finds it: both are offsets of that chapter's shown text, as the
+    /// search gives them. Stops following the voice.
     func jump(to position: TextPosition, mark: Range<Int>?)
+
+    /// Goes to a place of the stored text (a TOC entry, a bookmark), shown where the
+    /// chapter's text has it now. Stops following the voice.
+    func jump(toStored position: TextPosition)
 
     /// A bookmark of this book lies on the screen now.
     var isBookmarkedHere: Bool { get }

@@ -150,9 +150,13 @@ public final class HereBookServices {
         }
     }
 
-    /// The single entry point for playback commands (App Intents call it directly).
+    /// The single entry point for playback commands (App Intents call it directly). Every
+    /// position it takes or returns (`seek(to:)`, `open(bookID:at:)`, `setReadingPlace`,
+    /// `readingPlace(of:)`, `stopListening`) is a stored one, as every position of this
+    /// object is (decision 121); a snapshot's `HighlightedSentence` carries both ranges.
     public let coordinator: PlaybackCoordinator
-    /// Import, re-import, the reader's chapters and resources, covers.
+    /// Import, re-import, the reader's chapters and resources, covers. `shownChapter` gives
+    /// the reader a chapter's text as shown with the map to its stored text (decision 121).
     public let library: BookLibrary
     let scheduler: SynthesisScheduler
     let database: StorageDatabase

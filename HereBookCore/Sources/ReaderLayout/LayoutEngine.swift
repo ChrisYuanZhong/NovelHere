@@ -36,8 +36,20 @@ public actor LayoutEngine<Layout: Sendable> {
     /// yields the layout known so far and ends with the complete one. A kept layout is
     /// yielded at once, whatever its anchor was. Ending the iteration early cancels the
     /// layout.
-    public func layout(_ text: ChapterText, in spec: PageSpec, around anchor: Int) -> AsyncStream<Layout> {
+    ///
+    /// `afresh`: a kept layout is not used but forgotten, and the text is laid out around
+    /// `anchor` (and kept once complete). A pagination's breaks depend on its anchor, so the
+    /// paged reader asks this when the text on screen becomes another text that it showed
+    /// before (a text replacement turned off and on again, decision 121): the pages kept
+    /// from then were cut around the place of then.
+    public func layout(
+        _ text: ChapterText, in spec: PageSpec, around anchor: Int, afresh: Bool = false
+    ) -> AsyncStream<Layout> {
         let key = Key(text: text.layoutKey, spec: spec)
+        if afresh {
+            cache[key] = nil
+            recency.removeAll { $0 == key }
+        }
         if let kept = cache[key] {
             touch(key)
             return AsyncStream { continuation in

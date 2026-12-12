@@ -67,7 +67,8 @@ import TTSPlanning
 
         let coverage = try await Self.coveredSentences(of: book.id, in: rig)
         let changes = Collected(await rig.services.library.changes())
-        #expect(try await rig.services.commitRuleChange(.save(Self.rule)) == preview)
+        // Kept: nothing is priced or removed, whatever the preview said (decision 121).
+        #expect(try await rig.services.commitRuleChange(.save(Self.rule)) == .nothing)
         #expect(try await rig.database.replacementRules.all() == [Self.rule])
         let changed = try await rig.chapter(0, of: book.id)
         #expect(changed.sentences.contains { $0.ttsText.contains("老家") })

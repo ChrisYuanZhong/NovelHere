@@ -193,6 +193,9 @@ extension PagedReaderController {
             prepareChapter(page.target.chapter, around: 0)
             return
         }
+        // A page of the old text, once the reader told of the new one (decision 121): the
+        // place is already the new text's, and this page's offsets are not.
+        guard !isOfOldText(shown) else { return }
         if isAttached { reader.surfaceVisibleTextChanged() }
         if !page.keepsAnchor || anchor == nil { anchor = shown.position }
         if let mark = pendingMark, mark.chapter == shown.chapter.index {
@@ -209,7 +212,8 @@ extension PagedReaderController {
             logSettled(shown, anchor: anchor)
             startPagedBenchIfAsked()
         #endif
-        reader.surfaceSettled(at: anchor, title: shown.chapter.chapter.title, visible: shown.visibleOffsets)
+        reader.surfaceSettled(
+            at: anchor, title: shown.chapter.chapter.title, visible: shown.visibleOffsets, offsets: shown.chapter.chapter.map)
     }
 
     #if DEBUG
@@ -280,7 +284,23 @@ extension PagedReaderController: UIPageViewControllerDelegate {
         // page a jump or a new layout put up before (the page view keeps that one as the
         // neighbor of the next): its kept anchor would now name another page.
         if completed { current?.keepsAnchor = false }
-        if let current { settle(current) }
+        if isAttached, let shown = current?.shown, isOfOldText(shown) {
+            // A page of the old text, after the reader told of the new one (decision 121).
+            if completed {
+                // The finger turned to it while the new text's layout waited for the turn:
+                // the reader's place is this page's, which only the model can take into the
+                // new text (through this chapter's own map to the stored text). It answers
+                // with `textChanged(at:)`, and the layout is made then.
+                awaitsNewTextPlace = true
+                reader.surfaceRestedOnOldText(at: ReaderTextRemap.stored(shown.position, in: shown.chapter.chapter.map))
+            } else {
+                // The turn went back: the new text's page, which the turn's start let go if
+                // it was still waiting, is made again around the place.
+                deferredLayout.ask(keepingPages: true)
+            }
+        } else if let current {
+            settle(current)
+        }
         layOutDeferred()
         if owedReveal != nil { DispatchQueue.main.async { [weak self] in self?.revealOwed() } }
     }

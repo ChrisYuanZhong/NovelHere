@@ -161,6 +161,13 @@ extension ScrollReaderController {
     /// Where a target puts the offset in the strip as it is; nil while its line is not in it.
     func offset(for target: Target) -> CGFloat? {
         guard let geometry else { return nil }
+        // The place after a change of the book's text, where its line stood (decision 121).
+        if let lineY = target.lineY, target.kind == .jump || target.kind == .layout,
+            let offset = geometry.offset(
+                showing: target.position, lineAt: lineY, in: strip, columns: blockColumns, room: bottomRoom)
+        {
+            return onPixels(offset)
+        }
         switch target.kind {
         case .jump:
             return geometry.jumpOffset(to: target.position, in: strip, columns: blockColumns)
@@ -168,7 +175,7 @@ extension ScrollReaderController {
             return geometry.anchorOffset(for: target.position, in: strip, columns: blockColumns)
         case .follow(let sentence):
             return geometry.followOffset(
-                for: sentence, in: strip, columns: blockColumns, band: readableBand, room: bottomRoom)
+                for: onStrip(sentence), in: strip, columns: blockColumns, band: readableBand, room: bottomRoom)
         case .chapterEnd:
             guard let block = strip.block(chapter: target.position.chapterIndex), block.extent.tail != nil else { return nil }
             return geometry.clamped((block.bottom - geometry.screen).rounded(), in: strip)
@@ -278,9 +285,10 @@ extension ScrollReaderController {
 
     /// Joins, releases and warms chapters as `ScrollWindow` says, for the screen or for
     /// where a fling will land (`predicted`), again after each join while short chapters
-    /// leave room. Not while an older layout's strip waits for the new one.
+    /// leave room. Not while an older layout's strip waits for the new one, nor while the
+    /// strip's chapters are read again after a change of the book's text (`textCheck`).
     func applyWindow(predicted: Range<CGFloat>? = nil) {
-        guard !isApplyingWindow, !isShifting, let geometry, stripLayout == layoutCount, target == nil,
+        guard !isApplyingWindow, !isShifting, let geometry, stripLayout == layoutCount, target == nil, textCheck == nil,
             let place = (keepsAnchor ? anchor : livePlace ?? anchor)?.chapterIndex
         else { return }
         isApplyingWindow = true

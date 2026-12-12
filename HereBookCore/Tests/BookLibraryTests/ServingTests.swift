@@ -134,45 +134,208 @@ import TXTImport
 }
 
 @Suite struct RuleTests {
-    @Test func rulesChangedChangesTheTTSTextAndSaysSo() async throws {
+    static func sampleBook(_ fixture: LibraryFixture) async throws -> BookRecord {
+        try await fixture.importNew(try fixture.write(try SampleText.data(SampleText.simplified, .utf8), named: "b.txt"))
+    }
+
+    /// Decision 121: a text rule changes what is shown and split, never what is stored.
+    @Test func aTextRuleChangesTheShownTextAndSaysTextChanged() async throws {
         let fixture = try LibraryFixture()
-        let book = try await fixture.importNew(try fixture.write(try SampleText.data(SampleText.simplified, .utf8), named: "b.txt"))
+        let book = try await Self.sampleBook(fixture)
+        let library = fixture.library
+        let outline = try await library.outline(bookID: book.id)
+        let before = try await library.chapter(bookID: book.id, index: 1)
+        #expect(before.offsets.isIdentity)
+        #expect(before.sentences.allSatisfy { $0.storedRange == $0.sentence.range })
+
+        fixture.rules.set([ReplacementRule(pattern: "母亲", replacement: "我的老母亲", scope: .displayAndTTS, bookID: book.id)])
+        // Until told, the library keeps what it prepared.
+        #expect(try await library.chapter(bookID: book.id, index: 1).sentences == before.sentences)
+
+        let changes = await library.changes()
+        await library.rulesChanged(bookID: nil)
+        #expect(await firstChange(of: changes) == .textChanged(bookID: book.id))
+
+        let after = try await library.chapter(bookID: book.id, index: 1)
+        #expect(after.text == before.text.replacingOccurrences(of: "母亲", with: "我的老母亲"))
+        #expect(after.sentences.contains { $0.ttsText.contains("我的老母亲") })
+        #expect(after.sentences.map(\.sentence.range) != before.sentences.map(\.sentence.range))
+        // What is stored stays: the hash, the outline, and where each sentence is in the
+        // stored text.
+        #expect(after.textHash == before.textHash)
+        #expect(try await library.outline(bookID: book.id) == outline)
+        #expect(after.sentences.count == before.sentences.count)
+        let match = try #require(before.text.utf16Range(of: "母亲"))
+        for (new, old) in zip(after.sentences, before.sentences) {
+            // The sentence that holds the replacement covers the replaced text whole; the
+            // others are where they were.
+            #expect(new.storedRange == old.sentence.range)
+            #expect(after.offsets.stored(fromShown: new.sentence.range) == new.storedRange)
+        }
+        // The one edit is the smallest that makes the replacement: 母亲 is kept, so only its
+        // first character, which takes 我的老 before it, is replaced.
+        #expect(after.offsets.edits.map(\.stored) == [match.lowerBound..<match.lowerBound + 1])
+        #expect(after.offsets.storedLength == before.text.utf16.count)
+        #expect(after.offsets.shownLength == after.text.utf16.count)
+        #expect(after.sentenceIndex(containingStored: match.lowerBound) == before.sentenceIndex(containing: match.lowerBound))
+        #expect(fixture.rules.loads == 2)
+    }
+
+    @Test func aPronunciationRuleChangesOnlyTTSTextAndSaysRulesChanged() async throws {
+        let fixture = try LibraryFixture()
+        let book = try await Self.sampleBook(fixture)
         let library = fixture.library
         let before = try await library.chapter(bookID: book.id, index: 1)
         #expect(!before.sentences.contains { $0.ttsText.contains("妈妈") })
 
-        fixture.rules.set([ReplacementRule(pattern: "母亲", replacement: "妈妈", scope: .displayAndTTS)])
-        // Until told, the library keeps what it prepared.
-        #expect(try await library.chapter(bookID: book.id, index: 1).sentences == before.sentences)
-
+        fixture.rules.set([ReplacementRule(pattern: "母亲", replacement: "妈妈", scope: .ttsOnly, bookID: book.id)])
         let changes = await library.changes()
         await library.rulesChanged(bookID: book.id)
         #expect(await firstChange(of: changes) == .rulesChanged(bookID: book.id))
 
         let after = try await library.chapter(bookID: book.id, index: 1)
         #expect(after.sentences.contains { $0.ttsText.contains("妈妈") })
-        // Sentences and display text stay: rules never shift positions.
+        // Sentences and shown text stay: a pronunciation never shifts anything.
         #expect(after.sentences.map(\.sentence) == before.sentences.map(\.sentence))
+        #expect(after.sentences.map(\.storedRange) == before.sentences.map(\.storedRange))
         #expect(after.text == before.text)
+        #expect(after.offsets.isIdentity)
+        #expect(try await library.displayChapter(bookID: book.id, index: 1).text == before.text)
         #expect(fixture.rules.loads == 2)
     }
 
-    @Test func rulesChangedForAllBooksDropsEveryBook() async throws {
+    @Test func aGlobalTextRuleSaysTextChangedForEveryBook() async throws {
         let fixture = try LibraryFixture()
-        let first = try await fixture.importNew(try fixture.write(try SampleText.data(SampleText.simplified, .utf8), named: "b.txt"))
+        let first = try await Self.sampleBook(fixture)
         let second = try await fixture.importNew(try SampleEPUB.builder().write(to: fixture.directory.input.appendingPathComponent("a.epub")))
         let library = fixture.library
         _ = try await library.chapter(bookID: first.id, index: 1)
         _ = try await library.chapter(bookID: second.id, index: SampleEPUB.firstChapterIndex)
 
+        fixture.rules.set([ReplacementRule(pattern: "山路", replacement: "山道", scope: .displayAndTTS)])
+        let changes = await library.changes()
+        // The hint names one book; the rules say every book.
         await library.rulesChanged(bookID: first.id)
-        #expect(await library.preparedChapters.keys == [ChapterKey(bookID: second.id, chapterIndex: SampleEPUB.firstChapterIndex)])
+        #expect(await firstChange(of: changes) == .textChanged(bookID: nil))
+        #expect(await library.preparedChapters.count == 0)
+        let chapter = try await library.chapter(bookID: second.id, index: SampleEPUB.firstChapterIndex)
+        #expect(chapter.text.contains("山道"))
+        #expect(!chapter.text.contains("山路"))
+
+        // A global pronunciation: every book again, but only its TTS text.
+        fixture.rules.set([
+            ReplacementRule(pattern: "山路", replacement: "山道", scope: .displayAndTTS),
+            ReplacementRule(pattern: "竹篓", replacement: "篮子"),
+        ])
+        let more = await library.changes()
+        await library.rulesChanged(bookID: nil)
+        #expect(await firstChange(of: more) == .rulesChanged(bookID: nil))
+        #expect(await library.preparedChapters.count == 0)
+        #expect(await library.shownChapters.count == 1)
+    }
+
+    /// Was `rulesChangedForAllBooksDropsEveryBook`, which told the library of changes that
+    /// were none and set the rules after telling it. Decision 121: the library loads the
+    /// rules when told and drops the books the change concerns, so the rules are set first.
+    @Test func aRuleChangeDropsOnlyTheBooksItConcerns() async throws {
+        let fixture = try LibraryFixture()
+        let first = try await Self.sampleBook(fixture)
+        let second = try await fixture.importNew(try SampleEPUB.builder().write(to: fixture.directory.input.appendingPathComponent("a.epub")))
+        let library = fixture.library
+        let secondKey = ChapterKey(bookID: second.id, chapterIndex: SampleEPUB.firstChapterIndex)
+        _ = try await library.chapter(bookID: first.id, index: 1)
+        _ = try await library.chapter(bookID: second.id, index: SampleEPUB.firstChapterIndex)
+
+        let ownRule = ReplacementRule(pattern: "母亲", replacement: "妈妈", bookID: first.id)
+        fixture.rules.set([ownRule])
+        await library.rulesChanged(bookID: nil)
+        #expect(await library.preparedChapters.keys == [secondKey])
+
+        fixture.rules.set([ownRule, ReplacementRule(pattern: "山路", replacement: "山道")])
+        _ = try await library.chapter(bookID: first.id, index: 1)
         await library.rulesChanged(bookID: nil)
         #expect(await library.preparedChapters.count == 0)
-
-        fixture.rules.set([ReplacementRule(pattern: "山路", replacement: "山道")])
         let chapter = try await library.chapter(bookID: second.id, index: SampleEPUB.firstChapterIndex)
         #expect(chapter.sentences.contains { $0.ttsText.contains("山道") })
+    }
+
+    /// A rule that is not in effect (disabled, another book's) changes no book: nothing is
+    /// dropped and nothing is announced.
+    @Test func aChangeThatLeavesTheRulesInEffectSaysNothing() async throws {
+        let fixture = try LibraryFixture()
+        let book = try await Self.sampleBook(fixture)
+        let library = fixture.library
+        let rule = ReplacementRule(pattern: "母亲", replacement: "妈妈", scope: .displayAndTTS, bookID: book.id)
+        fixture.rules.set([rule])
+        let before = try await library.chapter(bookID: book.id, index: 1)
+        let kept = await library.shownChapters.keys
+
+        let changes = await library.changes()
+        var disabled = ReplacementRule(pattern: "船", replacement: "舟", scope: .displayAndTTS, bookID: book.id)
+        disabled.isEnabled = false
+        var renewed = rule
+        renewed.id = UUID()
+        fixture.rules.set([disabled, renewed])
+        await library.rulesChanged(bookID: nil)
+        #expect(await library.preparedChapters.keys == [ChapterKey(bookID: book.id, chapterIndex: 1)])
+        #expect(await library.shownChapters.keys == kept)
+        #expect(try await library.chapter(bookID: book.id, index: 1).sentences == before.sentences)
+
+        // The first thing said is about the next change, which is one.
+        fixture.rules.set([])
+        await library.rulesChanged(bookID: nil)
+        #expect(await firstChange(of: changes) == .textChanged(bookID: book.id))
+    }
+
+    /// Rules that cannot be read after a change: nothing made under the old ones is served.
+    @Test func aRuleChangeThatCannotBeLoadedDropsEverything() async throws {
+        let fixture = try LibraryFixture()
+        let book = try await Self.sampleBook(fixture)
+        let library = fixture.library
+        fixture.rules.set([ReplacementRule(pattern: "母亲", replacement: "妈妈", scope: .displayAndTTS)])
+        _ = try await library.chapter(bookID: book.id, index: 1)
+
+        fixture.rules.setFailing(true)
+        let changes = await library.changes()
+        await library.rulesChanged(bookID: nil)
+        #expect(await firstChange(of: changes) == .textChanged(bookID: nil))
+        #expect(await library.preparedChapters.count == 0)
+        #expect(await library.shownChapters.count == 0)
+        await #expect(throws: BookTextError.storage) { try await library.chapter(bookID: book.id, index: 1) }
+
+        fixture.rules.setFailing(false)
+        #expect(try await library.chapter(bookID: book.id, index: 1).text.contains("妈妈"))
+    }
+
+    /// Changes told one right after the other are applied in that order, each with a load
+    /// of its own: the library ends with the last rules, and says each change once.
+    @Test func ruleChangesAreAppliedOneAtATime() async throws {
+        let fixture = try LibraryFixture()
+        let book = try await Self.sampleBook(fixture)
+        let library = fixture.library
+        _ = try await library.chapter(bookID: book.id, index: 1)
+        let loads = fixture.rules.loads
+
+        let seen = Locked<[BookTextChange]>([])
+        let changes = await library.changes()
+        let collecting = Task {
+            for await change in changes {
+                seen.set(seen.value + [change])
+                if seen.value.count == 2 { break }
+            }
+        }
+        fixture.rules.set([ReplacementRule(pattern: "母亲", replacement: "妈妈", scope: .displayAndTTS, bookID: book.id)])
+        async let one: Void = library.rulesChanged(bookID: nil)
+        async let two: Void = library.rulesChanged(bookID: nil)
+        async let three: Void = library.rulesChanged(bookID: nil)
+        _ = await (one, two, three)
+        #expect(fixture.rules.loads == loads + 3)
+        #expect(try await library.chapter(bookID: book.id, index: 1).text.contains("妈妈"))
+
+        fixture.rules.set([])
+        await library.rulesChanged(bookID: nil)
+        await collecting.value
+        #expect(seen.value == [.textChanged(bookID: book.id), .textChanged(bookID: book.id)])
     }
 
     @Test func rulesAreLoadedOnce() async throws {
@@ -190,8 +353,11 @@ import TXTImport
         fixture.rules.set([ReplacementRule(pattern: "母亲", replacement: "妈妈")])
         fixture.rules.setFailing(true)
         await #expect(throws: BookTextError.storage) { try await fixture.library.chapter(bookID: book.id, index: 1) }
-        // The display text needs no rules.
-        _ = try await fixture.library.displayChapter(bookID: book.id, index: 1)
+        // Decision 121: the shown text is made with the rules too ("the display text needs
+        // no rules" before); only the stored content needs none.
+        await #expect(throws: BookTextError.storage) { try await fixture.library.displayChapter(bookID: book.id, index: 1) }
+        await #expect(throws: BookTextError.storage) { try await fixture.library.shownChapter(bookID: book.id, index: 1) }
+        #expect(try await fixture.library.storedContent(bookID: book.id, index: 1).text.contains("母亲"))
 
         fixture.rules.setFailing(false)
         let chapter = try await fixture.library.chapter(bookID: book.id, index: 1)

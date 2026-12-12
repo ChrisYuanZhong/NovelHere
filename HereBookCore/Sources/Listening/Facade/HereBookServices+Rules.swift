@@ -15,49 +15,78 @@ extension HereBookServices {
         storage.lasting { [rules = database.replacementRules] in rules.observe() }
     }
 
-    /// What `commitRuleChange(change)` would make unusable of the stored audio: over every
-    /// chapter with stored audio whose TTS text the change alters, for every voice
-    /// (`AudioStore.invalidationPreview`, summed). Changes nothing. The rules screen shows it
-    /// before the change takes effect and offers to keep the old audio (PLAN 6.2).
+    /// The rules of one book alone, in the order they are applied: now and after every
+    /// change. What the book's Replacements page lists (decision 121): the rules for every
+    /// book are not among them.
+    public func replacementRules(bookID: String) -> AsyncStream<[ReplacementRule]> {
+        storage.lasting { [rules = database.replacementRules] in rules.observe(ownedBy: bookID) }
+    }
+
+    /// How many times `rule`, as the editor holds it (saved or not), matches in one chapter
+    /// of the book (`BookLibrary.matchCount`, decision 121): in the stored chapter with the
+    /// book's other text rules that come before it applied. Nil when it was still matching
+    /// after the library's time limit: the rule is too slow to use, and the editor does not
+    /// save it. 0 for a rule that does not pass `ReplacementRule.validate()`.
+    public func matchCount(of rule: ReplacementRule, bookID: String, chapterIndex: Int) async -> Int? {
+        await library.matchCount(of: rule, bookID: bookID, chapterIndex: chapterIndex)
+    }
+
+    /// The text rules the library has left out of the book because they were still matching
+    /// after its time limit in one of the book's chapters (`BookLibrary.stalledRules`,
+    /// decision 121); the Replacements page marks them. They come back with the next change
+    /// of the book's text rules. The library sends `BookTextChange.textChanged` for the book
+    /// when the set grows.
+    public func stalledRules(bookID: String) async -> Set<UUID> {
+        await library.stalledRules(bookID: bookID)
+    }
+
+    /// What `commitRuleChange(change, discardingInvalidatedAudio: true)` would remove of the
+    /// stored audio: over every chapter with stored audio whose TTS text the change alters,
+    /// for every voice (`AudioStore.invalidationPreview`, summed). Changes nothing. A rule
+    /// the pipeline would ignore is refused as the commit refuses it (`.invalidRule`).
+    ///
+    /// Reads every chapter with stored audio of the books the change concerns; the
+    /// Replacements page does not call it (decision 121: a change applies at once and the
+    /// old audio is kept).
     public func previewRuleChange(_ change: RuleChange) async throws(RuleChangeFailure) -> StoredAudioAmount {
+        try Self.validate(change)
         let current = try await storedRules()
         return try await amount(of: try await changedChapters(from: current, to: change.applied(to: current)))
     }
 
-    /// Saves the change and has the library prepare TTS text again before returning (the
-    /// scheduler and the coordinator follow it). Returns what `previewRuleChange` returned.
+    /// Saves the change and has the library serve the text under it before returning: the
+    /// shown text for a text rule, the TTS text for a pronunciation (the reader, the
+    /// scheduler and the coordinator follow `BookLibrary.changes()`).
     ///
-    /// - `discardingInvalidatedAudio` false ("保留旧音频"): every stored piece stays as it is.
-    ///   Its sentences are bought again under the new TTS text as they are listened to; the
+    /// - `discardingInvalidatedAudio` false ("保留旧音频"), the default: every stored piece
+    ///   stays as it is, nothing is priced (no chapter is read: one commit per switch on the
+    ///   Replacements page, decision 121), and `.nothing` is returned. The sentences the
+    ///   change alters are bought again under the new TTS text as they are listened to; the
     ///   old audio is valid again if the change is undone, and retention evicts it in time.
-    /// - true: the pieces the preview named are removed, rows and files
-    ///   (`AudioStore.removeInvalidated`), after the change is saved. A removal that fails
-    ///   throws `.audioStore` with the change saved.
+    /// - true: the pieces `previewRuleChange` names are removed, rows and files
+    ///   (`AudioStore.removeInvalidated`), after the change is saved, and their amount is
+    ///   returned. A removal that fails throws `.audioStore` with the change saved.
     @discardableResult
     public func commitRuleChange(
         _ change: RuleChange, discardingInvalidatedAudio: Bool = false
     ) async throws(RuleChangeFailure) -> StoredAudioAmount {
-        if case .save(let rule) = change {
-            do throws(ReplacementRule.ValidationError) {
-                try rule.validate()
-            } catch {
-                throw .invalidRule(error)
-            }
-        }
+        try Self.validate(change)
         let current = try await storedRules()
         let proposed = change.applied(to: current)
-        let changed = try await changedChapters(from: current, to: proposed)
+        // Priced before the write: the library must still serve what the pieces were made of.
+        let changed = discardingInvalidatedAudio ? try await changedChapters(from: current, to: proposed) : []
         let invalidated = try await amount(of: changed)
         do throws(StorageError) {
             switch change {
             case .save(let rule): try await database.replacementRules.save(rule)
             case .remove(let id): try await database.replacementRules.remove(id: id)
+            case .reorder(let ids): try await database.replacementRules.reorder(ids)
             }
         } catch {
             throw .storage(error)
         }
         await push(proposed)
-        guard discardingInvalidatedAudio else { return invalidated }
+        guard discardingInvalidatedAudio else { return .nothing }
         do throws(AudioStoreError) {
             for chapter in changed {
                 try await audioStore.removeInvalidated(
@@ -68,6 +97,16 @@ extension HereBookServices {
             throw .audioStore(error)
         }
         return invalidated
+    }
+
+    /// Refuses a rule to save that the pipeline would ignore.
+    private nonisolated static func validate(_ change: RuleChange) throws(RuleChangeFailure) {
+        guard case .save(let rule) = change else { return }
+        do throws(ReplacementRule.ValidationError) {
+            try rule.validate()
+        } catch {
+            throw .invalidRule(error)
+        }
     }
 
     /// Tells the library the rules changed (`BookLibrary.rulesChanged`), unless `rules` are
@@ -101,9 +140,14 @@ extension HereBookServices {
 
     /// The chapters with stored audio whose sentences `proposed` changes, with their
     /// sentences under `current` and under `proposed`. A book whose rules (global and its
-    /// own, as `PreparedChapter.pipeline` takes them) are the same under both is passed
-    /// over unread, and so is a chapter whose text cannot be served (its audio cannot be
-    /// played either).
+    /// own, as `TextReplacer` and `PreparedChapter.pipeline` take them) are the same under
+    /// both is passed over unread, and so is a chapter whose text cannot be served (its
+    /// audio cannot be played either). Each side is prepared from the STORED chapter
+    /// (`BookLibrary.storedContent`) under its own rules, text replacements first and then
+    /// the pronunciations, as the library prepares it (decision 121): the library's shown
+    /// chapter already has the text rules in effect applied, and applying them to it again
+    /// would price another text. The rules the library has left out of the book as too slow
+    /// are left out of both sides.
     private func changedChapters(
         from current: [ReplacementRule], to proposed: [ReplacementRule]
     ) async throws(RuleChangeFailure) -> [ChangedChapter] {
@@ -114,13 +158,22 @@ extension HereBookServices {
             throw .audioStore(error)
         }
         var changed: [ChangedChapter] = []
+        var stalled: [String: Set<UUID>] = [:]
         for chapter in chapters {
             let bookID = chapter.bookID
             let rules = (current: Self.rules(current, of: bookID), proposed: Self.rules(proposed, of: bookID))
             guard rules.current != rules.proposed,
-                  let content = try? await library.displayChapter(bookID: bookID, index: chapter.chapterIndex),
-                  let sentences = await Self.changedSentences(
-                      of: content, bookID: bookID, from: rules.current, to: rules.proposed)
+                  let content = try? await library.storedContent(bookID: bookID, index: chapter.chapterIndex)
+            else { continue }
+            let skipped: Set<UUID>
+            if let known = stalled[bookID] {
+                skipped = known
+            } else {
+                skipped = await library.stalledRules(bookID: bookID)
+                stalled[bookID] = skipped
+            }
+            guard let sentences = await Self.changedSentences(
+                of: content, bookID: bookID, from: rules.current, to: rules.proposed, skipping: skipped)
             else { continue }
             changed.append(ChangedChapter(
                 key: ChapterKey(bookID: bookID, chapterIndex: chapter.chapterIndex), current: sentences.current,
@@ -135,17 +188,29 @@ extension HereBookServices {
     }
 
     /// The chapter's sentences under both lists of rules; nil when they are the same. Off
-    /// the main actor: splitting a chapter and running the pipeline take milliseconds, and
-    /// a library may have hundreds of chapters with audio.
+    /// the main actor: replacing, splitting a chapter and running the pipeline take
+    /// milliseconds, and a library may have hundreds of chapters with audio. A text rule
+    /// gets the time the library gives it (`BookLibrary.defaultReplacementBudget`): one
+    /// still matching after it is left out of that side, as the library would leave it out.
     @concurrent
     private nonisolated static func changedSentences(
-        of content: ChapterContent, bookID: String, from current: [ReplacementRule], to proposed: [ReplacementRule]
+        of content: ChapterContent, bookID: String, from current: [ReplacementRule], to proposed: [ReplacementRule],
+        skipping: Set<UUID>
     ) async -> (current: [TTSSentence], proposed: [TTSSentence])? {
-        let before = PreparedChapter.preparedSentences(
-            of: content, pipeline: PreparedChapter.pipeline(rules: current, bookID: bookID))
-        let after = PreparedChapter.preparedSentences(
-            of: content, pipeline: PreparedChapter.pipeline(rules: proposed, bookID: bookID))
+        let before = sentences(of: content, bookID: bookID, rules: current, skipping: skipping)
+        let after = sentences(of: content, bookID: bookID, rules: proposed, skipping: skipping)
         return before == after ? nil : (before, after)
+    }
+
+    /// `PreparedChapter.preparedSentences(ofStored:rules:bookID:)` with the library's time
+    /// limit for a text rule and the rules it has left out.
+    private nonisolated static func sentences(
+        of content: ChapterContent, bookID: String, rules: [ReplacementRule], skipping: Set<UUID>
+    ) -> [TTSSentence] {
+        let shown = TextReplacer(rules: rules, bookID: bookID)
+            .apply(to: content, skipping: skipping, budget: BookLibrary.defaultReplacementBudget).chapter
+        return PreparedChapter.preparedSentences(
+            of: shown.content, pipeline: PreparedChapter.pipeline(rules: rules, bookID: bookID), offsets: shown.offsets)
     }
 
     /// `AudioStore.invalidationPreview` of every chapter, summed.

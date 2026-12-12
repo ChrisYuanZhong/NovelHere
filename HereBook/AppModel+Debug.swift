@@ -24,11 +24,14 @@ import OSLog
 /// | `-HBStopAfter <seconds>` | After `-HBPlay`: that many seconds later, the open book is stopped once as the mini player's Stop does (`stopOpenBook(from: .miniPlayer)`, decision 68; log category Player). |
 /// | `-HBRemotePlayAfter <seconds>` | That many seconds after the launch automation, one remote play reaches the coordinator as the lock screen's would (`services.handle(.remoteCommand(.play))`), also with the app in the background (decision 68's remote gate, decision 69's reveal at once; log category DebugLaunch). |
 /// | `-HBOpenReaderPlayer 1\|large` | 3 s after the reader's text first shows: shows the bars and opens the reader's player as the headphones do (`large`: at the large detent), once per launch; log category Reader: the sheet's top and whether it counts, the player reveal, each follow with its band, line and target; category Player: the compact height (column, bar, cap). |
+/// | `-HBAddReplacement <kind>:<find>=<replacement>` | Right after `-HBOpenFirstBook`: commits that replacement for the newest book as the Replacements page saves one (decision 121), unless the book has one that does the same. `<kind>` is `text`, `pronunciation`, `regex-text` or `regex-pronunciation`; Find is everything up to the last `=`, untrimmed; nothing after the `=` deletes. Several rules: one per line of the value (`AppModel+DebugReplacements`; log category DebugLaunch: counts only). |
+/// | `-HBAddReplacementAfter <seconds>` | With `-HBAddReplacement`: the rules are committed that many seconds later, so the open reader is seen taking the new text. |
+/// | `-HBOpenContents contents\|bookmarks\|search\|replacements[:new-text\|:new-pronunciation\|:first\|:guide]` | 3 s after the reader's text first shows: opens the contents sheet on that segment, once per launch; on the replacements, optionally with the editor for a new rule, the editor of the first rule, or the guide pushed over the page. |
 /// | `-HBInitialTab library\|listen\|settings` | The tab shown first. |
 /// | `-HBShowFirstRun 1` | Shows the first-run screen whatever the library holds. |
 ///
 /// They run in this order after the launch, after the font report (below): consent, voice,
-/// book, page turn, reader, play.
+/// book, page turn, reader, replacements, play.
 ///
 /// The fonts' harnesses (`AppModel+DebugFonts`, design-2 §5.2):
 ///
@@ -169,6 +172,7 @@ extension AppModel {
         if defaults.bool(forKey: "HBOpenFirstBook") {
             if let newest = await services.currentBooks()?.first { await openReader(bookID: newest.id) }
         }
+        await addDebugReplacementsIfAsked(services)
         await applyDebugPlayFirst(services)
         if defaults.bool(forKey: "HBPlay"), services.coordinator.snapshot.book != nil {
             _ = try? await services.coordinator.play()

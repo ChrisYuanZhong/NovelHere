@@ -19,6 +19,11 @@ import Observation
 /// arrive (seen in the simulator); all at once, a thousand rows held the main thread for
 /// 100 ms in one update (measured), a stall while the keyboard or the sheet moves. The
 /// search's ending is shown once its last hits are.
+///
+/// The hits are offsets of the book's shown text (decision 121). When the reader shows
+/// another text (`readerTextChanged`), they are stale (`isStale`): the search is run again
+/// when the sheet shows it (`searchAgainIfStale`), not for every change made while another
+/// segment is up.
 @Observable
 final class BookSearch {
     enum Status: Equatable {
@@ -57,6 +62,10 @@ final class BookSearch {
     private(set) var hitCount = 0
     private(set) var status = Status.idle
 
+    /// The reader's `textVersion`, as the sheet last gave it.
+    @ObservationIgnored private var readerVersion = 0
+    /// The version the hits held are of (`TextVersionMark`).
+    @ObservationIgnored private var results = TextVersionMark()
     @ObservationIgnored private var running: Task<Void, Never>?
     /// Hits received and not shown yet.
     @ObservationIgnored private var pending: [SearchHit] = []
@@ -77,6 +86,7 @@ final class BookSearch {
             hitCount = 0
             searchedQuery = ""
             status = .idle
+            results.cleared()
             return
         }
         // Submitting what is already searched (or being searched) does not start again; a
@@ -101,8 +111,29 @@ final class BookSearch {
         running = nil
     }
 
+    /// The hits held are of a text the reader no longer shows.
+    var isStale: Bool { results.isStale }
+
+    /// The reader's shown text is at `version` (`ReaderNavigating.textVersion`): hits found
+    /// under another are stale from now on.
+    func readerTextChanged(to version: Int) {
+        readerVersion = version
+        results.textChanged(to: version)
+    }
+
+    /// The search is on screen: stale hits are found again in the text shown now, at once.
+    func searchAgainIfStale(bookID: String, services: HereBookServices) {
+        guard results.isStale, !searchedQuery.isEmpty else { return }
+        let query = searchedQuery
+        stop()
+        running = Task { [weak self] in
+            await self?.run(query, hits: services.search(bookID: bookID, query: query))
+        }
+    }
+
     private func run(_ query: String, hits: AsyncThrowingStream<SearchHit, Error>) async {
         guard !Task.isCancelled else { return }
+        results.made(under: readerVersion)
         searchedQuery = query
         chapters = []
         hitCount = 0

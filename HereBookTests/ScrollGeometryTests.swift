@@ -116,6 +116,56 @@ struct ScrollGeometryTests {
         }
     }
 
+    /// Decision 121, review R4: after a change of the book's text the place's line is shown
+    /// where it stood, not snapped to the band's top. At rest the reading top usually cuts a
+    /// line, so a new layout's own offset (`anchorOffset`) would move the text by the part
+    /// cut off; the line's screen y, taken in the strip of before, moves nothing.
+    @Test func aLineShownAtTheScreenYItHadDoesNotMove() throws {
+        let setup = one
+        // At rest a quarter point past 104: line 3 (strip 164) is cut by the reading top,
+        // and the place is line 4 (strip 194), 27.75 points below the reading top.
+        let offset: CGFloat = 104.25
+        let position = try #require(place(offset, in: setup))
+        #expect(position == TextPosition(chapterIndex: 0, utf16Offset: 40))
+        let lineY = try #require(geometry.lineY(of: position, in: setup.strip, columns: setup.columns, offset: offset))
+        #expect(lineY == 89.75)
+        // The same text laid out again: the very offset, where a layout's own is 15.75 on.
+        #expect(geometry.offset(showing: position, lineAt: lineY, in: setup.strip, columns: setup.columns) == offset)
+        #expect(geometry.anchorOffset(for: position, in: setup.strip, columns: setup.columns) == 120)
+        // A replacement took a line's worth of text away above the place: the place is the
+        // line before now (offset 30, strip 164), shown at the same screen y.
+        let moved = TextPosition(chapterIndex: 0, utf16Offset: 30)
+        let after = try #require(geometry.offset(showing: moved, lineAt: lineY, in: setup.strip, columns: setup.columns))
+        #expect(after == 74.25)
+        #expect(geometry.lineY(of: moved, in: setup.strip, columns: setup.columns, offset: after) == lineY)
+    }
+
+    /// A kept jump's line stands wherever the jump put it (a chapter opened at its top has
+    /// its place's line down the screen), and the strip's ends and the room under it bound
+    /// the offset as they bound every other.
+    @Test func aLinesScreenYIsKeptAsFarAsTheStripAllows() throws {
+        let setup = two
+        // Chapter 1 opened at its top: its third line is the place, 134 points down the screen.
+        let top = try #require(setup.strip.block(chapter: 1)).top
+        let position = TextPosition(chapterIndex: 1, utf16Offset: 25)
+        let lineY = try #require(geometry.lineY(of: position, in: setup.strip, columns: setup.columns, offset: top))
+        #expect(lineY == 134)
+        #expect(geometry.offset(showing: position, lineAt: lineY, in: setup.strip, columns: setup.columns) == top)
+        // Alone in a new strip, the same chapter at its top again.
+        var alone = ScrollStrip()
+        alone.reset(chapter: 1, extent(column(lines: 100)))
+        let columns = [1: column(lines: 100)]
+        #expect(geometry.offset(showing: position, lineAt: lineY, in: alone, columns: columns) == 0)
+        // No strip is scrolled past its top, nor past its end but for the room under it.
+        #expect(geometry.offset(showing: position, lineAt: 500, in: alone, columns: columns) == 0)
+        let last = TextPosition(chapterIndex: 1, utf16Offset: 995)
+        #expect(geometry.offset(showing: last, lineAt: 100, in: alone, columns: columns) == 2_256)
+        #expect(geometry.offset(showing: last, lineAt: 100, in: alone, columns: columns, room: 40) == 2_296)
+        // A line not laid out, and a chapter not in the strip, have no y.
+        #expect(geometry.lineY(of: TextPosition(chapterIndex: 3), in: alone, columns: columns, offset: 0) == nil)
+        #expect(geometry.offset(showing: TextPosition(chapterIndex: 3), lineAt: 80, in: alone, columns: columns) == nil)
+    }
+
     @Test func theAnchorsLineIsAtTheBandsTop() throws {
         let setup = one
         let offset = try #require(

@@ -194,6 +194,15 @@ public struct ListeningDemand: Sendable, Equatable {
     /// each `LinkStatus` with the value it chose a config under (`LinkStatus.voiceSwitch`),
     /// so the coordinator knows which status answers a switch (requests-6 decision 52).
     public var voiceSwitch: UInt64
+    /// Where the playhead sentence starts in its chapter's STORED text
+    /// (`TTSSentence.storedRange`, decision 121), nil when the coordinator does not hold the
+    /// chapter (and from tests that count in sentences only). The two sides read a book's
+    /// text apart, and each hears of a change of its text replacements in its own time: in
+    /// between, `playhead.sentenceIndex` may count in another split of the chapter than the
+    /// scheduler holds. The stored place is the same in both, so the scheduler plans from
+    /// the sentence that holds it whenever the index does not name a sentence starting
+    /// there (`SynthesisScheduler.alignPlayhead`).
+    public var playheadStoredOffset: Int?
 
     public init(
         bookID: String?, playhead: SentencePosition, playedSecondsInSentence: TimeInterval = 0,
@@ -201,9 +210,10 @@ public struct ListeningDemand: Sendable, Equatable {
         seekGeneration: UInt64 = 0,
         previousSentenceRequested: Bool = false, voice: VoicePreference = .automatic,
         speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, ramp: Ramp? = nil, trace: DemandTrace? = nil,
-        configRevision: UInt64 = 0, voiceSwitch: UInt64 = 0
+        configRevision: UInt64 = 0, voiceSwitch: UInt64 = 0, playheadStoredOffset: Int? = nil
     ) {
         self.voiceSwitch = voiceSwitch
+        self.playheadStoredOffset = playheadStoredOffset
         self.bookID = bookID
         self.playhead = playhead
         self.playedSecondsInSentence = max(playedSecondsInSentence, 0)

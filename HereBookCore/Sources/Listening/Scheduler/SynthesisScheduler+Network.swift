@@ -256,9 +256,22 @@ extension SynthesisScheduler {
 
     private func textChanged(_ change: BookTextChange) async {
         let bookID: String? = switch change {
-        case .rulesChanged(let bookID): bookID
+        case .rulesChanged(let bookID), .textChanged(let bookID): bookID
         case .bookReplaced(let bookID), .bookRemoved(let bookID): bookID
         }
+        // The shown text changed (decision 121): the chapters may be split otherwise, so the
+        // sentence indices of a request in flight are checked against the new sentences
+        // before anything is said or recorded under them (`RequestFlight.matches`).
+        // Everything else is as for a change of TTS text: what was read of the book is read
+        // again, and stored audio serves the sentences whose text it still is, by hash.
+        if case .textChanged = change {
+            for (id, flight) in flights where bookID == nil || flight.chapter.bookID == bookID {
+                flights[id]?.plannedBeforeTextChange = true
+            }
+        }
+        // What a pass is reading of the book right now was served before the change: it is
+        // not kept (`sentences(of:)`).
+        textGeneration &+= 1
         plans.forgetBook(bookID)
         // A piece error was about the text as it was: the new text is tried afresh.
         rejections = rejections.filter { bookID != nil && $0.key.chapter.bookID != bookID }

@@ -13,6 +13,9 @@ extension PlaybackCoordinator {
     /// landed on.
     func performSeek(_ request: SeekRequest) async throws(PlaybackError) {
         guard book != nil else { throw .noBookOpen }
+        // A playhead a change of the text left counting in the old sentences is placed first
+        // (decision 121): the steps count from the sentence it is at.
+        await placeTextAnchorIfNeeded()
         // A book with no listening position sits where the reader is (decision 68, C13): a
         // step or a chapter button moves from the place read to, wherever the reader went
         // since the playhead was last put there.
@@ -40,7 +43,7 @@ extension PlaybackCoordinator {
             if index + 1 < steps { next = await landing(for: next, forward: forward) }
             guard next != target || index == 0 else { break }
             target = next
-            guard result.boundary == nil, let start = book?.storedPosition(of: next)?.position else { break }
+            guard result.boundary == nil, let start = book?.textPosition(of: next) else { break }
             origin = start
         }
         previousSentenceRequested = Self.isPreviousSentence(request)
@@ -48,11 +51,12 @@ extension PlaybackCoordinator {
         await move(to: target, forward: forward)
     }
 
-    /// A tap ("从这里朗读") is a request to hear that text: front matter included.
+    /// A tap ("从这里朗读") is a request to hear that text: front matter included. `position`
+    /// is in the stored text (decision 121).
     func performSeek(to position: TextPosition) async throws(PlaybackError) {
         guard book != nil else { throw .noBookOpen }
         if lifecycle.phase == .playing { openTrace(.seek) }
-        let target = try await sentence(at: position, passingOverFrontMatter: false)
+        let target = try await sentence(atStored: position)
         previousSentenceRequested = false
         record(.seeked)
         await move(to: target, forward: false)
@@ -103,7 +107,22 @@ extension PlaybackCoordinator {
         }
     }
 
-    /// The sentence that holds `position`. With `passingOverFrontMatter` (a seek by units,
+    /// The sentence that holds the STORED position `position` (decision 121): a place the
+    /// reader or a store handed in (a tap, the reader's place, Stop's reading progress).
+    /// Front matter is not passed over: these ask for that very text.
+    func sentence(atStored position: TextPosition) async throws(PlaybackError) -> SentencePosition {
+        guard let outline = book?.outline else { throw .noBookOpen }
+        guard outline.chapters.indices.contains(position.chapterIndex) else {
+            throw .bookUnavailable(.chapterOutOfRange(position.chapterIndex))
+        }
+        let chapter = try await loadChapter(position.chapterIndex)
+        let index = chapter.sentenceIndex(containingStored: position.utf16Offset) ?? 0
+        return SentencePosition(chapterIndex: position.chapterIndex, sentenceIndex: index)
+    }
+
+    /// The sentence that holds `position`, a place in the SHOWN text as `SeekUnits` gives
+    /// it (decision 121: the seek units count in the text the coordinator holds; a place from
+    /// outside goes through `sentence(atStored:)`). With `passingOverFrontMatter` (a seek by units,
     /// which passes over front matter as continuous playback does, PLAN 6.11), a chapter of
     /// front matter other than the playhead's lands on the next chapter to listen to.
     func sentence(
@@ -148,10 +167,10 @@ extension PlaybackCoordinator {
         return TextPosition(chapterIndex: playhead.chapterIndex, utf16Offset: range.lowerBound + Int(Double(range.count) * fraction))
     }
 
-    /// The start of the playhead's unit: sentence steps count from there, so a step back
-    /// from inside a unit goes to the unit before it.
+    /// The start of the playhead's unit in the shown text: sentence steps count from there,
+    /// so a step back from inside a unit goes to the unit before it.
     private func unitStartPosition() -> TextPosition {
-        book?.storedPosition(of: playhead)?.position ?? TextPosition(chapterIndex: playhead.chapterIndex)
+        book?.textPosition(of: playhead) ?? TextPosition(chapterIndex: playhead.chapterIndex)
     }
 
     /// Moves playback to `target` (a seek, a tap, a track step), or where audio can be
@@ -176,6 +195,8 @@ extension PlaybackCoordinator {
             _ = await preparedChapter(landing.chapterIndex)
             await refreshAudio(chapter: landing.chapterIndex)
         }
+        // The listener chose a place: the one a change of the text kept is let go (decision 121).
+        heldTextAnchor = nil
         resetPlayback(at: landing)
         seekGeneration &+= 1
         stayed.reset(now: now)

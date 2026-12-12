@@ -68,25 +68,32 @@ extension ReaderModel {
     /// place, and the rest of the user's move decides whether read-along follows again: with
     /// the listening sentence on screen it does (requests-11 decision 73,
     /// `textRestedAfterMove`).
-    func surfaceSettled(at place: TextPosition, title: String, visible: ClosedRange<Int>) {
-        settled(at: place, title: title, visible: visible)
+    ///
+    /// `place` and `visible` are offsets of the chapter the surface displays, and `offsets`
+    /// is that chapter's map (`ReaderChapter.map`, decision 121): the surface reports its
+    /// place together with the map of the text it is a place of.
+    func surfaceSettled(at place: TextPosition, title: String, visible: ClosedRange<Int>, offsets: OffsetMap?) {
+        settled(at: place, title: title, visible: visible, offsets: offsets)
         updateListeningOnScreen()
         textRestedAfterMove()
         surfaceSpanChanged(surface?.scrubSpan())
     }
 
     /// The sentence menu's action on the selection it was made for, in the chapter it was
-    /// made over.
+    /// made over: a place handed on (Read from Here, a bookmark) is the selection's start in
+    /// the stored text, through that very chapter's map (decision 121), whatever the book's
+    /// text is by now.
     func perform(_ action: SentenceAction, on selection: ReaderSelection, in chapter: ReaderChapter) {
+        let start = ReaderTextRemap.stored(selection.start, in: chapter.map)
         switch action {
         case .readFromHere:
-            Task { await listen(from: selection.start) }
+            Task { await listen(from: start) }
         case .copy:
             // A selection with no text (a picture alone) leaves the clipboard as it is: the
             // menu does not offer Copy for one, but VoiceOver's actions do.
             if let text = selection.text(in: chapter) { UIPasteboard.general.string = text }
         case .bookmark:
-            Task { await addBookmark(at: selection.start) }
+            Task { await addBookmark(at: start) }
         case .lookUp:
             if let text = selection.text(in: chapter) { lookUpTerm = LookUpTerm(text: text) }
         }

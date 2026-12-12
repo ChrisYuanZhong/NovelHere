@@ -6,7 +6,10 @@ import ListeningShared
 public struct SearchHit: Sendable, Equatable {
     public var chapterIndex: Int
     public var chapterTitle: String
-    /// UTF-16 offsets into the chapter's display text: what the reader jumps to and marks.
+    /// UTF-16 offsets into the chapter's SHOWN text (the text with the book's text
+    /// replacements applied, decision 121): what the reader marks. They are for the screen
+    /// only and go stale when the shown text changes (`BookTextChange.textChanged`); a hit
+    /// is never persisted.
     public var utf16Range: Range<Int>
     /// About 20 characters each side of the match, on one line, cut between whole words
     /// (in Han, kana, Thai and the other scripts written without spaces, the words of the
@@ -43,10 +46,13 @@ extension BookLibrary {
     /// The most hits one search delivers.
     public static let searchHitLimit = 1_000
 
-    /// Searches the book's display text for `query` (`TextSearch`: Latin letters and digits
+    /// Searches the book's shown text (decision 121: what the reader shows, replacements
+    /// applied) for `query` (`TextSearch`: Latin letters and digits
     /// whatever their case and width, everything else as typed), chapter by chapter in
     /// order, off the actor: each chapter's text is read on the actor, searched outside it,
-    /// so playback's chapter requests are answered meanwhile.
+    /// so playback's chapter requests are answered meanwhile. A chapter the search has to
+    /// replace is not kept (`searchedChapter`), so a search of the whole book does not push
+    /// the chapters the reader shows out of the library's memory.
     ///
     /// The stream delivers each chapter's hits as that chapter is searched and finishes
     /// after the last chapter. After `searchHitLimit` hits it ends with
@@ -57,7 +63,7 @@ extension BookLibrary {
         Self.searchStream(
             query: query, outline: { () async throws(BookTextError) -> BookOutline in try await self.outline(bookID: bookID) },
             chapter: { (index: Int) async throws(BookTextError) -> ChapterContent in
-                try await self.displayChapter(bookID: bookID, index: index)
+                try await self.searchedChapter(bookID: bookID, index: index)
             })
     }
 

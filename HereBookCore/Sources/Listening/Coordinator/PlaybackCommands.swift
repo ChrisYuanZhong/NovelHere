@@ -27,8 +27,9 @@ public enum OpenPosition: Sendable, Equatable {
     case bookStart
     /// A chapter (TOC, `GoToChapter`).
     case chapter(Int)
-    /// A place in the display text (tap a sentence: "从这里朗读"); playback starts at the
-    /// sentence that holds it.
+    /// A place in the text (tap a sentence: "从这里朗读"), in STORED coordinates (decision
+    /// 118: the reader converts with the map of the chapter it displays); playback starts at
+    /// the sentence that holds it.
     case text(TextPosition)
 }
 

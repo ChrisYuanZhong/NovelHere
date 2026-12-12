@@ -60,7 +60,7 @@ extension PlaybackCoordinator {
         let chapters = book.outline.chapters
         let total = chapters.reduce(0) { $0 + $1.utf16Length }
         let before = chapters.prefix { $0.index < playhead.chapterIndex }.reduce(0) { $0 + $1.utf16Length }
-        let offset = book.storedPosition(of: playhead)?.position.utf16Offset ?? 0
+        let offset = storedPosition(at: playhead)?.position.utf16Offset ?? 0
         let fraction = total > 0 ? min(max(Double(before + offset) / Double(total), 0), 1) : 0
         let timing = chapterTiming()
         let chapterLeft = max((timing.duration ?? 0) - timing.elapsed, 0)
@@ -71,8 +71,17 @@ extension PlaybackCoordinator {
             next = book.outline.chapterToListen(after: index, skippingFrontMatter: preferences.skipsFrontMatter)
         }
         // Listening seconds (design-2 §1.7): the audio is made at the speed, and the pace of
-        // what is not stored is the pace at the speed.
-        let laterSeconds = Double(laterCharacters) * audioSecondsPerCharacter()
+        // what is not stored is the pace at the speed. The pace is per character of SHOWN
+        // text and the outline's lengths are of the STORED text (decision 121), so the later
+        // chapters are taken to be changed by the book's text replacements in the measure the
+        // playhead's chapter is: a rule that takes an ad block out of every chapter then does
+        // not leave its length in the time left. A chapter emptied says nothing about the rest.
+        var shownShare = 1.0
+        if let offsets = book.chapters[playhead.chapterIndex]?.offsets, !offsets.isIdentity,
+           offsets.shownLength > 0, offsets.storedLength > 0 {
+            shownShare = Double(offsets.shownLength) / Double(offsets.storedLength)
+        }
+        let laterSeconds = Double(laterCharacters) * shownShare * audioSecondsPerCharacter()
         return ListeningProgress(
             bookID: book.bookID, chapterIndex: playhead.chapterIndex, bookFraction: fraction,
             chapterSecondsLeft: chapterLeft, bookSecondsLeft: chapterLeft + laterSeconds)

@@ -86,7 +86,7 @@ extension ScrollReaderController: ReaderSurface {
         applyWindow()
         guard blocks[sentence.chapterIndex]?.layout == layoutCount, stripLayout == layoutCount, let geometry,
             let offset = geometry.followOffset(
-                for: sentence, in: strip, columns: blockColumns, band: readableBand, room: bottomRoom)
+                for: onStrip(sentence), in: strip, columns: blockColumns, band: readableBand, room: bottomRoom)
         else {
             go(to: following)
             return
@@ -138,7 +138,7 @@ extension ScrollReaderController: ReaderSurface {
     /// it is not laid out where the text is.
     private func needsFollowMove(_ sentence: ListeningMark, kind: Reveal) -> Bool {
         guard let geometry,
-            let span = geometry.screenSpan(of: sentence, in: strip, columns: blockColumns, offset: scrollView.contentOffset.y)
+            let span = geometry.screenSpan(of: onStrip(sentence), in: strip, columns: blockColumns, offset: scrollView.contentOffset.y)
         else { return true }
         let steps = kind == .follow && (UIAccessibility.isReduceMotionEnabled || UIAccessibility.isVoiceOverRunning)
         let band = readableBand
@@ -179,22 +179,30 @@ extension ScrollReaderController: ReaderSurface {
         setListening(sentence)
     }
 
+    /// The chapter a block of the strip draws (an older layout's while a new one comes: the
+    /// text on screen, which the live place is found in), else the one made ready.
+    func shownChapter(_ index: Int) -> ReaderChapter? {
+        (blocks[index] ?? chapters[index])?.chapter
+    }
+
+    // `textChanged(at:)` is `+TextChange`'s.
+
     // `isMenuUp` is `+Selection`'s.
 
     /// Some of its lines in the readable band (requests-6 decision 54), not only under the
     /// Dynamic Island, the home indicator, the bars shown or the reader's player sheet.
     func isShowing(_ sentence: ListeningMark) -> Bool {
         geometry?.isShowing(
-            sentence, in: strip, columns: blockColumns, offset: scrollView.contentOffset.y, readable: readableBand) ?? false
+            onStrip(sentence), in: strip, columns: blockColumns, offset: scrollView.contentOffset.y,
+            readable: readableBand) ?? false
     }
 
     /// Its first line's top in the readable band (`FollowLine.startsInside`); false while it
     /// is not laid out where the text is.
     func startsOnScreen(_ sentence: ListeningMark) -> Bool {
         let offset = scrollView.contentOffset.y
-        guard let span = geometry?.screenSpan(of: sentence, in: strip, columns: blockColumns, offset: offset) else {
-            return false
-        }
+        guard let span = geometry?.screenSpan(of: onStrip(sentence), in: strip, columns: blockColumns, offset: offset)
+        else { return false }
         return FollowLine.startsInside(top: span.lowerBound, of: readableBand)
     }
 
@@ -241,7 +249,7 @@ extension ScrollReaderController: ReaderSurface {
         guard let geometry, target == nil, stripLayout == layoutCount, blocks[sentence.chapterIndex]?.layout == layoutCount
         else { return true }
         let offset = geometry.followOffset(
-            for: sentence, in: strip, columns: blockColumns, band: readableBand, room: bottomRoom)
+            for: onStrip(sentence), in: strip, columns: blockColumns, band: readableBand, room: bottomRoom)
         return ScrollGeometry.moves(from: scrollView.contentOffset.y, to: offset)
     }
 

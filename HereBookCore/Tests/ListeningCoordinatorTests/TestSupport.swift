@@ -572,6 +572,11 @@ final class BreakableBookText: BookTextSource {
     func breakChapter(_ index: Int, with error: BookTextError = .textUnavailable) {
         broken.withLock { $0[index] = error }
     }
+
+    /// Chapter `index` can be read again.
+    func repairChapter(_ index: Int) {
+        broken.withLock { $0[index] = nil }
+    }
 }
 
 // MARK: - Book and audio fixtures
@@ -625,7 +630,7 @@ enum Fixture {
     ) -> PieceRecord {
         let spoken = range.filter { !chapter.sentences[$0].isSkipped }
         let entries = spoken.map {
-            StoredPiece.SentenceEntry(utf16Range: chapter.sentences[$0].sentence.range, hash: chapter.sentences[$0].hash!)
+            StoredPiece.SentenceEntry(utf16Range: chapter.sentences[$0].storedRange, hash: chapter.sentences[$0].hash!)
         }
         let offsets = spoken.indices.map { index in
             StoredPiece.SentenceOffset(time: speechStart + Double(index) * seconds, confidence: confidences?[index] ?? 1)
@@ -633,7 +638,8 @@ enum Fixture {
         let duration = speechStart + Double(spoken.count) * seconds + 0.64
         let piece = StoredPiece(
             bookID: chapter.bookID, chapterIndex: chapter.index,
-            utf16Range: chapter.sentences[range.lowerBound].sentence.range.lowerBound..<chapter.sentences[range.upperBound - 1].sentence.range.upperBound,
+            // Stored ranges, as `PiecePlanner` records them (decision 121).
+            utf16Range: chapter.sentences[range.lowerBound].storedRange.lowerBound..<chapter.sentences[range.upperBound - 1].storedRange.upperBound,
             sentences: entries, fingerprint: fingerprint, duration: duration, sentenceOffsets: aligned ? offsets : nil,
             byteCount: 1_000, createdAt: created)
         return PieceRecord(

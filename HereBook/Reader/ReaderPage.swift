@@ -63,6 +63,9 @@ struct ReaderPage: View {
     @State private var contentsPosition: TextPosition?
     /// The contents' segment it opens at: the search for ⌘F.
     @State private var contentsSegment = ReaderContentsSheet.Segment.contents
+    /// What the sheet's replacements page opens over itself (`-HBOpenContents`); nil when the
+    /// sheet is opened by hand.
+    @State private var contentsReplacementsOpening: ReplacementList.Opening?
     @State private var isShowingAppearance = false
     /// The full player, presented here: the root's sheet cannot come up over this cover.
     @State private var isShowingPlayer = false
@@ -246,6 +249,15 @@ struct ReaderPage: View {
             guard !Task.isCancelled, !isShowingSheet else { return }
             openPlayer(opening)
         }
+        // -HBOpenContents: the contents sheet opens on a segment, once per launch.
+        .task(id: isReading) {
+            guard isReading, let opening = DebugLaunch.contentsOpening(.standard) else { return }
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, isReading, !isShowingSheet else { return }
+            contentsSegment = opening.segment
+            contentsReplacementsOpening = opening.replacements
+            contentsPosition = reader.currentStoredPosition
+        }
         #endif
         .onChange(of: chrome, initial: true) { _, chrome in
             reader.setChrome(chrome)
@@ -302,7 +314,9 @@ struct ReaderPage: View {
         }
         .sheet(isPresented: isShowingContents) {
             if let book = reader.book, let contentsPosition {
-                ReaderContentsSheet(reader: reader, book: book, current: contentsPosition, segment: contentsSegment)
+                ReaderContentsSheet(
+                    reader: reader, book: book, current: contentsPosition, segment: contentsSegment,
+                    replacementsOpening: contentsReplacementsOpening)
                     .withAppEnvironment(reader.app)
             }
         }
@@ -828,7 +842,8 @@ struct ReaderPage: View {
         switch action {
         case .contents, .search:
             contentsSegment = action == .search ? .search : .contents
-            contentsPosition = reader.currentPosition
+            contentsReplacementsOpening = nil
+            contentsPosition = reader.currentStoredPosition
         case .appearance: isShowingAppearance = true
         case .close: reader.close()
         }

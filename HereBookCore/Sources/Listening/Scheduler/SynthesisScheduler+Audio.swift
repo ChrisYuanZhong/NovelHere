@@ -20,12 +20,14 @@ extension SynthesisScheduler {
         chapterAudioRevision += 1
         let revision = chapterAudioRevision
         let voices = playbackVoices
-        let arriving = flights.values
-            .filter { $0.chapter == chapter }
-            .compactMap(\.arriving)
-            .sorted { $0.sentenceRange.lowerBound < $1.sentenceRange.lowerBound }
+        let inFlight = flights.values.filter { $0.chapter == chapter && $0.isArriving }
         guard let loaded = await loadChapter(chapter, voices: voices) else { return nil }
         let view = view(of: loaded, voices: voices)
+        // A flight planned on another split of the chapter (a text replacement changed since,
+        // decision 121) is not announced: its indices name other sentences now.
+        let arriving = inFlight
+            .compactMap { $0.arriving(in: view.sentences) }
+            .sorted { $0.sentenceRange.lowerBound < $1.sentenceRange.lowerBound }
         // The buffer's and the downloads' coverage (decision 51 Play First): the coordinator
         // decides with it.
         let fallbacks = await fallbacks(for: chapter, sentences: view.sentences, current: view.voices.first?.fingerprint)
@@ -44,7 +46,8 @@ extension SynthesisScheduler {
     func publishAudio(_ chapter: ChapterKey) async {
         guard let audio = await chapterAudioSnapshot(chapter) else { return }
         hub.yield(.audio(audio))
-        if let traced = trace.open?.flight, let flight = flights[traced], flight.chapter == chapter, flight.isArriving {
+        if let traced = trace.open?.flight, let flight = flights[traced], flight.chapter == chapter, flight.isArriving,
+           audio.arriving.contains(where: { $0.pieceID == flight.sink?.pieceID }) {
             recordTrace(.arrivingAnnounced, flight: traced)
         }
     }
@@ -103,7 +106,8 @@ extension SynthesisScheduler {
             if let sentences, sentences.indices.contains(demand.playhead.sentenceIndex) {
                 positions[bookID] = TextPosition(
                     chapterIndex: chapter.chapterIndex,
-                    utf16Offset: sentences[demand.playhead.sentenceIndex].sentence.range.lowerBound)
+                    // Stored, as the resume positions and the pieces are (decision 121).
+                    utf16Offset: sentences[demand.playhead.sentenceIndex].storedRange.lowerBound)
             }
         }
         let fingerprint = activeConfigID.flatMap(roster.usable)?.fingerprint ?? roster.usable.first?.fingerprint

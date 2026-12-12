@@ -45,15 +45,32 @@ public struct ReplacementRuleRepository: Sendable {
         try await core.asyncRead { try Self.fetch($0, bookID: bookID) }
     }
 
-    /// Sets the order: the rules named by `ids` first, in that order, the others after
-    /// them as they were.
+    /// Arranges some of the rules among themselves (decision 121): the rules named by `ids`
+    /// take, in that order, the places in the list those same rules hold now. Every rule not
+    /// named stays where it is, so one book's rules, or the rules of one kind, can be
+    /// arranged without moving them past the others. Ids without a row are ignored, and an
+    /// id named twice counts once.
     public func reorder(_ ids: [UUID]) async throws(StorageError) {
-        try await core.asyncWrite { try UserOrder.arrange(ids.map(\.uuidString), in: "replacementRule", $0) }
+        try await core.asyncWrite { db in
+            let current = try String.fetchAll(db, sql: "SELECT id FROM replacementRule ORDER BY sortOrder, rowid")
+            let arranged = UserOrder.permuted(current, placing: ids.map(\.uuidString))
+            // Every row is numbered anew: rows that shared a `sortOrder` hold a place each.
+            let statement = try db.makeStatement(sql: "UPDATE replacementRule SET sortOrder = ? WHERE id = ?")
+            for (order, id) in arranged.enumerated() {
+                try statement.execute(arguments: [order, id])
+            }
+        }
     }
 
     /// Every rule in order: now and after every change to the list.
     public func observe() -> AsyncStream<[ReplacementRule]> {
         core.observe { try Self.fetch($0, bookID: nil) }
+    }
+
+    /// The rules of one book alone (not the rules for every book), in order: now and after
+    /// every change to the list. What the book's Replacements page lists (decision 121).
+    public func observe(ownedBy bookID: String) -> AsyncStream<[ReplacementRule]> {
+        core.observe { try Self.fetch($0, bookID: bookID).filter { $0.bookID == bookID } }
     }
 
     /// Every rule, or with a book the rules that apply to it.

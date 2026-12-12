@@ -32,13 +32,35 @@ struct BookSession {
     var bookID: String { outline.bookID }
 
     /// Keeps `audio` unless a higher revision of its chapter has been seen (a reader that has
-    /// seen a higher revision ignores a lower one). True when kept.
+    /// seen a higher revision ignores a lower one), or it was made over another split of the
+    /// chapter than the one held (`isOfSplit`). True when kept.
     @discardableResult
     mutating func accept(_ audio: ChapterAudio) -> Bool {
         guard audio.chapter.bookID == bookID else { return false }
         if let known = self.audio[audio.chapter.chapterIndex], known.revision > audio.revision { return false }
+        if let chapter = chapters[audio.chapter.chapterIndex], !Self.isOfSplit(audio, chapter) { return false }
         self.audio[audio.chapter.chapterIndex] = audio
         return true
+    }
+
+    /// Holds a chapter just prepared, and lets go of audio of it that was made over another
+    /// split (`isOfSplit`): it is read again from the scheduler when the chapter comes into
+    /// use, or arrives with the scheduler's next event.
+    mutating func hold(_ chapter: PreparedChapter) {
+        chapters[chapter.index] = chapter
+        if let known = audio[chapter.index], !Self.isOfSplit(known, chapter) { audio[chapter.index] = nil }
+    }
+
+    /// Whether `audio` was made over the sentences of `chapter`: as many, each at the same
+    /// place in the stored text. The scheduler and the coordinator read a book's text apart,
+    /// and each hears of a change of its text replacements (decision 121) in its own time:
+    /// in between, one may hold the chapter split as before the change and the other as
+    /// after it, and a sentence index of the one names another sentence in the other. Audio
+    /// of the other split is never played from: the coordinator waits for the scheduler's
+    /// audio of its own, which follows.
+    static func isOfSplit(_ audio: ChapterAudio, _ chapter: PreparedChapter) -> Bool {
+        audio.sentences.count == chapter.sentences.count
+            && zip(audio.sentences, chapter.sentences).allSatisfy { $0.storedRange == $1.storedRange }
     }
 
     mutating func keep(only kept: Set<Int>) {
@@ -46,16 +68,28 @@ struct BookSession {
         audio = audio.filter { kept.contains($0.key) }
     }
 
-    /// The text position of a sentence start, with the chapter's text hash: what is stored
-    /// as the listening position (PLAN 4.1). Nil when the chapter is not loaded.
+    /// The position of a sentence start in the STORED text (`TTSSentence.storedRange`,
+    /// decision 121), with the chapter's text hash: what is stored as the listening position
+    /// (PLAN 4.1), and what every position handed out of the coordinator is. Nil when the
+    /// chapter is not loaded.
     func storedPosition(of sentence: SentencePosition) -> StoredListeningPosition? {
+        guard let chapter = chapters[sentence.chapterIndex] else { return nil }
+        let offset = chapter.storedOffset(ofSentence: sentence.sentenceIndex)
+            ?? (chapter.sentences.last?.storedRange.upperBound ?? 0)
+        return StoredListeningPosition(
+            position: TextPosition(chapterIndex: sentence.chapterIndex, utf16Offset: offset),
+            chapterTextHash: chapter.textHash)
+    }
+
+    /// The position of a sentence start in the SHOWN text (decision 121): where the seek
+    /// units count from (`SeekUnits` reads the shown text). Never persisted and never handed
+    /// out. Nil when the chapter is not loaded.
+    func textPosition(of sentence: SentencePosition) -> TextPosition? {
         guard let chapter = chapters[sentence.chapterIndex] else { return nil }
         let offset = chapter.sentences.indices.contains(sentence.sentenceIndex)
             ? chapter.sentences[sentence.sentenceIndex].sentence.range.lowerBound
             : (chapter.sentences.last?.sentence.range.upperBound ?? 0)
-        return StoredListeningPosition(
-            position: TextPosition(chapterIndex: sentence.chapterIndex, utf16Offset: offset),
-            chapterTextHash: chapter.textHash)
+        return TextPosition(chapterIndex: sentence.chapterIndex, utf16Offset: offset)
     }
 
     /// The last sentence of the chapter's title, when titles are spoken and it has something

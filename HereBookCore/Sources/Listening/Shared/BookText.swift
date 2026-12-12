@@ -6,8 +6,10 @@ import TTSPlanning
 // What the listening layer reads of a book: its outline, and one chapter at a time with its
 // sentences and their TTS text. `BookLibrary` implements `BookTextSource`; the scheduler and
 // the coordinator read through it, so all three agree on sentence indices: an index is a
-// position in `PreparedChapter.sentences`, which only the display text decides (the
-// splitter runs on the frozen display text, rules change TTS text only).
+// position in `PreparedChapter.sentences`, which only the shown text decides: the stored text
+// with the book's text replacements applied (decision 121), split into sentences. Pronunciation
+// rules change TTS text only. What is persisted, and what crosses from one component to
+// another, is in STORED coordinates (`TTSSentence.storedRange`, `PreparedChapter.offsets`).
 
 /// Why a book's text could not be served.
 public enum BookTextError: Error, Equatable, Sendable {
@@ -31,6 +33,11 @@ public enum BookTextChange: Sendable, Equatable {
     /// Replacement rules changed: the TTS text of the named book's chapters (nil: of every
     /// book) may differ. Sentence indices do not change.
     case rulesChanged(bookID: String?)
+    /// The SHOWN text of the named book's chapters (nil: of every book) changed, because its
+    /// text replacements did (decision 121): the text, the sentences, their ranges and their
+    /// indices may all differ, and so may the TTS text. The stored text, the outline, the
+    /// chapter hashes and everything in stored coordinates did not change.
+    case textChanged(bookID: String?)
     /// The book was re-imported (`BookCatalog.replaceContents`): chapters, their text and
     /// their sentences may all differ.
     case bookReplaced(bookID: String)
@@ -103,21 +110,26 @@ public struct BookOutline: Sendable, Equatable {
     }
 }
 
-/// One chapter ready for listening: its display text, its sentences (`SentenceSplitter`)
-/// and their TTS text (`TTSTextPipeline`: the frozen built-in rules, then the user's
-/// replacement rules for this book).
+/// One chapter ready for listening: its shown text (the stored text with the book's text
+/// replacements applied, decision 121), its sentences (`SentenceSplitter`) and their TTS text
+/// (`TTSTextPipeline`: the frozen built-in rules, then the user's pronunciation rules for
+/// this book).
 ///
 /// Made by `BookLibrary` (cached there with bounded memory) and by tests. A value: a reader
 /// may keep it as long as no `BookTextChange` names its book.
 public struct PreparedChapter: Sendable {
     public let bookID: String
     public let index: Int
+    /// The stored title: titles are not replaced (decision 121).
     public let title: String
-    /// The normalized display text: what positions, highlight ranges and sentence ranges
-    /// point into.
+    /// The shown text: what highlight ranges, seek units and `TTSSentence.sentence` ranges
+    /// point into. Persisted positions do not: they point into the stored text (`offsets`).
     public let text: String
-    /// `ChapterRecord.textHash`.
+    /// `ChapterRecord.textHash`: the hash of the STORED text, whatever the rules.
     public let textHash: String
+    /// How `text` relates to the stored text; the identity for a chapter no text replacement
+    /// changed.
+    public let offsets: OffsetMap
     public let isFrontMatter: Bool
     /// Every sentence of the chapter in text order, skipped ones (empty TTS text) included.
     /// A sentence index anywhere in the listening layer is an index into this.
@@ -129,43 +141,79 @@ public struct PreparedChapter: Sendable {
     public let titleSentences: Range<Int>
 
     /// The pipeline a book's chapters are prepared with: the frozen built-in rules, then
-    /// the enabled rules that are global or belong to `bookID`, in the user's order. Rules of
-    /// the "显示 + 朗读" scope are applied to the TTS text like "仅朗读" rules: the display
-    /// text is frozen at import, so they cannot change what positions point into (PLAN 6.10
-    /// "rules never shift bookmarks"); showing the replacement is the reader's business.
+    /// the enabled pronunciation ("仅朗读") rules that are global or belong to `bookID`, in
+    /// the user's order. Text ("显示 + 朗读") rules are not in it: they are applied to the
+    /// whole chapter before it is split (`TextReplacer`, decision 121), and applying them
+    /// again per sentence would replace twice.
     public static func pipeline(rules: [ReplacementRule], bookID: String) -> TTSTextPipeline {
-        let spoken = rules.map { rule in
-            var rule = rule
-            if rule.scope == .displayAndTTS { rule.scope = .ttsOnly }
-            return rule
-        }
-        return TTSTextPipeline(rules: spoken, bookID: bookID)
+        TTSTextPipeline(rules: rules, bookID: bookID)
     }
 
-    /// Splits `content.text` and runs the pipeline over every sentence
-    /// (`preparedSentences`).
+    /// Splits `content.text`, the SHOWN text, and runs the pipeline over every sentence
+    /// (`preparedSentences`). `offsets` is the map of that text to the stored text; nil for
+    /// a chapter shown as stored.
     public init(
         bookID: String, index: Int, content: ChapterContent, textHash: String, pipeline: TTSTextPipeline,
-        splitter: SentenceSplitter = SentenceSplitter()
+        offsets: OffsetMap? = nil, splitter: SentenceSplitter = SentenceSplitter()
     ) {
-        let sentences = Self.preparedSentences(of: content, pipeline: pipeline, splitter: splitter)
+        let sentences = Self.preparedSentences(of: content, pipeline: pipeline, offsets: offsets, splitter: splitter)
         self.bookID = bookID
         self.index = index
         title = content.title
         text = content.text
         self.textHash = textHash
+        self.offsets = offsets ?? .identity(length: content.text.utf16.count)
         isFrontMatter = content.isFrontMatter
         self.sentences = sentences
         titleSentences = Self.leadingHeading(sentences, styleRuns: content.styleRuns)
     }
 
-    /// What `sentences` is for a chapter of `content` prepared with `pipeline`. The facade
-    /// calls it to compare the sentences under the rules in effect with those under a
-    /// change of them, before the change is saved (PLAN 6.2).
+    /// Prepares a chapter the text replacements were already applied to (`BookLibrary` keeps
+    /// the shown chapter for the reader and prepares from the same one, so both show one
+    /// text). `textHash` is the stored text's.
+    public init(
+        bookID: String, index: Int, shown: ShownChapter, textHash: String, pipeline: TTSTextPipeline,
+        splitter: SentenceSplitter = SentenceSplitter()
+    ) {
+        self.init(
+            bookID: bookID, index: index, content: shown.content, textHash: textHash, pipeline: pipeline,
+            offsets: shown.offsets, splitter: splitter)
+    }
+
+    /// Prepares a STORED chapter under `rules` (every rule of the user, as
+    /// `ReplacementRuleSource` returns them) the way `BookLibrary` does: the book's text
+    /// replacements over the whole chapter (`TextReplacer`, without a time budget), then
+    /// the split, then the pipeline of its pronunciation rules. For the fakes of tests and
+    /// for comparing a chapter under two lists of rules.
+    public init(
+        bookID: String, index: Int, stored content: ChapterContent, textHash: String, rules: [ReplacementRule],
+        splitter: SentenceSplitter = SentenceSplitter()
+    ) {
+        self.init(
+            bookID: bookID, index: index, shown: TextReplacer(rules: rules, bookID: bookID).apply(to: content).chapter,
+            textHash: textHash, pipeline: Self.pipeline(rules: rules, bookID: bookID), splitter: splitter)
+    }
+
+    /// What `sentences` is for a chapter whose shown content is `content`, prepared with
+    /// `pipeline`; `offsets` (nil: shown as stored) gives each sentence its `storedRange`.
     public static func preparedSentences(
-        of content: ChapterContent, pipeline: TTSTextPipeline, splitter: SentenceSplitter = SentenceSplitter()
+        of content: ChapterContent, pipeline: TTSTextPipeline, offsets: OffsetMap? = nil,
+        splitter: SentenceSplitter = SentenceSplitter()
     ) -> [TTSSentence] {
-        pipeline.prepare(splitter.sentences(in: content.text), in: content.text)
+        pipeline.prepare(splitter.sentences(in: content.text), in: content.text, offsets: offsets)
+    }
+
+    /// What `sentences` is for the STORED chapter `content` of book `bookID` under `rules`
+    /// (text replacements, split, pronunciations: as `init(bookID:index:stored:textHash:rules:)`).
+    /// The facade calls it to compare the sentences under the rules in effect with those
+    /// under a change of them, before the change is saved (PLAN 6.2).
+    public static func preparedSentences(
+        ofStored content: ChapterContent, rules: [ReplacementRule], bookID: String,
+        splitter: SentenceSplitter = SentenceSplitter()
+    ) -> [TTSSentence] {
+        let shown = TextReplacer(rules: rules, bookID: bookID).apply(to: content).chapter
+        return preparedSentences(
+            of: shown.content, pipeline: pipeline(rules: rules, bookID: bookID), offsets: shown.offsets, splitter: splitter)
     }
 
     /// The sentences as playback and planning use them: with `speakingTitle` false the
@@ -176,16 +224,107 @@ public struct PreparedChapter: Sendable {
         guard !speakingTitle, !titleSentences.isEmpty else { return sentences }
         var result = sentences
         for index in titleSentences {
-            result[index] = TTSSentence(sentence: sentences[index].sentence, ttsText: "")
+            result[index] = sentences[index].skipped()
         }
         return result
     }
 
-    /// The sentence a position in the display text belongs to: the one whose range holds
+    /// The sentence a position in the SHOWN text belongs to: the one whose range holds
     /// `utf16Offset`; for an offset between sentences (a "\n") or past the last one, the
     /// next sentence or else the last. Nil for a chapter without sentences.
     public func sentenceIndex(containing utf16Offset: Int) -> Int? {
         sentences.lazy.map(\.sentence).index(containing: utf16Offset)
+    }
+
+    // MARK: - Stored coordinates (decision 121)
+
+    /// The sentence a position in the STORED text belongs to (a persisted listening or
+    /// reading position, a bookmark, a download's start). Nil for a chapter without
+    /// sentences.
+    ///
+    /// It is the inverse of what is persisted for a sentence, `storedOffset(ofSentence:)`:
+    /// the last sentence that starts at or before `utf16Offset` and holds it (the first of
+    /// them, when several start at one place); for an offset no such sentence holds (text
+    /// deleted between two sentences, a "\n", a place past the end), the next sentence or
+    /// else the last.
+    ///
+    /// For a chapter shown as stored this is `sentenceIndex(containing:)`, and so it is
+    /// wherever the sentences' stored ranges are apart. Where a replacement holds a sentence
+    /// end, the sentence that ends in it and the one that starts in it both reach over the
+    /// replaced stored text; a position there is the sentence that STARTS there, so that the
+    /// place saved for a sentence opens at that sentence and not at the one before it
+    /// (decision 121). A position inside deleted text is the sentence after the deletion.
+    /// Every site that turns a stored offset into a sentence goes through this one rule, so
+    /// they agree.
+    public func sentenceIndex(containingStored utf16Offset: Int) -> Int? {
+        Self.sentenceIndex(in: sentences, containingStored: utf16Offset)
+    }
+
+    /// `sentenceIndex(containingStored:)` over sentences held without their chapter (those of
+    /// `sentences(speakingTitle:)` keep the stored ranges).
+    public static func sentenceIndex(in sentences: [TTSSentence], containingStored utf16Offset: Int) -> Int? {
+        guard !sentences.isEmpty else { return nil }
+        return min(firstSentence(in: sentences, fromStored: utf16Offset), sentences.count - 1)
+    }
+
+    /// The sentences that lie in the STORED range `start..<end` of the chapter (a download's
+    /// range, a piece's): from the sentence `start` belongs to up to, not including, the
+    /// first one that begins at or after `end`. Nil for `start` is the chapter's start, nil
+    /// for `end` its end. Empty, at the first sentence after `start`, when none does.
+    ///
+    /// The lower bound is the rule of `sentenceIndex(containingStored:)`, so a range that
+    /// starts at a persisted position starts with that position's sentence, and the range up
+    /// to a sentence's persisted start and the range from it on share no sentence. Where the
+    /// sentences' stored ranges are apart, the stored range of some sentences
+    /// (`storedRange(ofSentences:)`) gives back exactly those.
+    public func sentenceRange(fromStored start: Int?, toStored end: Int?) -> Range<Int> {
+        Self.sentenceRange(in: sentences, fromStored: start, toStored: end)
+    }
+
+    /// `sentenceRange(fromStored:toStored:)` over sentences held without their chapter.
+    public static func sentenceRange(in sentences: [TTSSentence], fromStored start: Int?, toStored end: Int?) -> Range<Int> {
+        let lower = start.map { firstSentence(in: sentences, fromStored: $0) } ?? 0
+        let upper = end.map { end in firstIndex(in: sentences) { $0.storedRange.lowerBound >= end } } ?? sentences.count
+        return lower..<max(lower, upper)
+    }
+
+    /// The rule of `sentenceIndex(containingStored:)`, not limited to the last sentence:
+    /// `sentences.count` for an offset at or past the end of the last one.
+    private static func firstSentence(in sentences: [TTSSentence], fromStored offset: Int) -> Int {
+        // The sentences that start at or before the offset are a prefix; `last` ends it.
+        let after = firstIndex(in: sentences) { $0.storedRange.lowerBound > offset }
+        guard after > 0 else { return 0 }
+        let last = sentences[after - 1].storedRange
+        // Ends are in order too: when the last of them does not hold the offset, none does.
+        guard offset < last.upperBound else { return after }
+        return firstIndex(in: sentences) { $0.storedRange.lowerBound >= last.lowerBound }
+    }
+
+    /// The STORED range sentences `range` cover together: from the first one's start to the
+    /// last one's end. Nil for an empty range or one outside the chapter.
+    public func storedRange(ofSentences range: Range<Int>) -> Range<Int>? {
+        guard !range.isEmpty, range.lowerBound >= 0, range.upperBound <= sentences.count else { return nil }
+        let lower = sentences[range.lowerBound].storedRange.lowerBound
+        return lower..<max(lower, sentences[range.upperBound - 1].storedRange.upperBound)
+    }
+
+    /// Where sentence `index` starts in the STORED text: what is persisted for a place at
+    /// that sentence. Nil for an index outside the chapter.
+    public func storedOffset(ofSentence index: Int) -> Int? {
+        sentences.indices.contains(index) ? sentences[index].storedRange.lowerBound : nil
+    }
+
+    /// The first index `holds` is true for, or `sentences.count`; `holds` must be false for
+    /// a prefix of the sentences and true for the rest, which both bounds of `storedRange`
+    /// give, being in order from one sentence to the next.
+    private static func firstIndex(in sentences: [TTSSentence], where holds: (TTSSentence) -> Bool) -> Int {
+        var low = 0
+        var high = sentences.count
+        while low < high {
+            let middle = low + (high - low) / 2
+            if holds(sentences[middle]) { high = middle } else { low = middle + 1 }
+        }
+        return low
     }
 
     private static func leadingHeading(_ sentences: [TTSSentence], styleRuns: [ChapterContent.StyleRun]) -> Range<Int> {
@@ -209,8 +348,10 @@ public struct PreparedChapter: Sendable {
 ///
 /// Invariants:
 /// - `chapter` returns the same sentences (ranges and paragraph indices) for a chapter
-///   until a `BookTextChange.bookReplaced` or `.bookRemoved` names its book; only TTS text
-///   may change, after `.rulesChanged`.
+///   until a `BookTextChange.textChanged`, `.bookReplaced` or `.bookRemoved` names its book
+///   (or `.textChanged` names every book); only TTS text may change, after `.rulesChanged`.
+/// - A chapter's `textHash`, the outline and every stored offset stay the same across
+///   `.rulesChanged` and `.textChanged`.
 /// - Calls may be made from any task at any time, also while an import runs; they do not
 ///   wait for an import.
 /// - `changes()` returns a new stream on every call, which gets every change made after the

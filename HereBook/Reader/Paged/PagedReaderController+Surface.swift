@@ -29,6 +29,7 @@ extension PagedReaderController: ReaderSurface {
     /// the turn ends (`revealOwed`), to the sentence read aloud then.
     func reveal(_ sentence: ListeningMark, as kind: Reveal) {
         guard !isScrubbing else { return }
+        let sentence = laidOut(sentence)
         let target = PageTarget.containing(chapter: sentence.chapterIndex, offset: sentence.utf16Range.lowerBound)
         // Nothing is shown yet: the book opens at the sentence.
         if current?.shown == nil, waiting == nil {
@@ -66,6 +67,43 @@ extension PagedReaderController: ReaderSurface {
         setListening(sentence)
     }
 
+    /// The sentence where the chapter of the current layout has it (`ListeningMark.drawn`,
+    /// decision 121): the pages a turn or a reveal goes to are that chapter's. While a new
+    /// text's layout waits for a finger's turn, that is still the text of before.
+    private func laidOut(_ sentence: ListeningMark) -> ListeningMark {
+        sentence.drawn(in: chapters[sentence.chapterIndex]?.chapter)
+    }
+
+    /// The chapter of the page on screen, else the one laid out for the current layout.
+    func shownChapter(_ index: Int) -> ReaderChapter? {
+        if let shown = current?.shown, shown.chapter.index == index { return shown.chapter.chapter }
+        return chapters[index]?.chapter
+    }
+
+    /// The new text around `place`, as a change of font: the page before stays until the new
+    /// one can be drawn. The engine stays (`keepingPages`): it keys a chapter's pages by its
+    /// text, so a chapter no replacement touched comes back with the pages it had, the same
+    /// page on screen, and a changed one is cut anew around the place, also when the engine
+    /// kept pages of that very text from an earlier time (`PagedTextChange`). A layout already put
+    /// off for a finger's turn keeps what it asked (a change of font too: a new engine).
+    /// What waited on the old text goes: a search hit's mark, a jump's page, a queued turn,
+    /// an owed reveal (its sentence's offsets were the old text's).
+    func textChanged(at place: TextPosition) {
+        pendingMark = nil
+        owedReveal = nil
+        queuedTurn = nil
+        waiting = nil
+        awaitsNewTextPlace = false
+        newTextVersion = reader.texts.textVersion
+        anchor = place
+        layOutAgain(keepingPages: deferredLayout.keepsPages ?? true)
+    }
+
+    /// The page shows a chapter read before the reader told of the book's new text.
+    func isOfOldText(_ shown: PageViewController.ShownPage) -> Bool {
+        shown.chapter.chapter.textVersion < newTextVersion
+    }
+
     /// Some of its lines on the page shown lie in the readable band (requests-6 decision 54),
     /// not only behind the bars shown. The reader's player sheet is left out here (the band
     /// without it, `baseReadableBand`): a page cannot be moved to bring a line under the
@@ -74,6 +112,9 @@ extension PagedReaderController: ReaderSurface {
     /// have nothing to bring back on the page shown.
     func isShowing(_ sentence: ListeningMark) -> Bool {
         guard let shown = current?.shown, shown.chapter.index == sentence.chapterIndex else { return false }
+        // In the text of the page on screen, which may still be the text of before a change
+        // of the book's text (decision 121): Back to Listening Position does not flash.
+        let sentence = sentence.drawn(in: shown.chapter.chapter)
         return PageVisibility.isReadable(
             sentence.utf16Range, lines: shown.frame.lines.map { ($0.range, $0.rect) }, pageRange: shown.page.range,
             holdsStart: shown.holds(sentence.utf16Range.lowerBound), readable: baseReadableBand)
@@ -88,6 +129,7 @@ extension PagedReaderController: ReaderSurface {
     /// The page shown holds the sentence's start (its first line may be behind the bars
     /// shown): following it turns no page.
     func startsOnScreen(_ sentence: ListeningMark) -> Bool {
+        let sentence = laidOut(sentence)
         let target = PageTarget.containing(chapter: sentence.chapterIndex, offset: sentence.utf16Range.lowerBound)
         return current?.shows(target, in: chapters) == true
     }

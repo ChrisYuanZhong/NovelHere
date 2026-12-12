@@ -177,6 +177,9 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// loaded before the change loads again before it decides.
     var audioRevision: UInt64 = 0
     var chapterAudioRevision: UInt64 = 0
+    /// Raised at every `BookTextChange`: a chapter or an outline read from `BookTextSource`
+    /// before the change is not kept in `plans` after it (`sentences(of:)`, decision 121).
+    var textGeneration: UInt64 = 0
     /// Chapters whose `ChapterAudio` was sent since the book, the title setting or the
     /// voice order last changed.
     var announcedChapters: Set<ChapterKey> = []
@@ -384,6 +387,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
     public func update(_ demand: ListeningDemand) async {
         let previous = self.demand
         self.demand = demand
+        alignPlayhead()
         noteTrace()
         noteDemand(previous: previous)
         noteSpeeds()

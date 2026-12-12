@@ -58,6 +58,15 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
     var isAnimatingTurn = false
     /// The layouts asked for while a finger was turning a page, done when it is let go.
     var deferredLayout = DeferredLayout()
+    /// The loader's text version when the reader last told of a change of the book's text
+    /// (`textChanged(at:)`, decision 121): a page of a chapter read before it is of the old
+    /// text, and its rest moves no place and is not reported (`isOfOldText`).
+    var newTextVersion = 0
+    /// A finger turned to a page of the old text while the new text's layout waited for it:
+    /// the model was told where (`surfaceRestedOnOldText`) and answers with the place in the
+    /// new text, which that layout then goes around; it is not made around the place of
+    /// before the turn meanwhile.
+    var awaitsNewTextPlace = false
     /// A VoiceOver turn: the next page shown says its number.
     var announcesPage = false
     /// A tap's turn asked for during a turn's animation, made when it ends (forward or
@@ -314,7 +323,10 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
         case .success(let chapter):
             let pages = ChapterPages(chapter)
             chapters[index] = pages
-            pages.paginate(with: engine, in: spec, around: anchor) { [weak self] pages in
+            // The chapter on screen became another text (decision 121): pages the engine kept
+            // for that text from an earlier time were cut around the place of then.
+            let afresh = current?.shown.map { PagedTextChange.cutsAnew(chapter, replacing: $0.chapter.chapter) } ?? false
+            pages.paginate(with: engine, in: spec, around: anchor, afresh: afresh) { [weak self] pages in
                 self?.paginationChanged(pages)
             }
         case .failure(let error):
@@ -355,7 +367,7 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
 
     /// The layout asked for while a finger turned a page, now that it is let go.
     func layOutDeferred() {
-        guard let keepingPages = deferredLayout.keepsPages else { return }
+        guard !awaitsNewTextPlace, let keepingPages = deferredLayout.keepsPages else { return }
         layOutAgain(keepingPages: keepingPages)
     }
 
@@ -427,6 +439,27 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
     func memoryReturned() {
         guard let chapter = current?.shown?.chapter.index else { return }
         keepChapters(around: chapter)
+    }
+}
+
+/// The pages of a chapter whose text changed under the reader (decision 121).
+///
+/// A change of the book's text keeps the layout engine (`textChanged(at:)`), which keys a
+/// chapter's pages by its text: a chapter no text replacement touched comes back with the
+/// very pages it had, so the page on screen stays as it is. The engine hands kept pages
+/// back whatever place they were cut around, though, and a text can come back: a
+/// replacement turned off and on again shows a text whose pages were kept from before, cut
+/// around the place of then, and the line at the top of the page would land in a page's
+/// middle. So when the chapter on screen is replaced by another text, that text is cut anew
+/// around the reader's place, as its first layout was.
+enum PagedTextChange {
+    /// Whether `read`, a chapter read for the current layout, is cut anew rather than taken
+    /// from the pages kept for its text: when it replaces `shown`, the chapter of the page
+    /// on screen, with a text set otherwise (`ReaderChapter.isSetLike`). Another chapter,
+    /// and the same text again (other colors, a replacement that matched nothing here), keep
+    /// their pages.
+    static func cutsAnew(_ read: ReaderChapter, replacing shown: ReaderChapter) -> Bool {
+        read.index == shown.index && !shown.isSetLike(read)
     }
 }
 

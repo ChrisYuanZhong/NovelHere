@@ -118,7 +118,12 @@ extension PlaybackCoordinator {
             stayedSeconds: stayed.seconds(now: now),
             seekGeneration: seekGeneration, previousSentenceRequested: previousSentenceRequested, voice: voicePreference,
             speaksChapterTitles: preferences.speaksChapterTitles, skipsFrontMatter: preferences.skipsFrontMatter,
-            ramp: ramp, trace: trace?.demandTrace, configRevision: configRevision, voiceSwitch: voiceSwitch)
+            ramp: ramp, trace: trace?.demandTrace, configRevision: configRevision, voiceSwitch: voiceSwitch,
+            // The same place in stored coordinates (decision 121): the scheduler may hold the
+            // chapter split otherwise for a moment after its text replacements changed. For a
+            // playhead that still counts in a split no longer held (`HeldTextAnchor.isPlaced`),
+            // the place it was at.
+            playheadStoredOffset: (book.storedPosition(of: playhead) ?? unplacedTextAnchor?.position)?.position.utf16Offset)
     }
 
     /// `SynthesisScheduling.update`: forced at every boundary and command, otherwise when a
@@ -241,7 +246,8 @@ extension PlaybackCoordinator {
             return HighlightedSentence(
                 chapterIndex: playhead.chapterIndex, sentenceIndex: playhead.sentenceIndex,
                 utf16Range: chapter.sentences[playhead.sentenceIndex].sentence.range.lowerBound
-                    ..< chapter.sentences[last].sentence.range.upperBound)
+                    ..< chapter.sentences[last].sentence.range.upperBound,
+                storedRange: chapter.storedRange(ofSentences: playhead.sentenceIndex..<last + 1))
         }
         let timing = timing ?? bookTiming()
         return NowPlayingSnapshot(

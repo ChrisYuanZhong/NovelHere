@@ -284,6 +284,12 @@ public enum RuleChange: Sendable, Equatable {
     /// Adds the rule at the end of the list, or puts it in place of the rule with its id.
     case save(ReplacementRule)
     case remove(id: UUID)
+    /// Arranges the named rules among themselves (decision 121): they take, in the given
+    /// order, the places in the list those same rules hold now; every other rule stays where
+    /// it is. The Replacements page passes the ids of one of its sections, so a book's text
+    /// rules and its pronunciations are each arranged without moving past the other's or
+    /// past the rules for every book. Ids of no rule are ignored.
+    case reorder([UUID])
 
     /// The list after the change, as `ReplacementRuleRepository` will hold it.
     func applied(to rules: [ReplacementRule]) -> [ReplacementRule] {
@@ -295,6 +301,17 @@ public enum RuleChange: Sendable, Equatable {
             return changed
         case .remove(let id):
             return rules.filter { $0.id != id }
+        case .reorder(let ids):
+            // As `ReplacementRuleRepository.reorder`: a permutation of the places the named
+            // rules hold.
+            let byID = Dictionary(rules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            var seen = Set<UUID>()
+            let named = ids.filter { byID[$0] != nil && seen.insert($0).inserted }
+            var next = named.makeIterator()
+            return rules.map { rule in
+                guard seen.contains(rule.id), let id = next.next() else { return rule }
+                return byID[id] ?? rule
+            }
         }
     }
 }

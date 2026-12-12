@@ -53,6 +53,9 @@ extension ReaderModel {
     /// book, or none, is open for listening, this one is opened first, at its own listening
     /// position.
     func playOrPause() async {
+        // A change of the book's text being laid out comes first: the place Play starts at
+        // is found in the text the reader shows.
+        await textRefresh?.value
         switch ReaderPlay.choice(snapshot: app.services.coordinator.snapshot, bookID: bookID) {
         case .pause:
             await app.services.coordinator.pause()
@@ -87,14 +90,18 @@ extension ReaderModel {
     /// that starts on the page shown (`ReaderPlayStart`, C6), so the reveal turns no page back.
     /// The page's own first character decides, not the reader's place, which a jump or a new
     /// layout keeps mid-page.
+    ///
+    /// Found in the text shown, and handed to the coordinator as a place of the stored text
+    /// (decision 121), through the map of the chapter the sentences were found in.
     private func playStart() async -> TextPosition {
         let play = surface?.playPlace ?? ReaderPlayPlace(position: currentPosition)
         let chapter = play.position.chapterIndex
         let page = surface?.showsPages == true && chapterIndex == chapter ? visibleOffsets : nil
         let texts = texts
-        return await ReaderPlayStart.start(play, page: page, stopped: stoppedSentence) { offset in
+        let start = await ReaderPlayStart.start(play, page: page, stopped: stoppedSentence) { offset in
             try? await texts.sentenceRange(chapter: chapter, containing: offset)
         }
+        return ReaderTextRemap.stored(start, in: try? await texts.offsets(chapter: chapter))
     }
 
     /// Another book's listening, the active progress, plays on where it stopped (decision
@@ -124,18 +131,22 @@ extension ReaderModel {
             await app.stopListening(bookID: active, readerPlace: nil, from: .reader)
             return
         }
-        let live = surface?.place ?? place
-        let readerPlace = progress?.placeNow(live: live) ?? live ?? currentPosition
+        // In the stored text (decision 121), as the coordinator and the facade take it.
+        let live = liveStoredPlace
+        let readerPlace = progress?.placeNow(live: live) ?? live ?? TextPosition(chapterIndex: 0)
         // The sentence on screen now, for Play (`listeningStopped` keeps it too, unless the
         // mirror dropped the mark first).
         stoppedSentence = listening?.start
         await app.stopListening(bookID: bookID, readerPlace: readerPlace, from: .reader)
     }
 
-    /// 从这里朗读: the sentence that holds `position`, then play. The only way to move the
-    /// listening position from the reader (requests-5 decision 39).
+    /// 从这里朗读: the sentence that holds `position`, a place of the stored text (decision
+    /// 121: the caller converts with the map of the chapter the selection was made over),
+    /// then play. The only way to move the listening position from the reader (requests-5
+    /// decision 39).
     func listen(from position: TextPosition) async {
         let bookID = bookID
+        await textRefresh?.value
         stoppedSentence = nil
         await play { coordinator async throws(PlaybackError) in
             if coordinator.snapshot.book?.bookID == bookID {
@@ -159,12 +170,14 @@ extension ReaderModel {
             try await commands(coordinator)
             // Only this book's sentence: another book's offsets mean nothing in this text.
             if coordinator.snapshot.book?.bookID == bookID,
-               let playing = ListeningMark.shown(in: coordinator.snapshot, bookID: bookID, stored: storedListening) {
+               let sentence = ListeningMark.shown(in: coordinator.snapshot, bookID: bookID, stored: storedListening) {
+                // Where the chapter shown has the sentence (decision 121).
+                let playing = await place(sentence)
                 revealListening(playing, as: .explicit)
                 // Heard now: the text follows the voice, and where it stands is the reading
                 // progress (decision 68), also before the glide's own rest (the mirror may not
                 // say audible yet).
-                if playing.isActive, let live = surface?.place { progress?.rested(at: live, isAudible: true) }
+                if playing.isActive, let live = liveStoredPlace { progress?.rested(at: live, isAudible: true) }
             }
         } catch {
             playbackError = error
@@ -182,10 +195,68 @@ extension ReaderModel {
     /// after a touch: nothing owed); never during the user's move; detached at rest, once the
     /// voice reaches a sentence that starts on screen, which follows again. Pausing keeps the
     /// text where it is. 回到朗读位置 follows what is on screen at once (decision 47).
+    ///
+    /// `mark` names the sentence in the stored text, as the snapshot and the reader's memory
+    /// do (decision 121): it is shown where the chapter the surface displays has it, at once
+    /// when the surface displays that chapter in the book's text as it is now, else once the
+    /// chapter's map is read (the voice crossing into a chapter not on screen, a change of
+    /// the book's text still being laid out). A later change overtakes one still being
+    /// placed.
     func listeningChanged(to mark: ListeningMark?) {
+        rememberListening(mark)
+        markCount &+= 1
+        guard let mark else {
+            showListening(nil)
+            return
+        }
+        if let placed = placedNow(mark) {
+            showListening(placed)
+            return
+        }
+        let count = markCount
+        Task {
+            let placed = await place(mark)
+            guard count == markCount else { return }
+            showListening(placed)
+        }
+    }
+
+    /// The sentence where the chapter the surface displays has it, when that chapter is of
+    /// the book's text as it is now.
+    private func placedNow(_ mark: ListeningMark) -> ListeningMark? {
+        guard let chapter = surface?.shownChapter(mark.chapterIndex), chapter.textVersion == texts.textVersion
+        else { return nil }
+        return mark.placed(in: chapter.map)
+    }
+
+    /// The sentence where its chapter's text has it: on the surface, or as read now. A
+    /// chapter that cannot be read leaves it as it came (showing it reports the failure).
+    func place(_ mark: ListeningMark) async -> ListeningMark {
+        if let placed = placedNow(mark) { return placed }
+        guard let map = try? await texts.offsets(chapter: mark.chapterIndex) else { return mark }
+        return mark.placed(in: map)
+    }
+
+    /// The sentence listening is at now, placed and set with nothing moved or painted: as
+    /// the book opens, and after a change of the book's text.
+    func deriveListening() async {
+        markCount &+= 1
+        let count = markCount
+        let mark = ListeningMark.shown(in: app.playing, bookID: bookID, stored: storedListening)
+        rememberListening(mark)
+        guard let mark else {
+            listening = nil
+            return
+        }
+        let placed = await place(mark)
+        guard count == markCount else { return }
+        listening = placed
+    }
+
+    /// A placed sentence, or none, is where listening is now (`listeningChanged`).
+    private func showListening(_ mark: ListeningMark?) {
         let previous = listening
         listening = mark
-        rememberListening(mark)
         // The text moves before the new sentence is painted.
         if let mark, let surface {
             #if DEBUG

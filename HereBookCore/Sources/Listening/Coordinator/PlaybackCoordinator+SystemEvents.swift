@@ -197,11 +197,22 @@ extension PlaybackCoordinator {
             guard changed == nil || changed == bookID else { return }
             // Sentence indices stay; the TTS text may not: the chapters in use are prepared
             // again, and a sentence the on-device voice had nothing to say for is asked again.
-            let inUse = Set([playhead.chapterIndex, assembly.next.chapterIndex] + queue.map(\.chapterIndex))
+            let inUse = chaptersInUse
+            let anchor = storedPosition(at: playhead)
             book?.chapters = [:]
             speech.rendered = [:]
             speech.nothingToSay = []
             for chapter in inUse.sorted() { _ = await preparedChapter(chapter) }
+            // The playhead's chapter could not be read again: its stored place is kept, so
+            // that a change of the text that follows still knows where the playhead is
+            // (`HeldTextAnchor`, decision 121). Its index stays right: the sentences did not
+            // change.
+            if book?.chapters[playhead.chapterIndex] == nil, textAnchor == nil, let anchor {
+                heldTextAnchor = HeldTextAnchor(position: anchor, playhead: playhead, isPlaced: true)
+            }
+        case .textChanged(let changed):
+            guard changed == nil || changed == bookID else { return }
+            await shownTextChanged()
         case .bookReplaced(let replaced):
             guard replaced == bookID else { return }
             do {
@@ -216,10 +227,166 @@ extension PlaybackCoordinator {
                 }
                 await dropQueue()
                 book?.chapters = [:]
+                // A place in the text that was replaced is no place in the new one.
+                heldTextAnchor = nil
             }
         case .bookRemoved(let removed):
             guard removed == bookID else { return }
             await performClose()
         }
+    }
+
+    /// The open book's text replacements changed (`BookTextChange.textChanged`, decision
+    /// 121): its shown text is another, and its chapters may be split into other sentences,
+    /// so a sentence index held from before may name another sentence now. The stored text
+    /// did not change, and neither did anything in stored coordinates.
+    ///
+    /// The chapters in use are prepared again. When each one a sentence index is held in has
+    /// the sentences it had, at the same places in the stored text, the indices still name
+    /// them: nothing is interrupted, as after a change of pronunciations; what is queued
+    /// plays out and what is assembled from here on says the new text. Otherwise the playhead
+    /// is put on the sentence that holds the place it was at in the stored text (`reanchor`):
+    /// the sentence starts over once and playback goes on; paused stays paused. No position
+    /// is written for it: the listener changed a rule, not the place. The snapshot that
+    /// follows carries the highlight in the new text.
+    ///
+    /// The place is the playhead's stored start, or the place an earlier change could not
+    /// put it back on (`HeldTextAnchor`): a rule that deletes the text under the playhead
+    /// moves the playhead to what is left, and taking the rule back brings it back, because
+    /// the place it was at is kept and never the place it was moved to. Playback is paused
+    /// for the change in one case only: the chapter has no sentence left (a rule that matches
+    /// too much). Playing on would go to the next chapter, or end the book and clear its
+    /// listening position, for a rule the listener is likely to take back at once.
+    ///
+    /// A chapter that cannot be prepared again leaves nothing of the old text to play on:
+    /// paused with the reason, as when a re-imported book cannot be served. The playhead's
+    /// place is kept for when the chapter can be read (`HeldTextAnchor.isPlaced`).
+    private func shownTextChanged() async {
+        guard book != nil else { return }
+        let anchor = storedPosition(at: playhead)
+        let before = self.book?.chapters ?? [:]
+        let inUse = chaptersInUse
+        self.book?.chapters = [:]
+        speech.rendered = [:]
+        speech.nothingToSay = []
+        // The chapters a sentence index is held in: the playhead's, those of what is queued,
+        // and the one assembly goes on in, unless it stands at that chapter's start with
+        // nothing queued from it (the next chapter, read ahead): a start is a start.
+        var indexed = Set([playhead.chapterIndex] + queue.map(\.chapterIndex))
+        if assembly.next.sentenceIndex > 0 { indexed.insert(assembly.next.chapterIndex) }
+        var keepsItsSentences = true
+        for index in inUse.sorted() {
+            let chapter: PreparedChapter
+            do {
+                chapter = try await loadChapter(index)
+            } catch {
+                // A chapter only read ahead is asked for again when playback reaches it.
+                guard indexed.contains(index) else { continue }
+                lastError = error
+                let wasAudible: Bool
+                switch lifecycle.phase {
+                case .playing, .interrupted: wasAudible = true
+                case .idle, .stopped, .pausedReady, .pausedCold: wasAudible = false
+                }
+                // The queue goes before the pause: the pause saves the listening position,
+                // and what is queued counts in the old sentences, which the chapters read so
+                // far are no longer split into. With nothing queued it saves the playhead's
+                // place as it was (`storedPosition(at:)`).
+                await dropQueue()
+                self.book?.chapters = [:]
+                if let anchor {
+                    resetPlayback(at: playhead)
+                    heldTextAnchor = HeldTextAnchor(position: anchor, playhead: playhead, isPlaced: false)
+                }
+                if wasAudible { await enterPausePath() }
+                return
+            }
+            guard indexed.contains(index) else { continue }
+            // A chapter that was not held is not known to have kept its sentences.
+            guard let old = before[index], old.sentences.count == chapter.sentences.count,
+                  zip(old.sentences, chapter.sentences).allSatisfy({ $0.storedRange == $1.storedRange })
+            else {
+                keepsItsSentences = false
+                continue
+            }
+        }
+        guard !keepsItsSentences else {
+            // Audio made over the old split of a chapter only read ahead was let go
+            // (`BookSession.hold`), and the scheduler's audio of the new one may have come
+            // while the old chapter was still held and been refused (`BookSession.accept`):
+            // it sends a chapter once. Read now, or that chapter would stay without audio.
+            if await readMissingAudio(of: inUse) {
+                await fillQueue()
+                await afterFill()
+            }
+            return
+        }
+        guard let chapter = self.book?.chapters[playhead.chapterIndex] else { return }
+        let sentence: Int
+        if let anchor {
+            sentence = chapter.sentenceIndex(containingStored: anchor.position.utf16Offset) ?? 0
+        } else {
+            // The playhead's chapter was not held and no place was kept for it: the index is
+            // all there is, and stays (not the chapter's start).
+            sentence = min(playhead.sentenceIndex, max(chapter.sentences.count - 1, 0))
+        }
+        await reanchor(at: SentencePosition(chapterIndex: playhead.chapterIndex, sentenceIndex: sentence), keeping: anchor)
+    }
+
+    /// Asks the scheduler for the audio of each of `chapters` that is held without any
+    /// (`refreshAudio`). True when it had some of the split held.
+    private func readMissingAudio(of chapters: Set<Int>) async -> Bool {
+        var read = false
+        for index in chapters.sorted() where book?.chapters[index] != nil && book?.audio[index] == nil {
+            await refreshAudio(chapter: index)
+            if book?.audio[index] != nil { read = true }
+        }
+        return read
+    }
+
+    /// Puts the playhead on `target`, the sentence that now holds the stored place `anchor`
+    /// it was at, after the chapters were split anew (`shownTextChanged`): everything queued
+    /// counts in the old sentences and is thrown away, and assembly starts at `target` (at
+    /// the start of its unit), playing on if it was playing. As a seek does (`move`), but not
+    /// a move of the listening position: nothing is written, a book with no listening
+    /// position keeps having none, the book that ended stays ended, and a sleep timer's fade
+    /// goes on. The wait for the sentence's audio, should its text be new, is a command's
+    /// (decision 84: the listener's change), with the retune ladder as after a change of
+    /// voice.
+    ///
+    /// Where the landing does not start at `anchor` (the text there is gone), the place is
+    /// kept (`keepTextAnchor`, decision 121). A chapter left with no sentence pauses playback
+    /// (`shownTextChanged` says why); the pause's save writes the place kept.
+    private func reanchor(at target: SentencePosition, keeping anchor: StoredListeningPosition?) async {
+        await dropQueue()
+        clearWaiting()
+        // The audio the scheduler holds of the chapter, when it is of the new split already
+        // (`BookSession.accept`); else its next event brings it.
+        await refreshAudio(chapter: target.chapterIndex)
+        let landing = await landing(for: target, forward: false)
+        resetPlayback(at: landing)
+        keepTextAnchor(anchor, at: landing)
+        // No seek for the scheduler's debouncer (`ListeningDemand.seekGeneration`): the
+        // place is the same, as at a restart of the sentence for new voice settings.
+        stayed.reset(now: now)
+        lastRestart = nil
+        if book?.chapters[landing.chapterIndex]?.sentences.isEmpty == true {
+            switch lifecycle.phase {
+            case .playing, .interrupted: await enterPausePath()
+            case .idle, .stopped, .pausedReady, .pausedCold: break
+            }
+        }
+        if lifecycle.phase == .playing {
+            commandAwaitsFirstAudio = true
+            if case .cloud = speedVoice { ramp = .retune(anchor: landing) }
+        } else if let ramp, ramp.anchor.chapterIndex == landing.chapterIndex {
+            // A ladder anchored at a sentence of the old split: the next play starts its own.
+            self.ramp = nil
+        }
+        trimChapters()
+        await fillQueue()
+        await afterFill()
+        await publishNowPlaying(force: true)
+        await sendDemand(force: true)
     }
 }

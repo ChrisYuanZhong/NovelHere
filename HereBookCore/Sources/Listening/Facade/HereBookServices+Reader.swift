@@ -82,6 +82,10 @@ extension HereBookServices {
     // MARK: - Search
 
     /// `BookLibrary.search`: the book's display text, chapter by chapter, off the main actor.
+    /// The one place of this object that hands out SHOWN offsets (decision 121): a hit's
+    /// range is in the text as shown under the book's text replacements when the search ran,
+    /// for marking in the chapter the reader displays. It is not kept and not handed back:
+    /// after a `BookTextChange.textChanged` for the book the search is run again.
     public nonisolated func search(bookID: String, query: String) -> AsyncThrowingStream<SearchHit, Error> {
         library.search(bookID: bookID, query: query)
     }
@@ -93,6 +97,10 @@ extension HereBookServices {
     /// while that has the text it was made in; else in the one chapter that has that text
     /// now, at the same offset; else at the start of its chapter, whose text changed. A
     /// bookmark whose chapter is gone and whose text is nowhere is left out (its row stays).
+    ///
+    /// Each position is a stored one (decision 121), and the list does not change with the
+    /// book's text replacements: the reader converts a bookmark with the map of the chapter
+    /// it shows it in, and tells whether the page holds one by the page's stored range.
     public func bookmarks(bookID: String) -> AsyncStream<[Bookmark]> {
         let repositories = (bookmarks: database.bookmarks, books: database.books)
         let marks = storage.lasting { repositories.bookmarks.observe(bookID: bookID) }
@@ -110,8 +118,9 @@ extension HereBookServices {
             output: { $0.output })
     }
 
-    /// Bookmarks the place, with its chapter's text hash. A bookmark at that very place is
-    /// returned as it is, not made twice. Throws `.unknownBook` for a book that is not in the
+    /// Bookmarks the place, with its chapter's text hash. `position` is a stored position
+    /// (decision 121), kept within the chapter's stored length, and the bookmark returned
+    /// has it. A bookmark at that very place is returned as it is, not made twice. Throws `.unknownBook` for a book that is not in the
     /// library, `.notFound` for a chapter it does not have; any other failure is also
     /// recorded in the diagnostics log (PLAN 11), as a failed removal is.
     public func addBookmark(at position: TextPosition, bookID: String) async throws(StorageError) -> Bookmark {

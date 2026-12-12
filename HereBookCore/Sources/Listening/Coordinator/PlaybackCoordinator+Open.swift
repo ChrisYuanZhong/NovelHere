@@ -41,7 +41,9 @@ extension PlaybackCoordinator {
         session.chapters[chapter.index] = chapter
         session.hasListeningPosition = place.isListeningPosition
         book = session
-        let sentence = place.offset.flatMap { chapter.sentenceIndex(containing: $0) } ?? 0
+        heldTextAnchor = nil
+        // Every start place is in stored coordinates (decision 121).
+        let sentence = place.offset.flatMap { chapter.sentenceIndex(containingStored: $0) } ?? 0
         resetPlayback(at: SentencePosition(chapterIndex: chapter.index, sentenceIndex: sentence))
         if start == .resume || start == .readingProgress {
             // Only a book that has a listening position resumes one (decision 68).
@@ -81,8 +83,9 @@ extension PlaybackCoordinator {
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
     }
 
-    /// The chapter `start` names and, for a place inside it, the display-text offset (nil:
-    /// the chapter's start); and whether that is a listening position (`BookSession
+    /// The chapter `start` names and, for a place inside it, the offset in its STORED text
+    /// (nil: the chapter's start; decision 121: a stored row, the reader's place and `.text`
+    /// are all stored); and whether that is a listening position (`BookSession
     /// .hasListeningPosition`): every start but a resume with no listening position, which
     /// sits at the reading progress (decision 68: the reader's place in this book, else the
     /// stored reading position, else the first chapter to listen to), and `.readingProgress`,

@@ -14,13 +14,18 @@ final class HeldBookText: BookTextSource {
     private struct State {
         var holds = false
         var waiting: [CheckedContinuation<Void, Never>] = []
+        var watchers: [CheckedContinuation<Void, Never>] = []
     }
 
     let base: InMemoryBookText
+    /// The chapter is read before the read is held, not after: what comes back at `release`
+    /// is the chapter as it was when it was asked for.
+    let readsBeforeHolding: Bool
     private let state = Mutex(State())
 
-    init(_ base: InMemoryBookText) {
+    init(_ base: InMemoryBookText, readsBeforeHolding: Bool = false) {
         self.base = base
+        self.readsBeforeHolding = readsBeforeHolding
     }
 
     /// Holds every chapter read from now on, until `release`.
@@ -40,19 +45,35 @@ final class HeldBookText: BookTextSource {
     /// Reads waiting for `release`.
     var held: Int { state.withLock { $0.waiting.count } }
 
+    /// Returns once a read waits for `release`.
+    func waitForHeldRead() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let resumeNow = state.withLock { state in
+                guard state.waiting.isEmpty else { return true }
+                state.watchers.append(continuation)
+                return false
+            }
+            if resumeNow { continuation.resume() }
+        }
+    }
+
     func outline(bookID: String) async throws(BookTextError) -> BookOutline {
         try await base.outline(bookID: bookID)
     }
 
     func chapter(bookID: String, index: Int) async throws(BookTextError) -> PreparedChapter {
+        let early: PreparedChapter? = readsBeforeHolding ? try await base.chapter(bookID: bookID, index: index) : nil
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let resumeNow = state.withLock { state in
-                guard state.holds else { return true }
+            let (resumeNow, watchers) = state.withLock { state -> (Bool, [CheckedContinuation<Void, Never>]) in
+                guard state.holds else { return (true, []) }
                 state.waiting.append(continuation)
-                return false
+                defer { state.watchers = [] }
+                return (false, state.watchers)
             }
             if resumeNow { continuation.resume() }
+            for watcher in watchers { watcher.resume() }
         }
+        if let early { return early }
         return try await base.chapter(bookID: bookID, index: index)
     }
 

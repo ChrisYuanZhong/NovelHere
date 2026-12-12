@@ -21,4 +21,16 @@ enum UserOrder {
             try statement.execute(arguments: [order, id])
         }
     }
+
+    /// `current` with the members named by `ids` put, in that order, into the places those
+    /// same members hold in it; every other member stays where it is. Names that are not in
+    /// `current` are ignored, and a name given twice counts once. For arranging a part of a
+    /// list (one book's replacement rules) without moving it past the rest.
+    static func permuted<ID: Hashable>(_ current: [ID], placing ids: [ID]) -> [ID] {
+        let existing = Set(current)
+        var seen = Set<ID>()
+        let named = ids.filter { existing.contains($0) && seen.insert($0).inserted }
+        var next = named.makeIterator()
+        return current.map { seen.contains($0) ? next.next() ?? $0 : $0 }
+    }
 }

@@ -11,7 +11,9 @@ import Foundation
 /// - Each stored entry serves at most one sentence: the one with the same TTS-text hash. If
 ///   the same text occurs more than once, the occurrence whose neighbors also match the
 ///   entry's neighbors in its piece wins, then the one at the entry's recorded range, then
-///   the nearest.
+///   the nearest. Recorded ranges are in the chapter's STORED text (decision 121) and are
+///   compared with `TTSSentence.storedRange`, so a text replacement elsewhere in the chapter,
+///   which moves the shown text, leaves every recorded range exact.
 /// - A piece made under another sentence split of the same text is re-described in today's
 ///   sentences first (`StoredPiece.resplit`).
 /// - Overlapping pieces simply give a sentence more than one source.
@@ -43,7 +45,7 @@ public struct CoverageMap: Sendable {
 
     /// Per piece and entry: the sentence it serves, or nil for audio nothing asks for.
     private let served: [[Int?]]
-    /// Per piece and entry: its audio seconds (`StoredPiece.entryDurations`).
+    /// Per piece and entry: its audio seconds (`StoredPiece.entryDurations(weights:)`).
     private let entryDurations: [[TimeInterval]]
     /// Per sentence: the preferred piece entry and its run length; nil if uncovered or skipped.
     private let preferred: [(ref: Ref, run: Int)?]
@@ -58,12 +60,23 @@ public struct CoverageMap: Sendable {
         self.fingerprint = fingerprint
         self.sentences = sentences
         let sentenceAtOffset = Dictionary(
-            sentences.enumerated().map { ($1.sentence.range.lowerBound, $0) }, uniquingKeysWith: { first, _ in first })
+            sentences.enumerated().map { ($1.storedRange.lowerBound, $0) }, uniquingKeysWith: { first, _ in first })
         let own = pieces
             .filter { $0.chapterIndex == chapterIndex && $0.fingerprint == fingerprint }
             .map { $0.resplit(onto: sentences, sentenceAtOffset: sentenceAtOffset) ?? $0 }
         self.pieces = own
-        entryDurations = own.map { $0.entryDurations() }
+        // A piece without aligned offsets is shared out by what its sentences say (decision
+        // 121: an entry's stored range no longer tells). An entry whose sentence is not in
+        // the chapter any more keeps its stored length, as in a piece nothing matches.
+        var characterCounts: [SentenceHash: Int]?
+        entryDurations = own.map { piece in
+            guard !piece.isAligned else { return piece.entryDurations() }
+            let counts = characterCounts ?? Dictionary(
+                sentences.compactMap { sentence in sentence.hash.map { ($0, sentence.characterCount) } },
+                uniquingKeysWith: { first, _ in first })
+            characterCounts = counts
+            return piece.entryDurations(weights: piece.sentences.map { counts[$0.hash] ?? $0.utf16Range.count })
+        }
 
         // Every entry of every piece gets a number, in piece and entry order, so that the
         // passes below keep their figures in flat arrays instead of a dictionary per
@@ -119,7 +132,7 @@ public struct CoverageMap: Sendable {
         var claims = [Claim?](repeating: nil, count: refs.count)
         lastOrdinal = [Int](repeating: Int.min, count: refs.count)
         for ordinal in spoken.indices {
-            let range = sentences[spoken[ordinal]].sentence.range
+            let range = sentences[spoken[ordinal]].storedRange
             // Descending, so the piece's previous entry is read before this sentence
             // overwrites it.
             for k in matches[ordinal].indices.reversed() {
@@ -193,6 +206,15 @@ public struct CoverageMap: Sendable {
     public func piece(covering sentenceIndex: Int) -> StoredPiece? {
         guard preferred.indices.contains(sentenceIndex), let hit = preferred[sentenceIndex] else { return nil }
         return pieces[hit.ref.piece]
+    }
+
+    /// Audio seconds (1x) of every entry of piece `id` of `pieces`, as this map counts them:
+    /// from the piece's offsets once aligned, else its duration shared out by what each
+    /// entry's sentence says (decision 121, `StoredPiece.entryDurations(weights:)`). Whoever
+    /// lays the piece out for playback takes them from here, so that both agree. Nil for a
+    /// piece that is not the map's.
+    public func entryDurations(ofPiece id: UUID) -> [TimeInterval]? {
+        pieces.firstIndex { $0.id == id }.map { entryDurations[$0] }
     }
 
     /// Stored audio seconds (1x) of one sentence: nil if it is not covered, 0 if it is skipped.

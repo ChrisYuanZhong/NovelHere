@@ -34,7 +34,8 @@ final class ReaderModel {
     private(set) var chapterTitle = ""
     var isChromeVisible = false
     /// The sentence where listening is in this book, as last received: read aloud, or where
-    /// it resumes (`ListeningMark.shown`).
+    /// it resumes (`ListeningMark.shown`), placed in the text the reader displays
+    /// (`ListeningMark.placed`, decision 121): what the surface is given.
     var listening: ListeningMark?
     /// Some of the listening sentence is on screen (in the readable band: not only under the
     /// Dynamic Island, the home indicator or the bars shown), as the surface last reported it
@@ -55,27 +56,44 @@ final class ReaderModel {
     /// Where the sentence listening was at began when it last stopped in this book while this
     /// reader showed it (any Stop in the app), until the user moves the text or this reader
     /// plays: the reader's Play starts there when it starts on the follow line's line, so Stop
-    /// then Play stays on the same sentence (decision 93, `ReaderPlayStart`). In memory only.
+    /// then Play stays on the same sentence (decision 93, `ReaderPlayStart`). In memory only,
+    /// and a place of the text shown (it is compared with the line on screen): a change of
+    /// the book's text drops it (decision 121).
     @ObservationIgnored var stoppedSentence: TextPosition?
     var playbackError: PlaybackError?
     /// A selection to look up (查询), presented by the page.
     var lookUpTerm: LookUpTerm?
-    /// The book's bookmarks, found again by their chapters' text (`HereBookServices.bookmarks`).
+    /// The book's bookmarks, found again by their chapters' text (`HereBookServices.bookmarks`):
+    /// places of the stored text (decision 121).
     private(set) var bookmarks: [Bookmark] = []
-    /// The first and last character on screen when the text last came to rest.
-    private(set) var visibleOffsets: ClosedRange<Int>?
+    /// The first and last character on screen when the text last came to rest, in the text
+    /// shown then; nil once the book's text changed, until the next rest.
+    var visibleOffsets: ClosedRange<Int>?
+    /// The stored text that screen covers (`ReaderTextRemap.storedSpan`): what the bookmarks
+    /// are compared with. No change of the book's text moves it.
+    private(set) var visibleStored: ClosedRange<Int>?
+    /// Counts the changes of the book's shown text this reader has laid out
+    /// (`ReaderModel+TextChange`, decision 121): what a sheet made from the shown text (the
+    /// search's hits) is stale once it rises.
+    var textVersion = 0
 
     @ObservationIgnored let app: AppModel
     /// The chapters set for the surface.
     @ObservationIgnored let texts: ChapterTextLoader
     @ObservationIgnored private(set) weak var surface: (any ReaderSurface)?
     @ObservationIgnored private(set) var style: ReaderTextStyle?
-    /// Where the reader is: where the book opened, then wherever the text last came to
-    /// rest. Nil until the book opens; the surface starts here.
+    /// Where the reader is, in the text it shows: where the book opened, where it was last
+    /// sent (a jump, the place after a change of the book's text), then wherever the text
+    /// last came to rest. Nil until the book opens; the surface starts here.
     @ObservationIgnored private(set) var place: TextPosition?
+    /// The same place in the stored text (decision 121), always set together with `place`
+    /// (`setPlace`): what is saved and handed on, and what a change of the book's text is
+    /// carried across by.
+    @ObservationIgnored private(set) var storedPlace: TextPosition?
     /// The reading progress (decision 68): where the user last moved the text, or where it
     /// followed the voice while heard; not where a paused sentence's reveal put it. Saved at
-    /// every rest and handed to Stop. Nil until the book opens.
+    /// every rest and handed to Stop, so it is a place of the stored text (decision 121).
+    /// Nil until the book opens.
     @ObservationIgnored var progress: ReadingProgressKeeper?
     /// The book opens at the listening sentence: the first `showPlace` brings it into view
     /// (an explicit reveal) instead of showing `place`.
@@ -94,6 +112,20 @@ final class ReaderModel {
     @ObservationIgnored var playerReveal = PlayerRevealTiming()
     @ObservationIgnored var playerRevealTask: Task<Void, Never>?
     @ObservationIgnored private var following: Task<Void, Never>?
+    /// Follows the library's changes of the book's shown text, and the one loop that lays
+    /// the reader out again after them (`ReaderModel+TextChange`).
+    @ObservationIgnored var textFollowing: Task<Void, Never>?
+    @ObservationIgnored var textRefresh: Task<Void, Never>?
+    /// The text changed again while the loop ran: it makes one more pass.
+    @ObservationIgnored var refreshesAgain = false
+    /// Where a page turned to on the old text came to rest after the surface was told of the
+    /// new one, in the stored text (`surfaceRestedOnOldText`): the next pass starts there.
+    @ObservationIgnored var oldTextRest: TextPosition?
+    /// Counts the jumps asked for: one whose chapter's map came after a later jump is dropped.
+    @ObservationIgnored private var jumpCount = 0
+    /// Counts the changes of the listening sentence: one placed after a later one is dropped
+    /// (`ReaderModel+Listening`).
+    @ObservationIgnored var markCount = 0
     /// The theme on the page, its picture once read, and the read.
     @ObservationIgnored private var shownTheme: ReaderTheme?
     @ObservationIgnored private var picture: UIImage?
@@ -154,6 +186,8 @@ final class ReaderModel {
     /// observation ends with it.
     isolated deinit {
         following?.cancel()
+        textFollowing?.cancel()
+        textRefresh?.cancel()
         pictureLoad?.cancel()
         playerRevealTask?.cancel()
         #if DEBUG
@@ -164,9 +198,26 @@ final class ReaderModel {
     var book: BookRecord? { app.books.first { $0.id == bookID } }
     var chapterCount: Int { book?.chapterCount ?? 0 }
 
-    /// Where the reader is now (`ReaderSurface.place`).
+    /// Where the reader is now (`ReaderSurface.place`), in the text it shows.
     var currentPosition: TextPosition {
         surface?.place ?? place ?? TextPosition(chapterIndex: 0)
+    }
+
+    /// Where the reader is now, in the stored text (decision 121): the surface's live place
+    /// (mid-fling too) through the map of the chapter it displays, or the stored twin of the
+    /// place it was sent to and still stands at (`ReaderTextRemap.storedPlace`). Nil until the
+    /// book opens.
+    var liveStoredPlace: TextPosition? {
+        let live = surface?.place
+        let known = place.flatMap { shown in storedPlace.map { (shown: shown, stored: $0) } }
+        return ReaderTextRemap.storedPlace(
+            live: live, known: known, map: live.flatMap { surface?.shownChapter($0.chapterIndex)?.map })
+    }
+
+    /// The reader's place in both texts, set together.
+    func setPlace(_ shown: TextPosition, stored: TextPosition) {
+        place = shown
+        storedPlace = stored
     }
 
     // MARK: - Opening
@@ -189,17 +240,23 @@ final class ReaderModel {
     /// the book has a listening position, at its listening sentence, marked, wherever it was
     /// read since (`ReaderOpening`), keeping the reading progress where it was read to when
     /// that is the later (`ReadingProgressKeeper`); else at its reading position, nothing
-    /// marked; else at the start. The bookmarks are followed from here until the reader
-    /// closes.
+    /// marked; else at the start. The bookmarks and the changes of the book's text are
+    /// followed from here until the reader closes.
+    ///
+    /// Every position the facade and the coordinator give is a place of the stored text
+    /// (decision 121): it becomes a place of the shown text once its chapter is read, with
+    /// that chapter's map (the read the surface then sets the text from).
     private func open() async {
         followBookmarks()
+        // Before any chapter is read: no change of the text falls between a read and this.
+        followTextChanges(await app.services.library.changes())
         let isOpenHere = app.playing.book?.bookID == bookID
         let mark = ListeningMark.shown(in: app.playing, bookID: bookID, stored: nil)
+        let start: TextPosition
         if let mark, mark.isActive {
-            listening = mark
             revealNext = true
-            place = mark.start
-            progress = ReadingProgressKeeper(opened: mark.start, keeping: nil)
+            start = mark.storedStart
+            progress = ReadingProgressKeeper(opened: start, keeping: nil)
         } else {
             let reading: TextPosition?
             do throws(StorageError) {
@@ -213,18 +270,17 @@ final class ReaderModel {
             // Where listening stopped: the open book's sentence, or the stored position of a
             // book not open for listening (unreadable counts as none: the reader still opens).
             let generation = stored.generation
-            var listeningPlace = mark?.start
+            var listeningPlace = mark?.storedStart
             if !isOpenHere { listeningPlace = try? await app.services.listeningPosition(bookID: bookID) }
             let saved = (try? await app.services.savedPositions(bookID: bookID)) ?? BookPositions()
             let opening = ReaderOpening.choose(
                 hasListeningPosition: listeningPlace != nil, isAudible: false, positions: saved, resolvedReading: reading)
             if case .listening(let kept) = opening, let listeningPlace {
                 revealNext = true
-                place = listeningPlace
+                start = listeningPlace
                 progress = ReadingProgressKeeper(opened: listeningPlace, keeping: kept)
             } else {
-                let start = reading ?? TextPosition(chapterIndex: 0)
-                place = start
+                start = reading ?? TextPosition(chapterIndex: 0)
                 progress = ReadingProgressKeeper(opened: start, keeping: nil)
             }
             #if DEBUG
@@ -233,10 +289,17 @@ final class ReaderModel {
             if !isOpenHere, let listeningPlace {
                 Task { await markStoredListening(at: listeningPlace, generation: generation) }
             }
-            // As it is now: the coordinator may have opened the book meanwhile.
-            listening = ListeningMark.shown(in: app.playing, bookID: bookID, stored: storedListening)
         }
-        rememberListening(listening)
+        // Into the text shown: the chapter is read here, and set for the surface from this read.
+        do throws(BookTextError) {
+            let map = try await texts.offsets(chapter: start.chapterIndex)
+            setPlace(ReaderTextRemap.shown(start, in: map), stored: start)
+        } catch {
+            failed(error)
+            return
+        }
+        // As it is now: the coordinator may have opened the book, or moved on, meanwhile.
+        await deriveListening()
         if let surface { showPlace(on: surface) }
     }
 
@@ -256,13 +319,26 @@ final class ReaderModel {
     #endif
 
     /// The stored listening position's sentence (the listening side's own sentences, found
-    /// in the chapter's text whatever the style it is set in), marked paused. Not over a
-    /// sentence the coordinator showed meanwhile, nor after a Stop (`StoredListening`). A
-    /// chapter that cannot be read marks none.
-    private func markStoredListening(at position: TextPosition, generation: Int) async {
-        guard let range = try? await texts.sentenceRange(chapter: position.chapterIndex, containing: position.utf16Offset)
+    /// in the chapter's text whatever the style it is set in), marked paused, by its range in
+    /// the stored text (`position` is a stored place, decision 121). Not over a sentence the
+    /// coordinator showed meanwhile, nor after a Stop or a change of the book's text
+    /// (`StoredListening`). A chapter that cannot be read marks none.
+    func markStoredListening(at position: TextPosition, generation: Int) async {
+        guard
+            let sentence = try? await texts.sentence(
+                chapter: position.chapterIndex, containingStored: position.utf16Offset)
         else { return }
-        stored.read(ListeningMark(chapterIndex: position.chapterIndex, utf16Range: range, isActive: false), at: generation)
+        stored.read(
+            ListeningMark(chapterIndex: position.chapterIndex, storedRange: sentence.stored, isActive: false),
+            at: generation)
+    }
+
+    /// The book's shown text changed (decision 121): the paused sentence kept goes
+    /// (`StoredListening.textChanged`). Where it began in the stored text, and the generation
+    /// a new read of it is made under.
+    func forgetStoredListening() -> (start: TextPosition?, generation: Int) {
+        let start = stored.textChanged()
+        return (start, stored.generation)
     }
 
     /// Keeps the last sentence the coordinator showed in this book, for when another book
@@ -283,6 +359,8 @@ final class ReaderModel {
         stored.stopped()
         readAlong = ReadAlong()
         disarmPlayerReveal(because: "listening stopped")
+        // A sentence still being placed is not shown after the Stop.
+        markCount &+= 1
         listening = nil
         surface?.paintListening(nil)
         updateListeningOnScreen()
@@ -307,7 +385,8 @@ final class ReaderModel {
     /// every switch among the page turns keeps the place.
     func attach(_ surface: any ReaderSurface) {
         if let old = self.surface, old !== surface {
-            if let live = old.place { place = live }
+            // In both texts, while the old surface still has the chapter the place is in.
+            if let live = old.place, let stored = liveStoredPlace { setPlace(live, stored: stored) }
             touch.surfaceChanged()
         }
         self.surface = surface
@@ -383,16 +462,21 @@ final class ReaderModel {
     // MARK: - Moving
 
     /// The bottom bar's Previous / Next Chapter: the user's own move (read-along detaches
-    /// until its rest decides).
+    /// until its rest decides). A chapter's start is the same place in the stored and in the
+    /// shown text.
     func goToChapter(_ index: Int) {
         guard (0..<chapterCount).contains(index) else { return }
         userMovedText("chapter")
-        surface?.show(TextPosition(chapterIndex: index), mark: nil)
+        jumpCount &+= 1
+        let start = TextPosition(chapterIndex: index)
+        setPlace(start, stored: start)
+        surface?.show(start, mark: nil)
     }
 
     // MARK: - Reading position
 
-    /// Hands the place to the facade, which coalesces the writes (`saveReadingPosition`).
+    /// Hands the place, in the stored text, to the facade, which coalesces the writes
+    /// (`saveReadingPosition`).
     func saveReadingPosition(_ position: TextPosition) {
         guard phase == .reading else { return }
         let services = app.services
@@ -403,7 +487,7 @@ final class ReaderModel {
     /// The scene is going away or the reader closes: the reading progress
     /// (`ReadingProgressKeeper.placeNow`: the live place mid-fling, unless held).
     func saveNow() {
-        let live = surface?.place ?? place
+        let live = liveStoredPlace
         guard let position = progress?.placeNow(live: live) ?? live else { return }
         saveReadingPosition(position)
     }
@@ -413,21 +497,27 @@ final class ReaderModel {
         app.closeReader()
     }
 
-    /// The text came to rest at `place` with `visible` on screen.
-    func settled(at place: TextPosition, title: String, visible: ClosedRange<Int>) {
+    /// The text came to rest at `place` with `visible` on screen, both in the chapter the
+    /// surface displays, whose map is `offsets` (nil only if it holds none): the place saved
+    /// and handed to the coordinator is the stored one (decision 121).
+    func settled(at place: TextPosition, title: String, visible: ClosedRange<Int>, offsets: OffsetMap?) {
         if phase == .opening {
             let milliseconds = (ContinuousClock.now - createdAt) / .milliseconds(1)
             Self.logger.info("First text on screen: \(milliseconds, format: .fixed(precision: 1)) ms after the reader opened")
         }
         phase = .reading
-        self.place = place
+        // With the displayed chapter's own map; a surface that holds none stands where it
+        // was sent.
+        let stored = offsets.map { ReaderTextRemap.stored(place, in: $0) } ?? (place == self.place ? storedPlace : nil) ?? place
+        setPlace(place, stored: stored)
         chapterIndex = place.chapterIndex
         chapterTitle = title
         visibleOffsets = visible
+        visibleStored = offsets.map { ReaderTextRemap.storedSpan(of: visible, in: $0) } ?? visible
         // The reading progress moves with the user's moves and with following while heard,
         // not with a paused sentence's reveal (decision 68).
-        var progress = progress ?? ReadingProgressKeeper(opened: place, keeping: nil)
-        progress.rested(at: place, isAudible: isPlayingHere)
+        var progress = progress ?? ReadingProgressKeeper(opened: stored, keeping: nil)
+        progress.rested(at: stored, isAudible: isPlayingHere)
         self.progress = progress
         saveReadingPosition(progress.place)
         // Where a play starts while the book has no listening position, from any control
@@ -493,14 +583,51 @@ extension ReaderModel: ReaderNavigating {
         app.setReaderAppearance(appearance)
     }
 
-    /// A jump from the contents, a bookmark or a search hit: the user's own move (read-along
+    /// Where the contents sheet marks "you are here", in the stored text as the contents'
+    /// entries are (decision 121).
+    var currentStoredPosition: TextPosition {
+        liveStoredPlace ?? TextPosition(chapterIndex: 0)
+    }
+
+    /// A jump to a search hit, a place of the shown text: the user's own move (read-along
     /// detaches until its rest decides, decision 73).
     func jump(to position: TextPosition, mark: Range<Int>?) {
+        jump(to: position, isStored: false, mark: mark)
+    }
+
+    /// A jump from the contents or to a bookmark, places of the stored text (decision 121):
+    /// shown where the chapter's text has it now.
+    func jump(toStored position: TextPosition) {
+        jump(to: position, isStored: true, mark: nil)
+    }
+
+    /// The jump, once its chapter's map is read (the read the surface then sets the text
+    /// from), so that the reader knows the place in both texts while the chapter comes; a
+    /// chapter's start is the same in both and is shown at once. A later jump, or a chapter
+    /// button, overtakes one still waiting.
+    private func jump(to position: TextPosition, isStored: Bool, mark: Range<Int>?) {
         userMovedText("jump")
         // The controls go, so the place jumped to (a page's first line, a marked search
         // hit) is not under the top bar.
         isChromeVisible = false
-        surface?.show(position, mark: mark)
+        jumpCount &+= 1
+        guard position.utf16Offset > 0 else {
+            setPlace(position, stored: position)
+            surface?.show(position, mark: mark)
+            return
+        }
+        let jump = jumpCount
+        Task {
+            do throws(BookTextError) {
+                let map = try await texts.offsets(chapter: position.chapterIndex)
+                guard jump == jumpCount else { return }
+                let shown = isStored ? ReaderTextRemap.shown(position, in: map) : position
+                setPlace(shown, stored: isStored ? position : ReaderTextRemap.stored(position, in: map))
+                surface?.show(shown, mark: mark)
+            } catch {
+                if jump == jumpCount { failed(error) }
+            }
+        }
     }
 
     var isBookmarkedHere: Bool {
@@ -513,11 +640,12 @@ extension ReaderModel: ReaderNavigating {
             for bookmark in onScreen { await app.services.removeBookmark(id: bookmark.id) }
             return
         }
-        await addBookmark(at: currentPosition)
+        guard let place = liveStoredPlace else { return }
+        await addBookmark(at: place)
     }
 
-    /// A bookmark at `position`. A failure stays off the screen for now and goes to the
-    /// diagnostics log (the facade records it).
+    /// A bookmark at `position`, a place of the stored text (decision 121). A failure stays
+    /// off the screen for now and goes to the diagnostics log (the facade records it).
     func addBookmark(at position: TextPosition) async {
         do throws(StorageError) {
             _ = try await app.services.addBookmark(at: position, bookID: bookID)
@@ -526,9 +654,10 @@ extension ReaderModel: ReaderNavigating {
         }
     }
 
-    /// The bookmarks between the first and the last character on screen.
+    /// The bookmarks between the first and the last character on screen, compared in the
+    /// stored text (`visibleStored`, decision 121).
     private var bookmarksOnScreen: [Bookmark] {
-        guard let visibleOffsets, phase == .reading else { return [] }
-        return bookmarks.filter { $0.position.chapterIndex == chapterIndex && visibleOffsets.contains($0.position.utf16Offset) }
+        guard let visibleStored, phase == .reading else { return [] }
+        return bookmarks.filter { $0.position.chapterIndex == chapterIndex && visibleStored.contains($0.position.utf16Offset) }
     }
 }

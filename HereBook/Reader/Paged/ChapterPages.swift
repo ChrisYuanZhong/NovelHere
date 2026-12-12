@@ -19,12 +19,17 @@ final class ChapterPages {
         layout?.cancel()
     }
 
-    /// Lays the chapter out in `spec` around `anchor`; `changed` gets each report.
-    func paginate(with engine: PageLayoutEngine, in spec: PageSpec, around anchor: Int, changed: @escaping (ChapterPages) -> Void) {
+    /// Lays the chapter out in `spec` around `anchor`; `changed` gets each report. `afresh`:
+    /// pages the engine kept for this text are not used, and the chapter is cut around
+    /// `anchor` (`LayoutEngine.layout`).
+    func paginate(
+        with engine: PageLayoutEngine, in spec: PageSpec, around anchor: Int, afresh: Bool = false,
+        changed: @escaping (ChapterPages) -> Void
+    ) {
         layout?.cancel()
         let text = chapter.text
         layout = Task { [weak self] in
-            for await pagination in await engine.layout(text, in: spec, around: anchor) {
+            for await pagination in await engine.layout(text, in: spec, around: anchor, afresh: afresh) {
                 guard let self, !Task.isCancelled else { return }
                 self.pagination = pagination
                 changed(self)

@@ -73,7 +73,9 @@ public struct AudioLengthModel: Sendable, Codable, Hashable {
 public struct PlannedPiece: Sendable, Hashable {
     /// Indices into the chapter's sentence list. May include skipped sentences.
     public let sentenceRange: Range<Int>
-    /// From the first to the last sentence of `sentenceRange`, in the chapter's display text.
+    /// From the first to the last sentence of `sentenceRange`, in the chapter's STORED text
+    /// (`TTSSentence.storedRange`, decision 121): it is persisted with the audio and compared
+    /// with positions and download ranges, which are stored coordinates too.
     public let utf16Range: Range<Int>
     /// Sum of the spoken sentences' `characterCount`.
     public let characterCount: Int
@@ -82,7 +84,7 @@ public struct PlannedPiece: Sendable, Hashable {
     /// What to synthesize: the spoken sentences' TTS text in order. Paragraphs are separated by
     /// "\n"; no punctuation is added.
     public let ttsText: String
-    /// The spoken sentences, ready for `StoredPiece.sentences`.
+    /// The spoken sentences, ready for `StoredPiece.sentences`: their stored ranges.
     public let sentences: [StoredPiece.SentenceEntry]
 }
 
@@ -262,13 +264,14 @@ public struct PiecePlanner: Sendable {
             }
             text += sentence.ttsText
             count += sentence.characterCount
-            entries.append(StoredPiece.SentenceEntry(utf16Range: sentence.sentence.range, hash: hash))
+            entries.append(StoredPiece.SentenceEntry(utf16Range: sentence.storedRange, hash: hash))
             previous = sentence
         }
         return PlannedPiece(
             sentenceRange: range,
-            utf16Range: sentences[range.lowerBound].sentence.range.lowerBound
-                ..< sentences[range.upperBound - 1].sentence.range.upperBound,
+            // Stored ranges are in order at both bounds, so this is never inverted.
+            utf16Range: sentences[range.lowerBound].storedRange.lowerBound
+                ..< sentences[range.upperBound - 1].storedRange.upperBound,
             characterCount: count,
             sizeLimit: sizeLimit,
             ttsText: text,

@@ -400,4 +400,40 @@ import TTSPlanning
             requestSize: 1_000, monthlyAllowance: 500_000, usedThisMonth: 0, bytesPerSecond: 6_000,
             background: BackgroundAvailability(), downloadsAhead: 0, isOnDeviceVoiceChosen: false)
     }
+
+    // MARK: - Stored coordinates (decision 121)
+
+    /// A download's start and end are persisted, so the planner reads a chapter's sentences
+    /// at their places in the stored text, whatever the text replacements show.
+    @Test func thePlannerReadsSentencesAtTheirStoredPlaces() {
+        let text = "第一章\n甲句在这里说完了。乙句在这里说完了。\n丙句在这里说完了。丁句在这里说完了。"
+        let content = ChapterContent(
+            title: "第一章", text: text, styleRuns: [ChapterContent.StyleRun(range: 0..<3, kind: .heading(level: 1))])
+        let plain = PreparedChapter(bookID: "book", index: 0, stored: content, textHash: "hash", rules: [])
+        let rule = ReplacementRule(pattern: "乙句在这里说完了。", replacement: "", scope: .displayAndTTS, bookID: "book")
+        let chapter = PreparedChapter(bookID: "book", index: 0, stored: content, textHash: "hash", rules: [rule])
+        #expect(chapter.sentences.count == plain.sentences.count - 1)
+        // 丙句 is shown a sentence earlier than it is stored.
+        let stored = plain.sentences[3].sentence.range
+        #expect(chapter.sentences[2].storedRange == stored)
+        #expect(chapter.sentences[2].sentence.range.lowerBound < stored.lowerBound)
+
+        // A saved position inside 丙句 (stored) starts the download at its stored start.
+        let saved = TextPosition(chapterIndex: 0, utf16Offset: stored.lowerBound + 3)
+        #expect(HereBookServices.sentenceStart(of: saved, in: chapter) == TextPosition(chapterIndex: 0, utf16Offset: stored.lowerBound))
+        // A position inside the deleted sentence is the sentence after it.
+        let deleted = TextPosition(chapterIndex: 0, utf16Offset: plain.sentences[2].sentence.range.lowerBound + 1)
+        #expect(HereBookServices.sentenceStart(of: deleted, in: chapter) == TextPosition(chapterIndex: 0, utf16Offset: stored.lowerBound))
+
+        // The exact end is a stored sentence end.
+        let exact = DownloadPlanner.exactSentences(chapter, speaksTitles: true)
+        #expect(exact.map(\.utf16Range) == chapter.sentences.map(\.storedRange))
+        let end = DownloadRange.exactEnd(sentences: exact, entryOffset: stored.lowerBound, wantedInChapter: 1)
+        #expect(end.endOffset == stored.upperBound)
+        #expect(DownloadPlanner.titleUTF16Length(chapter) == 3)
+        // The ratio is per stored unit: it is multiplied with stored lengths.
+        let tts = chapter.sentences.reduce(0) { $0 + $1.characterCount }
+        #expect(DownloadPlanner.ttsPerDisplayUnit(chapter) == Double(tts) / Double(text.utf16.count))
+        #expect(DownloadPlanner.ttsPerDisplayUnit(plain) == Double(plain.sentences.reduce(0) { $0 + $1.characterCount }) / Double(text.utf16.count))
+    }
 }

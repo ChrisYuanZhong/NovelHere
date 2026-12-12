@@ -45,7 +45,8 @@ public struct DownloadPlan: Sendable, Equatable {
         }
 
         public var kind: Kind
-        /// The start of the sentence containing the position.
+        /// The start of the sentence containing the position, in the stored text (decision
+        /// 118).
         public var position: TextPosition
         public var chapterTitle: String
         /// `SavedPosition.updatedAt`; nil for the beginning.
@@ -263,7 +264,7 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
         public var configID: String
         public var displayName: String
         public var fingerprint: VoiceFingerprint
-        /// Where it took over.
+        /// Where it took over, in the stored text (decision 121).
         public var from: TextPosition
         public var reason: DownloadVoiceReason
         /// Listening seconds of its stored pieces in the range.
@@ -313,6 +314,8 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
     /// The one speed of the download.
     public var speed: Double
     public var allowsCellular: Bool
+    /// Where the download starts and ends, in the stored text (decision 121): text
+    /// replacements made later do not move them.
     public var start: TextPosition
     public var end: TextPosition
     public var startChapterTitle: String

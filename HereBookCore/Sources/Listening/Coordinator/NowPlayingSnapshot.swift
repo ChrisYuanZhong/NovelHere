@@ -80,15 +80,26 @@ public enum SpeedSupport: Sendable, Hashable {
 /// Sentences a stored piece has no detected silence between are one unit (PLAN 6.4 rule 3)
 /// and are highlighted together: `sentenceIndex` is the unit's first, `utf16Range` spans
 /// the unit.
+///
+/// `utf16Range` is in the SHOWN text the coordinator holds (the stored text with the book's
+/// text replacements applied, decision 121): right for a reader that shows the same text,
+/// and made anew in the snapshot after every change of it. `storedRange` is the same unit
+/// in the STORED text, which no replacement moves: a reader converts it with the map of the
+/// chapter it displays, so its mark is right also while it still shows the text of before a
+/// change, and it is what compares with stored places (a paused mark, a bookmark, a page's
+/// stored range).
 public struct HighlightedSentence: Sendable, Equatable {
     public var chapterIndex: Int
     public var sentenceIndex: Int
     public var utf16Range: Range<Int>
+    public var storedRange: Range<Int>
 
-    public init(chapterIndex: Int, sentenceIndex: Int, utf16Range: Range<Int>) {
+    /// `storedRange` nil: the same as `utf16Range`, as in a chapter shown as stored.
+    public init(chapterIndex: Int, sentenceIndex: Int, utf16Range: Range<Int>, storedRange: Range<Int>? = nil) {
         self.chapterIndex = chapterIndex
         self.sentenceIndex = sentenceIndex
         self.utf16Range = utf16Range
+        self.storedRange = storedRange ?? utf16Range
     }
 }
 

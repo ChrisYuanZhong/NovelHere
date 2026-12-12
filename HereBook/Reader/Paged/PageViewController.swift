@@ -42,6 +42,9 @@ final class PageViewController: UIViewController {
     let canvas = PageCanvasView()
     private let footer = PageFooterView()
     private var unmarking: Task<Void, Never>?
+    /// The listening sentence as the host gave it (`setListening`): marked where this page's
+    /// own chapter has it, once the page has one (`resolve`).
+    private var listening: ListeningMark?
     private var picturesLoad: Task<Void, Never>?
 
     /// The long-pressed selection and its menu (`PageViewController+Selection`).
@@ -95,6 +98,8 @@ final class PageViewController: UIViewController {
             let frame = PageFrame(text: chapter.chapter.text, page: page, spec: spec)
             shown = ShownPage(chapter: chapter, page: page, frame: frame)
             canvas.page = (frame, chapter.chapter.text)
+            // The sentence read aloud, now that the page knows which text it draws.
+            setListening(listening)
             loadPictures(of: frame)
         }
         updateFooter()
@@ -161,8 +166,14 @@ final class PageViewController: UIViewController {
 
     // MARK: - Marks
 
+    /// Marks the sentence read aloud where the chapter this page draws has it
+    /// (`ListeningMark.drawn`, decision 121): a page of the text of before a text
+    /// replacement changed stays on screen until the new text's page can be drawn, and
+    /// keeps the mark on the same words meanwhile, though the reader's mark is already
+    /// placed in the new text.
     func setListening(_ sentence: ListeningMark?) {
-        let marks = PageMarks(listening: sentence, chapter: target.chapter)
+        listening = sentence
+        let marks = PageMarks(listening: sentence?.drawn(in: shown?.chapter.chapter), chapter: target.chapter)
         canvas.marks.listening = marks.listening
         canvas.marks.listeningIsPaused = marks.listeningIsPaused
     }

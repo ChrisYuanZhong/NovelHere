@@ -385,7 +385,113 @@ import Testing
         #expect(full.location(covering: 0)?.runLength == 5)
     }
 
+    /// Decision 121: an entry's recorded range is in the stored text, and so is what it is
+    /// compared with. A text replacement earlier in the chapter moves the shown text under
+    /// every later sentence; the recorded ranges stay exact, so among sentences of the same
+    /// text the entry still goes to the one it was made for.
+    @Test func aPieceWrittenUnderOtherTextRulesStillClaimsItsSentenceExactly() throws {
+        // Four sentences speak the same text; each was bought alone, so no neighbor decides.
+        let text = "张三看了看他们几个人。\n好的，就这样办吧。\n李四点了点头没说话。\n好的，就这样办吧。\n王五也跟着点了点头。\n好的，就这样办吧。\n赵六什么都没有说。\n好的，就这样办吧。"
+        let before = ttsSentences(for: text)
+        let repeated = before.indices.filter { before[$0].ttsText == "好的，就这样办吧。" }
+        #expect(repeated == [1, 3, 5, 7])
+        let planner = PiecePlanner(sentences: before, requestSize: 1000)
+        // Bought in another order than the text's, and not the first of them.
+        let pieces = [5, 3, 7].map { stored(planner.plan(hole: $0..<$0 + 1)[0]) }
+        #expect(map(before, pieces).holes(in: 0..<before.count) == [0..<3, 4..<5, 6..<7])
+
+        // 张三 -> a longer name: every later sentence moves by 28 units, more than a sentence,
+        // so that by shown offsets the piece made for sentence 3 would lie nearest to 5.
+        let rule = ReplacementRule(pattern: "张三", replacement: "那个姓张的、排行第三、大家都叫他张三的年轻人，今天一早", scope: .displayAndTTS)
+        let (chapter, after) = shownSentences(for: text, rules: [rule])
+        let shift = chapter.content.text.utf16.count - text.utf16.count
+        #expect(shift > 20)
+        let again = try #require(after.indices.filter { after[$0].ttsText == "好的，就这样办吧。" } as [Int]?)
+        #expect(again.count == 4)
+        for (old, new) in zip(repeated, again) {
+            #expect(after[new].storedRange == before[old].sentence.range)
+            #expect(after[new].sentence.range.lowerBound == before[old].sentence.range.lowerBound + shift)
+        }
+        let coverage = map(after, pieces)
+        #expect(coverage.location(covering: again[0]) == nil)
+        #expect(coverage.location(covering: again[2])?.pieceID == pieces[0].id)
+        #expect(coverage.location(covering: again[1])?.pieceID == pieces[1].id)
+        #expect(coverage.location(covering: again[3])?.pieceID == pieces[2].id)
+        #expect(coverage.orphanedPieceIDs == [])
+
+        // New pieces made under the rule record stored ranges as well, so they serve the
+        // same sentences once the rule is turned off again.
+        let under = PiecePlanner(sentences: after, requestSize: 1000)
+        let bought = stored(under.plan(hole: again[0]..<again[0] + 1)[0])
+        #expect(bought.utf16Range == before[1].sentence.range)
+        let restored = map(before, pieces + [bought])
+        #expect(restored.location(covering: 1)?.pieceID == bought.id)
+        #expect(restored.holes(in: 0..<before.count) == [0..<1, 2..<3, 4..<5, 6..<7])
+    }
+
+    /// Sentences written by one replacement share its stored stretch; a piece over them is
+    /// found again by its hashes, and resplitting leaves it alone.
+    @Test func sentencesInsideOneReplacementAreCoveredByTheirHashes() {
+        let text = "序言就写在这里了。甲\n后面还有一段正文。"
+        let rule = ReplacementRule(pattern: "甲", replacement: "他来了又走了，走了又回来。他又回来了，回来了又走了。", scope: .displayAndTTS)
+        let (chapter, sentences) = shownSentences(for: text, rules: [rule])
+        let edit = chapter.offsets.edits[0]
+        let written = sentences.indices.filter { edit.shown.contains(sentences[$0].sentence.range.lowerBound) }
+        #expect(written.count >= 2)
+        #expect(written.allSatisfy { sentences[$0].storedRange == edit.stored })
+        let pieces = fill(sentences, requestSize: 1000)
+        let coverage = map(sentences, pieces)
+        #expect(coverage.holes(in: 0..<sentences.count) == [])
+        #expect(coverage.orphanedPieceIDs == [])
+        #expect(pieces.allSatisfy { $0.resplit(onto: sentences) == nil })
+        #expect(pieces[0].utf16Range == 0..<text.utf16.count)
+    }
+
     // MARK: - Durations
+
+    /// ENG-4 (decision 121): a piece that could not be aligned shares its duration out by
+    /// what each sentence says, not by the length of its stored range, which counts the text
+    /// a rule deleted.
+    @Test func anUnalignedPieceIsSharedOutByWhatIsSpoken() throws {
+        let ad = String(repeating: "广告", count: 150)
+        let text = "他推开了那扇沉重的门。雨\(ad)还在不停地下着呢。天色渐渐暗了下来。"
+        let rule = ReplacementRule(pattern: "(广告)+", replacement: "", isRegex: true, scope: .displayAndTTS)
+        let (_, sentences) = shownSentences(for: text, rules: [rule])
+        #expect(sentences.count == 3)
+        #expect(sentences[1].storedRange.count > 300)
+        let pieces = fill(sentences, requestSize: 1000)
+        #expect(pieces.count == 1 && pieces[0].sentenceOffsets == nil)
+        let piece = pieces[0]
+        let characters = sentences.map(\.characterCount)
+        let total = Double(characters.reduce(0, +))
+        let coverage = map(sentences, pieces)
+        for index in sentences.indices {
+            let expected = piece.duration * Double(characters[index]) / total
+            #expect(abs(try #require(coverage.duration(ofSentence: index)) - expected) < 1e-9)
+        }
+        #expect(abs(coverage.coveredDuration(from: 0) - piece.duration) < 1e-9)
+        let shared = try #require(coverage.entryDurations(ofPiece: piece.id))
+        #expect(shared == piece.entryDurations(weights: characters))
+        #expect(abs(shared.reduce(0, +) - piece.duration) < 1e-9)
+        #expect(coverage.entryDurations(ofPiece: UUID()) == nil)
+
+        // The weights by themselves; ones that do not fit the entries are not used.
+        #expect(piece.entryDurations(weights: [1, 1, 2]).map { ($0 / piece.duration * 4).rounded() } == [1, 1, 2])
+        #expect(abs(piece.duration(ofEntry: 2, weights: [1, 1, 2]) - piece.duration / 2) < 1e-9)
+        #expect(piece.entryDurations(weights: [1, 2]) == piece.entryDurations())
+        #expect(piece.entryDurations(weights: [0, 0, 0]) == piece.entryDurations())
+        #expect(piece.entryDurations(weights: [1, -1, 2]) == piece.entryDurations())
+        #expect(piece.duration(ofEntry: 3, weights: [1, 1, 2]) == 0)
+        // An entry whose sentence is no longer in the chapter weighs its stored length, as
+        // every entry of a stale piece does.
+        let others = syntheticSentences([10, 30, 20])
+        #expect(map(others, pieces).entryDurations(ofPiece: piece.id) == piece.entryDurations())
+        // Aligned offsets go before any weight.
+        var aligned = piece
+        aligned.sentenceOffsets = [0, 1, 2].map { StoredPiece.SentenceOffset(time: $0, confidence: 1) }
+        #expect(map(sentences, [aligned]).entryDurations(ofPiece: piece.id) == aligned.entryDurations())
+        #expect(aligned.entryDurations(weights: [5, 1, 1]) == aligned.entryDurations())
+    }
 
     @Test func coveredDurationUsesProportionsThenStoredOffsets() {
         // 0: 10   1: 30   2: skipped   3: 20   4: hole   5: 10 (covered, after the hole)

@@ -6,7 +6,8 @@ import Foundation
 public struct StoredPiece: Codable, Sendable, Hashable, Identifiable {
     /// A spoken sentence inside a piece. Skipped sentences have no entry.
     public struct SentenceEntry: Codable, Sendable, Hashable {
-        /// The sentence's range in the chapter's display text when the piece was made.
+        /// The sentence's range in the chapter's STORED text when the piece was made
+        /// (`TTSSentence.storedRange`, decision 121).
         public var utf16Range: Range<Int>
         public var hash: SentenceHash
 
@@ -35,7 +36,8 @@ public struct StoredPiece: Codable, Sendable, Hashable, Identifiable {
     public var id: UUID
     public var bookID: String
     public var chapterIndex: Int
-    /// From the first to the last sentence the piece was planned for.
+    /// From the first to the last sentence the piece was planned for, in the chapter's STORED
+    /// text (decision 121), as positions and download ranges are.
     public var utf16Range: Range<Int>
     /// Spoken sentences in audio order.
     public var sentences: [SentenceEntry]
@@ -81,39 +83,55 @@ public struct StoredPiece: Codable, Sendable, Hashable, Identifiable {
     public var lastUsed: Date { lastPlayed ?? createdAt }
 
     /// Audio seconds (1x) of entry `index`: from the stored offsets once aligned, otherwise
-    /// the piece duration shared out by sentence length. For every entry, use
-    /// `entryDurations()`: without offsets this sums the piece's lengths on each call.
-    public func duration(ofEntry index: Int) -> TimeInterval {
+    /// the piece duration shared out among the entries. For every entry, use
+    /// `entryDurations(weights:)`: without offsets this sums the piece's weights on each call.
+    ///
+    /// `weights` says how much each entry says, one figure per entry: the character count of
+    /// its sentence's TTS text (`TTSSentence.characterCount`), which whoever holds the
+    /// chapter's sentences passes (`CoverageMap` does). Without them, or with ones that do
+    /// not fit the entries, an entry weighs the length of its range in the stored text. That
+    /// was the same thing until text replacements (decision 121): a stored range also counts
+    /// text a rule deleted, counts a replaced stretch at its stored length whatever was
+    /// written for it, and counts it once for every sentence written from it.
+    public func duration(ofEntry index: Int, weights: [Int]? = nil) -> TimeInterval {
         guard sentences.indices.contains(index) else { return 0 }
         if let offsets = alignedOffsets { return Self.duration(ofEntry: index, offsets: offsets, pieceDuration: duration) }
-        return Self.duration(ofEntry: index, of: sentences, totalLength: totalUTF16Length, pieceDuration: duration)
+        let weights = usable(weights) ?? sentences.map(\.utf16Range.count)
+        return Self.duration(ofEntry: index, weights: weights, total: weights.reduce(0, +), pieceDuration: duration)
     }
 
-    /// `duration(ofEntry:)` of every entry, in one pass.
-    public func entryDurations() -> [TimeInterval] {
+    /// `duration(ofEntry:weights:)` of every entry, in one pass.
+    public func entryDurations(weights: [Int]? = nil) -> [TimeInterval] {
         if let offsets = alignedOffsets {
             return offsets.indices.map { Self.duration(ofEntry: $0, offsets: offsets, pieceDuration: duration) }
         }
-        let total = totalUTF16Length
-        return sentences.indices.map { Self.duration(ofEntry: $0, of: sentences, totalLength: total, pieceDuration: duration) }
+        let weights = usable(weights) ?? sentences.map(\.utf16Range.count)
+        let total = weights.reduce(0, +)
+        return sentences.indices.map { Self.duration(ofEntry: $0, weights: weights, total: total, pieceDuration: duration) }
     }
+
+    /// True when the piece has an offset for every entry, so that no duration is shared out.
+    var isAligned: Bool { alignedOffsets != nil }
 
     private var alignedOffsets: [SentenceOffset]? {
         sentenceOffsets.flatMap { $0.count == sentences.count ? $0 : nil }
     }
 
-    private var totalUTF16Length: Int { sentences.reduce(0) { $0 + $1.utf16Range.count } }
+    /// `weights` when there is one for every entry, none is negative and they are not all 0.
+    private func usable(_ weights: [Int]?) -> [Int]? {
+        guard let weights, weights.count == sentences.count, weights.allSatisfy({ $0 >= 0 }), weights.contains(where: { $0 > 0 })
+        else { return nil }
+        return weights
+    }
 
     private static func duration(ofEntry index: Int, offsets: [SentenceOffset], pieceDuration: TimeInterval) -> TimeInterval {
         let end = index + 1 < offsets.count ? offsets[index + 1].time : pieceDuration
         return max(0, end - offsets[index].time)
     }
 
-    private static func duration(
-        ofEntry index: Int, of sentences: [SentenceEntry], totalLength: Int, pieceDuration: TimeInterval
-    ) -> TimeInterval {
-        guard totalLength > 0 else { return pieceDuration / Double(sentences.count) }
-        return pieceDuration * Double(sentences[index].utf16Range.count) / Double(totalLength)
+    private static func duration(ofEntry index: Int, weights: [Int], total: Int, pieceDuration: TimeInterval) -> TimeInterval {
+        guard total > 0 else { return pieceDuration / Double(weights.count) }
+        return pieceDuration * Double(weights[index]) / Double(total)
     }
 }
 
@@ -130,13 +148,17 @@ extension StoredPiece {
     /// merges with its neighbor into one skip unit, and is entered only where that unit
     /// would otherwise last more than two sentences (PLAN 6.4 rule 3). Nil when there is
     /// nothing to re-describe.
+    ///
+    /// Offsets here are stored ones (`TTSSentence.storedRange`, decision 121), as the
+    /// entries' are. Sentences inside one replaced stretch share a stored range; a stretch
+    /// that reaches such sentences is left as it was.
     public func resplit(onto sentences: [TTSSentence]) -> StoredPiece? {
         let sentenceAtOffset = Dictionary(
-            sentences.enumerated().map { ($1.sentence.range.lowerBound, $0) }, uniquingKeysWith: { first, _ in first })
+            sentences.enumerated().map { ($1.storedRange.lowerBound, $0) }, uniquingKeysWith: { first, _ in first })
         return resplit(onto: sentences, sentenceAtOffset: sentenceAtOffset)
     }
 
-    /// `sentenceAtOffset`: index of the sentence starting at each UTF-16 offset.
+    /// `sentenceAtOffset`: index of the (first) sentence starting at each stored UTF-16 offset.
     func resplit(onto newSentences: [TTSSentence], sentenceAtOffset: [Int: Int]) -> StoredPiece? {
         let old = sentences
         let oldOffsets = sentenceOffsets.flatMap { $0.count == old.count ? $0 : nil }
@@ -156,9 +178,9 @@ extension StoredPiece {
             for index in group.spoken {
                 let sentence = newSentences[index]
                 guard let hash = sentence.hash else { continue }
-                entries.append(SentenceEntry(utf16Range: sentence.sentence.range, hash: hash))
+                entries.append(SentenceEntry(utf16Range: sentence.storedRange, hash: hash))
                 guard let oldOffsets else { continue }
-                let start = sentence.sentence.range.lowerBound
+                let start = sentence.storedRange.lowerBound
                 if let same = (cursor...group.lastOld).first(where: { old[$0].utf16Range.lowerBound == start }) {
                     offsets.append(oldOffsets[same])
                 } else {
@@ -184,7 +206,7 @@ extension StoredPiece {
         _ old: [SentenceEntry], from first: Int, _ new: [TTSSentence], _ sentenceAtOffset: [Int: Int]
     ) -> (lastOld: Int, spoken: [Int])? {
         guard let firstNew = sentenceAtOffset[old[first].utf16Range.lowerBound],
-              new[firstNew].sentence.range != old[first].utf16Range else {
+              new[firstNew].storedRange != old[first].utf16Range else {
             // No sentence starts here, or the same boundaries: the hash alone decides.
             return nil
         }
@@ -193,15 +215,15 @@ extension StoredPiece {
         let maxGroup = 16
         var lastOld = first
         var lastNew = firstNew
-        while old[lastOld].utf16Range.upperBound != new[lastNew].sentence.range.upperBound {
-            if old[lastOld].utf16Range.upperBound < new[lastNew].sentence.range.upperBound {
+        while old[lastOld].utf16Range.upperBound != new[lastNew].storedRange.upperBound {
+            if old[lastOld].utf16Range.upperBound < new[lastNew].storedRange.upperBound {
                 lastOld += 1
                 guard lastOld < old.count, lastOld - first < maxGroup,
                       old[lastOld].utf16Range.lowerBound >= old[lastOld - 1].utf16Range.upperBound else { return nil }
             } else {
                 lastNew += 1
                 guard lastNew < new.count, lastNew - firstNew < maxGroup,
-                      new[lastNew].sentence.range.lowerBound >= new[lastNew - 1].sentence.range.upperBound else { return nil }
+                      new[lastNew].storedRange.lowerBound >= new[lastNew - 1].storedRange.upperBound else { return nil }
             }
         }
         let spoken = (firstNew...lastNew).filter { !new[$0].isSkipped }

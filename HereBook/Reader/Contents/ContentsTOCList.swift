@@ -15,6 +15,10 @@ import SwiftUI
 /// it, so its chevron closes it from anywhere in them and the other volumes are then a tap
 /// away. A flat contents, and a book without one (its chapters listed by title, read from
 /// the library's outline), are the plain list they always were.
+///
+/// The entries' places, the reader's place they are compared with (`current`) and the place
+/// handed to `onChoose` are all places of the stored text (decision 121): a text replacement
+/// moves none of them.
 struct ContentsTOCList: View {
     let book: BookRecord
     let current: TextPosition

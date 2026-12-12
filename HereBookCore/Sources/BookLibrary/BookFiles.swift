@@ -8,6 +8,8 @@ import Foundation
 ///     text.utf8       every chapter's display text, back to back, written once
 ///     cover.<ext>     the cover image as stored in the book, when it has one
 ///     source.sha256   hex SHA-256 of the source file: the duplicate check
+///     stalled-rules.json  the text rules left out of the book as too slow, only once one
+///                     was (`StalledRulesFile`, decision 121); written later, in place
 ///
 /// A book's files are written into a directory of their own under `importing/` and moved to
 /// `<bookID>/` before its rows are inserted; a directory without a book row (a killed
@@ -20,6 +22,7 @@ enum BookFiles {
     static let textFileName = "text.utf8"
     static let sourceHashFileName = "source.sha256"
     static let coverBaseName = "cover"
+    static let stalledRulesFileName = "stalled-rules.json"
     /// Where imports in progress live, next to the books.
     static let stagingDirectoryName = "importing"
     /// Appended to a book id: its directory set aside under `importing/` during a re-import.

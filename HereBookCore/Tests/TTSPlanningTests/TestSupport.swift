@@ -59,6 +59,18 @@ func ttsSentences(
     pipeline.prepare(splitter.sentences(in: text), in: text)
 }
 
+/// A chapter under text replacements (decision 121): the shown chapter of `text` and its
+/// sentences, each with its range in the stored text.
+func shownSentences(
+    for text: String, rules: [ReplacementRule], bookID: String? = nil
+) -> (chapter: ShownChapter, sentences: [TTSSentence]) {
+    let chapter = TextReplacer(rules: rules, bookID: bookID).apply(to: ChapterContent(title: "", text: text)).chapter
+    let shown = chapter.content.text
+    let sentences = TTSTextPipeline(rules: rules, bookID: bookID)
+        .prepare(SentenceSplitter().sentences(in: shown), in: shown, offsets: chapter.offsets)
+    return (chapter, sentences)
+}
+
 /// Hand-made sentences: `lengths[i]` is both the UTF-16 length and the character count of
 /// sentence i; `paragraphs[i]` its paragraph (default: all in paragraph 0).
 func syntheticSentences(

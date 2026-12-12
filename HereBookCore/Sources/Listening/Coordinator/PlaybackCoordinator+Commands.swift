@@ -84,7 +84,7 @@ extension PlaybackCoordinator {
         // Siri). Nothing is written for that move: the listening position comes once audio
         // starts (`resumeAudio`, decision 68). A place that cannot be read (its chapter gone)
         // leaves the playhead where it is.
-        if let start = unheardStart(), let target = try? await sentence(at: start, passingOverFrontMatter: false) {
+        if let start = unheardStart(), let target = try? await sentence(atStored: start) {
             previousSentenceRequested = false
             await move(to: target, forward: false, submits: false)
         }
@@ -317,6 +317,7 @@ extension PlaybackCoordinator {
         noticeDeadline = nil
         expiredNoticeID = nil
         hasEnded = false
+        heldTextAnchor = nil
         book?.hasListeningPosition = false
         book?.resumedAt = nil
         if let at = write ?? reading {
@@ -332,7 +333,8 @@ extension PlaybackCoordinator {
     /// stored positions are read after the writer has written what it holds, the reading
     /// write decided (`StopReadingPlace`), and the clear handed to the writer, in order with
     /// every listening save. Returns the reading place written, if any, and the stored
-    /// reading progress.
+    /// reading progress. Every position here, `readerPlace` included, is in stored
+    /// coordinates (decision 121), so they compare with each other and are written as they are.
     func clearListeningPosition(
         bookID: String, readerPlace: TextPosition?
     ) async -> (write: TextPosition?, reading: TextPosition?) {
@@ -353,7 +355,7 @@ extension PlaybackCoordinator {
         let listening: TextPosition?
         let listeningSavedAt: Date?
         if isOpen, let book {
-            let heard = book.hasListeningPosition ? book.storedPosition(of: playhead) : nil
+            let heard = book.hasListeningPosition ? storedPosition(at: playhead) : nil
             listening = heard?.position
             // The stored row's date when it is the playhead's; nil: not written yet (newer).
             listeningSavedAt = heard != nil && stored?.listening?.stored == heard ? stored?.listening?.savedAt : nil
@@ -385,13 +387,14 @@ extension PlaybackCoordinator {
     }
 
     /// Moves the playhead of a book with no listening position to the sentence that holds
-    /// `position`, writing nothing (decision 68): Stop's reading progress, and the reader's
+    /// the stored position `position` (decision 121), writing nothing (decision 68): Stop's reading progress, and the reader's
     /// place. A chapter that cannot be read leaves the playhead where it is.
     func placeUnheard(at position: TextPosition) async {
-        guard let target = try? await sentence(at: position, passingOverFrontMatter: false), target != playhead else {
+        guard let target = try? await sentence(atStored: position), target != playhead else {
             return
         }
         if !queue.isEmpty { await dropQueue() }
+        heldTextAnchor = nil
         resetPlayback(at: target)
         seekGeneration &+= 1
         stayed.reset(now: now)
@@ -420,6 +423,7 @@ extension PlaybackCoordinator {
         book = nil
         isHandedOff = false
         hasEnded = false
+        heldTextAnchor = nil
         resetPlayback(at: SentencePosition(chapterIndex: 0, sentenceIndex: 0))
         stayed = StayedTime()
         armTimer()
@@ -452,12 +456,17 @@ extension PlaybackCoordinator {
         armTimer()
     }
 
+    /// The chapter as held, or read now and held. Reading the playhead's chapter places a
+    /// playhead that still counted in its sentences from before a change of the text
+    /// (`placeTextAnchor(in:)`, decision 121): a caller reads `playhead` and `assembly` after
+    /// this, not before.
     func loadChapter(_ index: Int) async throws(PlaybackError) -> PreparedChapter {
         guard let book else { throw .noBookOpen }
         if let chapter = book.chapters[index] { return chapter }
         do throws(BookTextError) {
             let chapter = try await dependencies.bookText.chapter(bookID: book.bookID, index: index)
-            self.book?.chapters[index] = chapter
+            self.book?.hold(chapter)
+            placeTextAnchor(in: chapter)
             return chapter
         } catch {
             throw .bookUnavailable(error)
@@ -494,13 +503,14 @@ extension PlaybackCoordinator {
 
     /// Hands the playhead to the position writer (its `cutPoint`: in a piece still
     /// arriving, the unit before, where a relaunch can resume without passing over audio
-    /// not heard).
+    /// not heard). For a playhead a change of the text replacements could not put back on
+    /// its place, that place (`storedPosition(at:)`, decision 121).
     ///
     /// - Parameter activating: the book becomes the active listening progress (decision 91):
     ///   every write but the last save of a pause or stop (`savePlaybackPosition`), which
     ///   only keeps where it is.
     func submitPosition(activating: Bool = true) {
-        guard let book, let stored = book.storedPosition(of: cutPoint) else { return }
+        guard let book, let stored = storedPosition(at: cutPoint) else { return }
         positionWriter.submit(stored, bookID: book.bookID)
         self.book?.hasListeningPosition = true
         if activating { activateOpenBook() }
@@ -514,7 +524,7 @@ extension PlaybackCoordinator {
     /// (a chapter, a place in the text) has its place written, as before.
     /// A book with no listening position writes none (decision 68).
     func submitPositionIfMoved() {
-        guard let book, book.hasListeningPosition, let stored = book.storedPosition(of: cutPoint) else { return }
+        guard let book, book.hasListeningPosition, let stored = storedPosition(at: cutPoint) else { return }
         var handedIn: StoredListeningPosition?
         if case .position(let position)? = positionWriter.latest(bookID: book.bookID) { handedIn = position }
         guard stored != (handedIn ?? book.resumedAt) else { return }

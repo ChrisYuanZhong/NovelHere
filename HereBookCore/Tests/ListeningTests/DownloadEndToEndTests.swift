@@ -85,6 +85,51 @@ struct DownloadEndToEndTests {
         #expect(try await rig.download(id)?.state == .finished)
     }
 
+    /// PLAN §9, decision 121: a change of the book's text replacements moves the shown text
+    /// and may split its chapters into other sentences, but a download's range and its
+    /// pieces are in the stored text, which does not move: the download stays finished,
+    /// holds every piece it held, and nothing is bought for it again.
+    @Test func aFinishedDownloadStaysFinishedAfterATextRule() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book, end: TextPosition(chapterIndex: 1, utf16Offset: 0))
+        #expect(await rig.runUntilFinished(id, limit: 300))
+        let row = try #require(try await rig.download(id))
+        #expect(row.state == .finished)
+        let held = Set(try await rig.heldPieces(id).map(\.id))
+        #expect(!held.isEmpty)
+        let requests = rig.cloud.requests.count
+        let before = try await rig.chapter(0, of: book.id)
+
+        // Every 故乡 of the book becomes two sentences' worth of other text.
+        let rule = ReplacementRule(pattern: "故乡", replacement: "老家。那里", scope: .displayAndTTS, bookID: book.id)
+        try await rig.services.commitRuleChange(.save(rule))
+        let after = try await rig.chapter(0, of: book.id)
+        #expect(after.text != before.text)
+        #expect(after.sentences.count > before.sentences.count)
+        #expect(after.textHash == before.textHash)
+        await rig.run(for: 65, step: 5)
+
+        let now = try #require(try await rig.download(id))
+        #expect(now.state == .finished)
+        #expect(now.start == row.start)
+        #expect(now.end == row.end)
+        #expect(now.cursor == row.cursor)
+        #expect(now.doneCharacters == row.doneCharacters)
+        #expect(now.totalCharacters == row.totalCharacters)
+        #expect(Set(try await rig.heldPieces(id).map(\.id)) == held)
+        #expect(rig.cloud.requests.count == requests)
+        let running = await rig.services.downloadRunner.current
+        #expect(running.running == nil)
+
+        // The rule goes again: still finished, still every piece.
+        try await rig.services.commitRuleChange(.remove(id: rule.id))
+        await rig.run(for: 65, step: 5)
+        #expect(try await rig.download(id)?.state == .finished)
+        #expect(Set(try await rig.heldPieces(id).map(\.id)) == held)
+        #expect(rig.cloud.requests.count == requests)
+    }
+
     @Test func deleteRemovesOnlyWhatNoOtherDownloadHolds() async throws {
         let (rig, book) = try await ready()
         defer { rig.removeFiles() }

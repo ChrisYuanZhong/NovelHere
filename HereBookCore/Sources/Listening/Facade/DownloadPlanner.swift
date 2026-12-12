@@ -129,10 +129,13 @@ enum DownloadPlanner {
 
     // MARK: The ratios (design-3 §3.5), sampled from the start chapter
 
-    /// TTS characters per display UTF-16 unit of a chapter (rules skip URLs and similar,
-    /// so a little under 1); 1 for an empty chapter.
+    /// TTS characters per UTF-16 unit of a chapter's STORED text (rules skip URLs and
+    /// similar, so a little under 1; less where text replacements delete, decision 121);
+    /// 1 for an empty chapter. Stored units, because the ratio is multiplied with the
+    /// outline's chapter lengths and with the distances between a download's positions,
+    /// which are all stored.
     static func ttsPerDisplayUnit(_ chapter: PreparedChapter) -> Double {
-        let display = chapter.text.utf16.count
+        let display = chapter.offsets.storedLength
         let tts = chapter.sentences.reduce(0) { $0 + $1.characterCount }
         guard display > 0, tts > 0 else { return 1 }
         return Double(tts) / Double(display)
@@ -167,10 +170,11 @@ enum DownloadPlanner {
 
     // MARK: The exact end (design-3 §3.5)
 
-    /// The sentences of `chapter` for the exact path, as listening reads them.
+    /// The sentences of `chapter` for the exact path, as listening reads them, at their
+    /// places in the stored text (decision 121: a download's end is persisted).
     static func exactSentences(_ chapter: PreparedChapter, speaksTitles: Bool) -> [DownloadRange.Sentence] {
         chapter.sentences(speakingTitle: speaksTitles).map {
-            DownloadRange.Sentence(utf16Range: $0.sentence.range, ttsCharacters: $0.characterCount)
+            DownloadRange.Sentence(utf16Range: $0.storedRange, ttsCharacters: $0.characterCount)
         }
     }
 
@@ -192,11 +196,12 @@ enum DownloadPlanner {
         return range
     }
 
-    /// UTF-16 length of the chapter's spoken title sentences (0 without a title).
+    /// UTF-16 length of the chapter's spoken title sentences in the stored text (0 without
+    /// a title): where a download that does not speak titles enters the chapter.
     static func titleUTF16Length(_ chapter: PreparedChapter) -> Int {
         guard !chapter.titleSentences.isEmpty, chapter.sentences.indices.contains(chapter.titleSentences.upperBound - 1)
         else { return 0 }
-        return chapter.sentences[chapter.titleSentences.upperBound - 1].sentence.range.upperBound
+        return chapter.sentences[chapter.titleSentences.upperBound - 1].storedRange.upperBound
     }
 
     /// The text of `hold`'s range that `pieces` hold, and the range's own text, in UTF-16
@@ -514,10 +519,12 @@ extension HereBookServices {
     }
 
     /// The first character of the sentence that holds `position` (the chapter's start when
-    /// it holds none).
+    /// it holds none). Both are positions in the stored text (decision 121): `position` is
+    /// a saved listening or reading position, and the result is written as a download's start.
     nonisolated static func sentenceStart(of position: TextPosition, in chapter: PreparedChapter) -> TextPosition {
-        guard let index = chapter.sentenceIndex(containing: position.utf16Offset), chapter.sentences.indices.contains(index)
+        guard let index = chapter.sentenceIndex(containingStored: position.utf16Offset),
+              let offset = chapter.storedOffset(ofSentence: index)
         else { return TextPosition(chapterIndex: chapter.index) }
-        return TextPosition(chapterIndex: chapter.index, utf16Offset: chapter.sentences[index].sentence.range.lowerBound)
+        return TextPosition(chapterIndex: chapter.index, utf16Offset: offset)
     }
 }

@@ -130,19 +130,18 @@ struct DownloadChapters: Sendable {
 
     /// The sentences of chapter `chapter` that lie in the download's range `start..<end`:
     /// those that end after `start` and begin before `end`. Empty for a chapter outside it.
+    ///
+    /// A download's start, end and cursor are positions in the STORED text (decision 121),
+    /// so the sentences are found by their stored ranges, by the one rule every stored
+    /// position is turned into a sentence with (`PreparedChapter.sentenceRange(in:fromStored:
+    /// toStored:)`): the range does not move when a text replacement changes the shown text.
     static func sentenceRange(
         _ sentences: [TTSSentence], chapter: Int, from start: TextPosition, to end: TextPosition
     ) -> Range<Int> {
         guard chapter >= start.chapterIndex, chapter <= end.chapterIndex else { return 0..<0 }
-        var lower = 0
-        if chapter == start.chapterIndex {
-            lower = sentences.firstIndex { $0.sentence.range.upperBound > start.utf16Offset } ?? sentences.count
-        }
-        var upper = sentences.count
-        if chapter == end.chapterIndex {
-            upper = sentences.firstIndex { $0.sentence.range.lowerBound >= end.utf16Offset } ?? sentences.count
-        }
-        return lower..<max(lower, upper)
+        return PreparedChapter.sentenceRange(
+            in: sentences, fromStored: chapter == start.chapterIndex ? start.utf16Offset : nil,
+            toStored: chapter == end.chapterIndex ? end.utf16Offset : nil)
     }
 }
 
@@ -183,9 +182,10 @@ struct DownloadChapterView: Sendable {
     }
 
     /// Where the runner's cursor goes when `firstUnsettled` is the first hole: the start of
-    /// that sentence, never before the download's start.
+    /// that sentence in the stored text (the cursor is persisted, decision 121), never
+    /// before the download's start.
     func position(ofSentence index: Int, notBefore start: TextPosition) -> TextPosition {
-        let position = TextPosition(chapterIndex: chapter.chapterIndex, utf16Offset: sentences[index].sentence.range.lowerBound)
+        let position = TextPosition(chapterIndex: chapter.chapterIndex, utf16Offset: sentences[index].storedRange.lowerBound)
         return max(position, start)
     }
 }

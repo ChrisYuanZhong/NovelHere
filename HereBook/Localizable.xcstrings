@@ -704,6 +704,17 @@
         }
       }
     },
+    "A Digit" : {
+      "comment" : "Replacement guide: the entry about \\d.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一个数字"
+          }
+        }
+      }
+    },
     "A JSON object added to every request, for what the server takes beyond the standard API, such as {\"language\": \"English\"}. Changing it makes new audio." : {
       "comment" : "OpenAI-compatible Advanced: the Extra Fields footer. Keep the JSON example as it is.",
       "localizations" : {
@@ -711,6 +722,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加到每次请求中的 JSON 对象，用于服务器在标准接口之外支持的参数，例如 {\"language\": \"English\"}。更改此项会生成新的音频。"
+          }
+        }
+      }
+    },
+    "A backslash and the letter d stand for one digit, 0 to 9." : {
+      "comment" : "Replacement guide: what \\d means in a regular expression.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "反斜杠加字母 d 代表一个数字（0 到 9）。"
+          }
+        }
+      }
+    },
+    "A caret stands for the start of a line and a dollar sign for its end. With both, a rule fits only a whole line. A line left empty goes away." : {
+      "comment" : "Replacement guide: what ^ and $ mean in a regular expression.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "脱字符 ^ 代表一行的开头，美元符号 $ 代表一行的结尾。两个都用上，规则就只匹配一整行。被清空的行会自动去掉。"
           }
         }
       }
@@ -726,12 +759,78 @@
         }
       }
     },
+    "A period stands for any one character." : {
+      "comment" : "Replacement guide: what . means in a regular expression.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "英文句点代表任意一个字符。"
+          }
+        }
+      }
+    },
+    "A period stops at the end of a line. The brackets here stand for any character at all, a line break too, so a rule can reach across paragraphs. This one removes a block that starts with one fixed line and ends with another, whatever is between them." : {
+      "comment" : "Replacement guide: matching across lines to remove a block of several paragraphs.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "句点不会越过行尾。这里的方括号代表包括换行在内的任意字符，所以规则可以跨越多个段落。这条规则会删除以固定的一行开头、以另一行结尾的整块内容，不管中间是什么。"
+          }
+        }
+      }
+    },
+    "A plus sign means one or more of what comes just before it. An asterisk means none or more." : {
+      "comment" : "Replacement guide: what + and * mean in a regular expression.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加号表示它前面的内容出现一次或多次，星号表示出现零次或多次。"
+          }
+        }
+      }
+    },
+    "A pronunciation changes only how a word is read aloud; the page stays the same. Use it for names and words the voice gets wrong." : {
+      "comment" : "Replacement guide: what a pronunciation is for.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读音替换只改变朗读时的读音，页面上的文字不变。适合用来纠正读错的人名和多音字。"
+          }
+        }
+      }
+    },
     "A self-hosted server usually makes one answer at a time; more requests at once only wait in its queue." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "自托管服务器通常一次只生成一个回答；同时发送更多请求只会在它的队列中等待。"
+          }
+        }
+      }
+    },
+    "A text replacement changes a word everywhere in this book, on the page and read aloud. The book's file stays as it is." : {
+      "comment" : "Replacement guide: what a text replacement does.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文本替换会把整本书里的某个词换成另一个词，显示和朗读都会跟着改变，书籍文件保持不变。"
+          }
+        }
+      }
+    },
+    "A vertical bar means either what is on its left or what is on its right." : {
+      "comment" : "Replacement guide: what | means in a regular expression.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "竖线表示匹配它左边或右边的内容。"
           }
         }
       }
@@ -830,6 +929,17 @@
         }
       }
     },
+    "Across Several Paragraphs" : {
+      "comment" : "Replacement guide: the entry about [\\s\\S]*? and removing a block of several paragraphs.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跨越多个段落"
+          }
+        }
+      }
+    },
     "Add" : {
       "comment" : "Azure setup page 3: saves the voice.",
       "localizations" : {
@@ -853,6 +963,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加书签"
+          }
+        }
+      }
+    },
+    "Add Pronunciation" : {
+      "comment" : "Replacements: the row that opens the editor for a new pronunciation.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加读音替换"
+          }
+        }
+      }
+    },
+    "Add Text Replacement" : {
+      "comment" : "Replacements: the row that opens the editor for a new text replacement.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加文本替换"
           }
         }
       }
@@ -951,6 +1083,17 @@
         }
       }
     },
+    "After" : {
+      "comment" : "Replacement guide: the passage with the rule applied.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换后"
+          }
+        }
+      }
+    },
     "Agree" : {
       "localizations" : {
         "en" : {
@@ -1038,6 +1181,17 @@
         }
       }
     },
+    "An asterisk takes as much as it can. With a question mark after it, it stops at the first place that fits. Without the question mark here, everything from the first opening parenthesis to the last closing one would go." : {
+      "comment" : "Replacement guide: what *? means in a regular expression.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "星号会尽量多匹配。在它后面加一个问号，就会在第一个合适的位置停下。这里如果不加问号，从第一个左括号到最后一个右括号之间的内容会全部被删除。"
+          }
+        }
+      }
+    },
     "Angry" : {
       "comment" : "Azure speaking style (Advanced → Speaking Style).",
       "localizations" : {
@@ -1045,6 +1199,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "生气"
+          }
+        }
+      }
+    },
+    "Any One Character" : {
+      "comment" : "Replacement guide: the entry about the . symbol.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任意一个字符"
           }
         }
       }
@@ -1122,6 +1287,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "箭头"
+          }
+        }
+      }
+    },
+    "As Little as Possible" : {
+      "comment" : "Replacement guide: the entry about the lazy *?.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尽量少匹配"
           }
         }
       }
@@ -1597,6 +1773,28 @@
         }
       }
     },
+    "Basics" : {
+      "comment" : "Replacement guide: the first part's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "基础"
+          }
+        }
+      }
+    },
+    "Before" : {
+      "comment" : "Replacement guide: a passage as the book has it.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换前"
+          }
+        }
+      }
+    },
     "Black" : {
       "comment" : "Reader theme 纯黑 (PLAN 4.5).",
       "localizations" : {
@@ -2004,6 +2202,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更改会保存到“%@”。"
+          }
+        }
+      }
+    },
+    "Changes only how the text is read aloud." : {
+      "comment" : "Replacements: what a pronunciation does (the section's footer, and under Kind in the editor).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只更改朗读时的读音。"
+          }
+        }
+      }
+    },
+    "Changes the text of the whole book, on the page and read aloud. The book's file stays as it is." : {
+      "comment" : "Replacements: what a text replacement does (the section's footer, and under Kind in the editor).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改整本书显示和朗读的文字，书籍文件保持不变。"
           }
         }
       }
@@ -2982,6 +3202,17 @@
         }
       }
     },
+    "Counting matches…" : {
+      "comment" : "Replacement editor: the matches in the chapter on screen are being counted.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在统计匹配项…"
+          }
+        }
+      }
+    },
     "Curl" : {
       "comment" : "Page turn style 仿真: the page curls like paper (PLAN 4.5).",
       "localizations" : {
@@ -3133,6 +3364,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除"
+          }
+        }
+      }
+    },
+    "Delete %@" : {
+      "comment" : "Replacements: the VoiceOver label of a text replacement with nothing in Replace With; the text found.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除“%@”"
           }
         }
       }
@@ -3291,6 +3533,17 @@
         }
       }
     },
+    "Delete Text" : {
+      "comment" : "Replacement guide: an entry's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除文字"
+          }
+        }
+      }
+    },
     "Delete This Download?" : {
       "comment" : "Confirmation title of deleting one download (design-3 §7.5).",
       "localizations" : {
@@ -3320,6 +3573,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除“%@”？"
+          }
+        }
+      }
+    },
+    "Deleted" : {
+      "comment" : "Replacements: shown in a text replacement's row in place of an empty Replace With: what is found is deleted.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除"
           }
         }
       }
@@ -3462,6 +3726,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不等待"
+          }
+        }
+      }
+    },
+    "Don't read %@ aloud" : {
+      "comment" : "Replacements: the VoiceOver label of a pronunciation with nothing in Read As; the text found.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不朗读“%@”"
           }
         }
       }
@@ -3914,6 +4189,17 @@
         }
       }
     },
+    "Each chapter is searched on its own. A rule never finds something that starts in one chapter and ends in the next." : {
+      "comment" : "Replacement guide: a match cannot cross a chapter.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每一章都是单独查找的，规则不会匹配从一章开始、到下一章才结束的内容。"
+          }
+        }
+      }
+    },
     "Each unit keeps its own amount." : {
       "comment" : "Step editor, under the units: switching the unit shows that unit's own amount (design-2 §3).",
       "localizations" : {
@@ -3968,6 +4254,17 @@
         }
       }
     },
+    "Edit Replacement" : {
+      "comment" : "Replacement editor: the title for a saved rule.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑替换"
+          }
+        }
+      }
+    },
     "Edit Voice Name" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3985,6 +4282,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "生效日期：%@"
+          }
+        }
+      }
+    },
+    "Either One" : {
+      "comment" : "Replacement guide: the entry about |.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任选其一"
           }
         }
       }
@@ -4094,6 +4402,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请输入服务器的地址，例如 https://api.example.com/v1。"
+          }
+        }
+      }
+    },
+    "Enter the text to find." : {
+      "comment" : "Replacement editor: Find is empty.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入要查找的文字。"
           }
         }
       }
@@ -4264,6 +4583,17 @@
         }
       }
     },
+    "Find" : {
+      "comment" : "Replacement editor: the field with the text or expression to find; also in the guide's examples.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找"
+          }
+        }
+      }
+    },
     "Find words anywhere in the book." : {
       "localizations" : {
         "en" : {
@@ -4320,6 +4650,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "首行缩进"
+          }
+        }
+      }
+    },
+    "Fix a Pronunciation" : {
+      "comment" : "Replacement guide: an entry's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "纠正读音"
           }
         }
       }
@@ -4411,6 +4752,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "格式"
+          }
+        }
+      }
+    },
+    "Found exactly as typed, spaces included." : {
+      "comment" : "Replacement editor: under an empty Find field.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完全按输入的内容查找，包括空格。"
           }
         }
       }
@@ -5761,6 +6113,17 @@
         }
       }
     },
+    "Keep Part of What Was Found" : {
+      "comment" : "Replacement guide: the entry about groups and $1.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留找到的一部分"
+          }
+        }
+      }
+    },
     "Keep Screen On" : {
       "localizations" : {
         "en" : {
@@ -5851,6 +6214,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "密钥被拒绝"
+          }
+        }
+      }
+    },
+    "Kind" : {
+      "comment" : "Replacement editor: the picker between a text replacement and a pronunciation (VoiceOver's name for it).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "类型"
           }
         }
       }
@@ -5958,6 +6332,28 @@
         }
       }
     },
+    "Learn About Regular Expressions" : {
+      "comment" : "Replacement editor: the row under the Regular Expression switch that opens the guide.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "了解正则表达式"
+          }
+        }
+      }
+    },
+    "Leave Replace With empty to delete what is found." : {
+      "comment" : "Replacement guide: an empty Replace With deletes.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“替换为”留空，就会删除找到的文字。"
+          }
+        }
+      }
+    },
     "Leave empty for the book you were listening to." : {
       "localizations" : {
         "en" : {
@@ -5981,6 +6377,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "留空则使用 HereBook“Siri 快捷指令”页面中设定的时长。"
+          }
+        }
+      }
+    },
+    "Leave it empty to delete what is found. Extra spaces that leaves behind are removed too. To put a space there instead, enter a space." : {
+      "comment" : "Replacement editor: under Replace With for a text replacement.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "留空即删除找到的文字，删除后多余的空格也会一并去掉。如果想在原处留一个空格，请填入一个空格。"
+          }
+        }
+      }
+    },
+    "Leave it empty to skip what is found when reading aloud." : {
+      "comment" : "Replacement editor: under Read As for a pronunciation.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "留空即在朗读时跳过找到的文字。"
+          }
+        }
+      }
+    },
+    "Left Empty" : {
+      "comment" : "Replacement guide: an example's Replace With has nothing in it.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "留空"
           }
         }
       }
@@ -6693,6 +7122,17 @@
         }
       }
     },
+    "Never Across Chapters" : {
+      "comment" : "Replacement guide: an entry's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不会跨章"
+          }
+        }
+      }
+    },
     "Never Use On-Device Voice" : {
       "localizations" : {
         "en" : {
@@ -6705,6 +7145,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "永不使用本地语音"
+          }
+        }
+      }
+    },
+    "New Replacement" : {
+      "comment" : "Replacement editor: the title for a new rule.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建替换"
           }
         }
       }
@@ -6978,6 +7429,17 @@
         }
       }
     },
+    "No matches in this chapter" : {
+      "comment" : "Replacement editor: Find matches nowhere in the chapter on screen.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本章没有匹配项"
+          }
+        }
+      }
+    },
     "No picture" : {
       "localizations" : {
         "zh-Hans" : {
@@ -7189,6 +7651,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "尚未测得"
+          }
+        }
+      }
+    },
+    "Not read aloud" : {
+      "comment" : "Replacements: shown in a pronunciation's row in place of an empty Read As: what is found is skipped by the voice.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不朗读"
           }
         }
       }
@@ -7465,6 +7938,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开：每次请求都会发送语速，由服务器按该语速朗读。关闭：此语音始终以 1× 朗读。更改此项会生成新的音频。"
+          }
+        }
+      }
+    },
+    "One of These Characters" : {
+      "comment" : "Replacement guide: the entry about [abc].",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其中一个字符"
           }
         }
       }
@@ -7852,6 +8336,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "羊皮纸"
+          }
+        }
+      }
+    },
+    "Parentheses remember the part they enclose. In Replace With, $1 puts back the first remembered part and $2 the second." : {
+      "comment" : "Replacement guide: what ( ) and $1 mean.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "圆括号会记住括起来的那部分。在“替换为”里，$1 代表第一对括号记住的内容，$2 代表第二对。"
           }
         }
       }
@@ -8414,6 +8909,28 @@
         }
       }
     },
+    "Pronunciation" : {
+      "comment" : "Replacement editor: Kind, a rule that changes only how the text is read aloud.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读音替换"
+          }
+        }
+      }
+    },
+    "Pronunciations" : {
+      "comment" : "Replacements: the header of the section of pronunciations.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读音替换"
+          }
+        }
+      }
+    },
     "Qatar Central" : {
       "comment" : "Azure Speech region name in the Add Voice region list (AzureRegion.name, shown through LocalizedStringKey, with the region id as secondary text). zh-Hans is a research suggestion in the Azure portal's style.",
       "localizations" : {
@@ -8477,6 +8994,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "调高或调低语音的音调。更改后会生成新音频。"
+          }
+        }
+      }
+    },
+    "Read %@ as %@" : {
+      "comment" : "Replacements: a pronunciation's VoiceOver label; the text found, then how it is read aloud.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将“%1$@”读作“%2$@”"
+          }
+        }
+      }
+    },
+    "Read Aloud As" : {
+      "comment" : "Replacement guide: the passage as the voice reads it with the pronunciation.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "朗读为"
+          }
+        }
+      }
+    },
+    "Read As" : {
+      "comment" : "Replacement editor: the field with how a pronunciation reads what it finds.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读作"
           }
         }
       }
@@ -8662,6 +9212,28 @@
         }
       }
     },
+    "Regular Expression" : {
+      "comment" : "Replacement editor: the switch that makes Find a regular expression; also read by VoiceOver for such a rule's row.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正则表达式"
+          }
+        }
+      }
+    },
+    "Regular Expression Basics" : {
+      "comment" : "Replacement guide: the second part's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正则表达式基础"
+          }
+        }
+      }
+    },
     "Relaxed Narration" : {
       "comment" : "Azure speaking style (Advanced → Speaking Style).",
       "localizations" : {
@@ -8765,6 +9337,17 @@
         }
       }
     },
+    "Repeats" : {
+      "comment" : "Replacement guide: the entry about the + and * symbols.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重复"
+          }
+        }
+      }
+    },
     "Replace" : {
       "comment" : "Button of the same question: the book on the shelf takes the new file.",
       "localizations" : {
@@ -8782,6 +9365,50 @@
         }
       }
     },
+    "Replace %@ with %@" : {
+      "comment" : "Replacements: a text replacement's VoiceOver label; the text found, then what replaces it.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将“%1$@”替换为“%2$@”"
+          }
+        }
+      }
+    },
+    "Replace %@ with a space" : {
+      "comment" : "Replacements: the VoiceOver label of a text replacement whose Replace With is only spaces; the text found.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将“%@”替换为空格"
+          }
+        }
+      }
+    },
+    "Replace Text" : {
+      "comment" : "Replacement guide: an entry's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换文字"
+          }
+        }
+      }
+    },
+    "Replace With" : {
+      "comment" : "Replacement editor: the field with what a text replacement puts in place of what it finds.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换为"
+          }
+        }
+      }
+    },
     "Replace “%@” with the New File?" : {
       "comment" : "Title of the question; %@ is the title of the book already on the shelf.",
       "localizations" : {
@@ -8789,6 +9416,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用新文件替换“%@”？"
+          }
+        }
+      }
+    },
+    "Replacement Guide" : {
+      "comment" : "Replacements: the question-mark button that opens the guide, and the guide's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换指南"
+          }
+        }
+      }
+    },
+    "Replacements" : {
+      "comment" : "Contents sheet: the fourth segment, the book's text replacements and pronunciations (decision 121); VoiceOver's name for it.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换"
           }
         }
       }
@@ -8907,6 +9556,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "角色"
+          }
+        }
+      }
+    },
+    "Rules Run in Order" : {
+      "comment" : "Replacement guide: an entry's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "规则按顺序执行"
+          }
+        }
+      }
+    },
+    "Rules run from top to bottom, and each one works on what the rules above it left, so the order can matter. Tap Edit, then drag a rule to move it." : {
+      "comment" : "Replacement guide: the rules' order and how to change it.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "规则从上到下依次执行，每条规则处理的是上面的规则替换之后的文字，所以顺序可能会影响结果。轻点“编辑”，然后拖动规则即可调整顺序。"
           }
         }
       }
@@ -9887,6 +10558,17 @@
         }
       }
     },
+    "Some expressions take very long on a long chapter. The editor doesn't save one that does, and a rule that turns out too slow for a book is left out and marked in the list. Say more exactly what to find: fixed words at the start and the end help most." : {
+      "comment" : "Replacement guide: about expressions that take too long.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有些表达式在很长的章节里要运行很久。编辑时无法保存这样的表达式；如果某条规则在一本书里运行太慢，它就不会生效，并会在列表中标出。请把要查找的内容写得更精确：在开头和结尾写上固定的文字最有效。"
+          }
+        }
+      }
+    },
     "Some options were reset for this voice." : {
       "comment" : "Under the Voice row after a voice that lacks a chosen style, role or language.",
       "localizations" : {
@@ -10116,6 +10798,17 @@
         }
       }
     },
+    "Square brackets stand for one character out of those inside them." : {
+      "comment" : "Replacement guide: what [abc] means in a regular expression.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方括号代表括号里的任意一个字符。"
+          }
+        }
+      }
+    },
     "Standard" : {
       "comment" : "Audio Quality: 24 kHz, 48 kbit/s (the default).",
       "localizations" : {
@@ -10151,6 +10844,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "开始定时"
+          }
+        }
+      }
+    },
+    "Start and End of a Line" : {
+      "comment" : "Replacement guide: the entry about ^ and $.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行首和行尾"
           }
         }
       }
@@ -10558,6 +11262,28 @@
         }
       }
     },
+    "Text Replacement" : {
+      "comment" : "Replacement editor: Kind, a rule that changes the text shown and read aloud.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文本替换"
+          }
+        }
+      }
+    },
+    "Text Replacements" : {
+      "comment" : "Replacements: the header of the section of text replacements.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文本替换"
+          }
+        }
+      }
+    },
     "Text Size" : {
       "localizations" : {
         "en" : {
@@ -10639,6 +11365,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "接口的基础 URL，通常以 /v1 结尾。"
+          }
+        }
+      }
+    },
+    "The Symbol Itself" : {
+      "comment" : "Replacement guide: the entry about the backslash before a symbol.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "符号本身"
           }
         }
       }
@@ -10864,6 +11601,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更改已取消。"
+          }
+        }
+      }
+    },
+    "The change was saved, but the stored audio couldn't be read." : {
+      "comment" : "Replacements: a rule was saved, but removing the audio it replaces failed.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改已保存，但无法读取已存储的音频。"
           }
         }
       }
@@ -11777,6 +12525,17 @@
         }
       }
     },
+    "This expression only finds empty places, not text, so it can't be used." : {
+      "comment" : "Replacement editor: the regular expression can only match nothing (^, $, a lookahead alone).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此表达式只能匹配到空位置，匹配不到文字，无法使用。"
+          }
+        }
+      }
+    },
     "This file isn't a TrueType or OpenType font." : {
       "localizations" : {
         "en" : {
@@ -11847,6 +12606,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这还不是有效的 JSON。将保留上次有效的字段。"
+          }
+        }
+      }
+    },
+    "This isn't a valid regular expression." : {
+      "comment" : "Replacement editor: Regular Expression is on and Find can't be read as one.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这不是有效的正则表达式。"
           }
         }
       }
@@ -12136,6 +12906,17 @@
         }
       }
     },
+    "To find a symbol that has a special meaning, such as a period, an asterisk, a question mark or a bracket, put a backslash before it." : {
+      "comment" : "Replacement guide: escaping a symbol in a regular expression.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要查找有特殊含义的符号本身（如句点、星号、问号、括号），请在它前面加一个反斜杠。"
+          }
+        }
+      }
+    },
     "To listen without internet, touch and hold a book in the library and choose Download for Offline." : {
       "comment" : "The Downloads list is empty (design-3 §8.3).",
       "localizations" : {
@@ -12143,6 +12924,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要在没有网络时收听，请在书架中按住一本书，选择“离线下载”。"
+          }
+        }
+      }
+    },
+    "Too Slow to Use" : {
+      "comment" : "Replacement guide: an entry's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太慢，无法使用"
+          }
+        }
+      }
+    },
+    "Too slow for this book, so it isn't used. Make it more exact, or turn it off." : {
+      "comment" : "Replacements: the warning in the row of a rule that took too long on a chapter of this book and was left out.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此规则在本书中运行太慢，因此没有生效。请把它写得更精确，或者将它关闭。"
+          }
+        }
+      }
+    },
+    "Too slow to use. Try a more exact expression." : {
+      "comment" : "Replacement editor: the regular expression was still matching in the chapter on screen after the time limit; it can't be saved.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太慢，无法使用。请把表达式写得更精确。"
           }
         }
       }
@@ -12207,6 +13021,17 @@
         }
       }
     },
+    "Try This" : {
+      "comment" : "Replacement guide: the button that puts an example into the editor.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试一试"
+          }
+        }
+      }
+    },
     "Turn Off" : {
       "comment" : "Sleep timer popover: turns the running timer off.",
       "localizations" : {
@@ -12214,6 +13039,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消定时"
+          }
+        }
+      }
+    },
+    "Turn on Regular Expression to find a pattern instead of exact words. A few symbols then have a special meaning." : {
+      "comment" : "Replacement guide: what the Regular Expression switch is for.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "想按规律查找，而不是查找固定的文字时，请打开“正则表达式”。这时有些符号会有特殊含义。"
           }
         }
       }
@@ -12375,6 +13211,17 @@
         }
       }
     },
+    "Use $1, $2 for the parts the expression's parentheses enclose." : {
+      "comment" : "Replacement editor: under Replace With while Regular Expression is on.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可用 $1、$2 引用表达式中圆括号括起来的部分。"
+          }
+        }
+      }
+    },
     "Use ${voice}" : {
       "localizations" : {
         "en" : {
@@ -12438,6 +13285,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用蜂窝数据"
+          }
+        }
+      }
+    },
+    "Use This Replacement" : {
+      "comment" : "Replacement editor: the switch that turns the rule on or off.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用此替换"
           }
         }
       }
@@ -13620,6 +14478,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "雅痞-繁"
+          }
+        }
+      }
+    },
+    "^[%lld match](inflect: true) in this chapter" : {
+      "comment" : "Replacement editor: how many times Find matches in the chapter on screen; English uses automatic grammar agreement for the plural.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本章有 %lld 处匹配"
           }
         }
       }

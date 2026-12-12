@@ -189,6 +189,10 @@ public final class PlaybackCoordinator {
     var sleepTimer: SleepTimer?
     var fade: Fade?
     var hasEnded = false
+    /// The stored place of the playhead when a change of the book's text replacements could
+    /// not put it back on exactly (decision 121, `HeldTextAnchor`); read through
+    /// `textAnchor`, which lets it count only while the playhead is the one it stands for.
+    var heldTextAnchor: HeldTextAnchor?
     /// The book whose listening is the active listening progress (decision 91,
     /// `PlaybackCoordinator+ActiveProgress`): the open book, or none; another book only after
     /// a launch that could not open it, or an open of another book whose play failed.
@@ -348,6 +352,10 @@ public final class PlaybackCoordinator {
     /// (`placeAtReadingPlace`); once the book has one, the place is not used, so reading
     /// elsewhere never moves where listening resumes (decision 39). Kept until the next
     /// place; a place in another book is not used. Nothing is read or bought for it.
+    ///
+    /// `position` is in the book's STORED text (decision 121: every position that crosses
+    /// into or out of the coordinator is): the reader converts its place with the map of the
+    /// chapter it displays, so the place stays right when the text replacements change.
     public func setReadingPlace(_ position: TextPosition, bookID: String) {
         readingPlace = (bookID, position)
     }
@@ -361,7 +369,8 @@ public final class PlaybackCoordinator {
         readerBookID = bookID
     }
 
-    /// The reader's last place in `bookID` (`setReadingPlace`), nil for another book.
+    /// The reader's last place in `bookID` (`setReadingPlace`), nil for another book. In the
+    /// stored text, as it was handed in.
     public func readingPlace(of bookID: String) -> TextPosition? {
         guard let readingPlace, readingPlace.bookID == bookID else { return nil }
         return readingPlace.position
@@ -383,7 +392,7 @@ public final class PlaybackCoordinator {
     /// with no listening position, its playhead at the reading progress; in any case the
     /// book's listening position is deleted and its reading position written as
     /// `StopReadingPlace` decides (`readerPlace`: the reader's reading progress when a reader
-    /// shows the book), in one transaction. Everything is read and decided inside the gate,
+    /// shows the book, in the stored text, decision 121), in one transaction. Everything is read and decided inside the gate,
     /// so a command given meanwhile runs after it. The remote stop and `stop()` keep the
     /// listening position.
     public func stopListening(bookID: String, readerPlace: TextPosition?, from place: ListeningStopPlace) async {
@@ -485,7 +494,10 @@ public final class PlaybackCoordinator {
         try await command { () async throws(PlaybackError) in try await self.performSeek(request) }
     }
 
-    /// Seeks to the sentence that holds a place in the display text ("从这里朗读").
+    /// Seeks to the sentence that holds a place in the text ("从这里朗读"). `position` is in
+    /// the STORED text (decision 121): the reader converts the place tapped with the map of
+    /// the chapter it displays; the coordinator finds the sentence by
+    /// `PreparedChapter.sentenceIndex(containingStored:)`.
     public func seek(to position: TextPosition) async throws(PlaybackError) {
         try await command { () async throws(PlaybackError) in try await self.performSeek(to: position) }
     }

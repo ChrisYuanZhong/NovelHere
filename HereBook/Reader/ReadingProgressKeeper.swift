@@ -7,7 +7,9 @@ import Foundation
 /// paused, a paused sentence moved by a control) does not move it: the text shows the
 /// listening sentence, and the reading progress stays where the user had read to. Saved at
 /// every rest (stamped now, so the book still comes first in Recently Read), by `saveNow`,
-/// and handed to Stop. Pure.
+/// and handed to Stop, so every place here is a place of the stored text (decision 121): the
+/// reader converts a rest's place with the map of the chapter it displays before it comes
+/// here. Pure.
 struct ReadingProgressKeeper: Equatable {
     /// The reading progress.
     private(set) var place: TextPosition

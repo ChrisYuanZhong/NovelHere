@@ -84,7 +84,8 @@ public struct DownloadHold: Sendable, Hashable, Codable {
     /// The frozen fingerprints of every voice of the download: the starting voice and any
     /// it moved to (each at the download's one speed).
     public var fingerprints: Set<VoiceFingerprint>
-    /// The first character of the range.
+    /// The first character of the range, in the stored text (decision 121), as the pieces'
+    /// ranges are: a text replacement moves neither, so a hold keeps its pieces.
     public var start: TextPosition
     /// One past the last character of the range (exclusive).
     public var end: TextPosition

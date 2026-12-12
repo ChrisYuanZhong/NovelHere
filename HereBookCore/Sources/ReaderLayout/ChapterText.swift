@@ -211,6 +211,15 @@ public final class ChapterText: @unchecked Sendable {
         return hasher.finalize()
     }
 
+    /// Whether a layout of `other` is this text's too (the same `LayoutKey`): the same
+    /// characters, set alike, so every line and page of one is a line and page of the other,
+    /// whatever their colors. The reader asks it of a chapter read again after the book's
+    /// shown text changed (decision 121): a chapter no replacement touched keeps its lines on
+    /// screen, and one that changed is laid out anew.
+    public func laysOutLike(_ other: ChapterText) -> Bool {
+        layoutKey == other.layoutKey
+    }
+
     /// The size `picture` is shown at on a page, or in a column, of `spec` (`ImageRun`): a
     /// reader that decodes it no larger than this, at the screen's scale, keeps it sharp
     /// and holds no more of it than it shows.

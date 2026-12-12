@@ -105,6 +105,41 @@ final class GatedRules: ReplacementRuleSource {
     }
 }
 
+/// Holds the library's first replacement of a chapter in flight (`BookLibrary
+/// .holdReplacements`) until the test opens the gate, and counts every replacement started.
+final class ReplacementGate: Sendable {
+    private let count = Mutex(0)
+    let started: AsyncStream<Void>
+    private let startedContinuation: AsyncStream<Void>.Continuation
+    private let gate: AsyncStream<Void>
+    private let gateContinuation: AsyncStream<Void>.Continuation
+
+    init() {
+        (started, startedContinuation) = AsyncStream.makeStream(of: Void.self)
+        (gate, gateContinuation) = AsyncStream.makeStream(of: Void.self)
+    }
+
+    /// How many replacements were started.
+    var replacements: Int { count.withLock { $0 } }
+
+    func open() {
+        gateContinuation.yield()
+    }
+
+    var hold: @Sendable (ChapterKey) async -> Void {
+        { _ in
+            let call = self.count.withLock { count in
+                count += 1
+                return count
+            }
+            if call == 1 {
+                self.startedContinuation.yield()
+                for await _ in self.gate { break }
+            }
+        }
+    }
+}
+
 /// Removes nothing; tells the test it was called, and fails on demand.
 final class TestAudioRemover: BookAudioRemoving {
     struct RemovalFailure: Error {}
@@ -262,7 +297,10 @@ struct LibraryFixture {
     let dates: ManualDateSource
     let library: BookLibrary
 
-    init(cacheBudgetBytes: Int = BookLibrary.defaultCacheBudgetBytes, ruleSource: (any ReplacementRuleSource)? = nil) throws {
+    init(
+        cacheBudgetBytes: Int = BookLibrary.defaultCacheBudgetBytes, ruleSource: (any ReplacementRuleSource)? = nil,
+        replacementBudget: Duration = BookLibrary.defaultReplacementBudget
+    ) throws {
         directory = try TemporaryDirectory()
         dates = ManualDateSource(Self.start)
         database = try StorageDatabase(inMemoryWith: dates)
@@ -271,16 +309,19 @@ struct LibraryFixture {
         audio = TestAudioRemover()
         library = BookLibrary(
             root: directory.books, catalog: catalog, rules: ruleSource ?? rules, audio: audio, dates: dates,
-            cacheBudgetBytes: cacheBudgetBytes)
+            cacheBudgetBytes: cacheBudgetBytes, replacementBudget: replacementBudget)
     }
 
     var root: URL { directory.books }
 
     /// Another library on the same root and rows, with empty caches: the next launch.
-    func relaunched(cacheBudgetBytes: Int = BookLibrary.defaultCacheBudgetBytes) -> BookLibrary {
+    func relaunched(
+        cacheBudgetBytes: Int = BookLibrary.defaultCacheBudgetBytes,
+        replacementBudget: Duration = BookLibrary.defaultReplacementBudget
+    ) -> BookLibrary {
         BookLibrary(
             root: directory.books, catalog: catalog, rules: rules, audio: audio, dates: dates,
-            cacheBudgetBytes: cacheBudgetBytes)
+            cacheBudgetBytes: cacheBudgetBytes, replacementBudget: replacementBudget)
     }
 
     func write(_ data: Data, named name: String) throws -> URL {
@@ -343,6 +384,15 @@ extension Result {
     var failure: Failure? {
         if case .failure(let failure) = self { return failure }
         return nil
+    }
+}
+
+extension String {
+    /// The UTF-16 range of the first `text` in the string.
+    func utf16Range(of text: String) -> Range<Int>? {
+        guard let range = range(of: text) else { return nil }
+        let lower = utf16.distance(from: utf16.startIndex, to: range.lowerBound)
+        return lower..<lower + text.utf16.count
     }
 }
 

@@ -5,7 +5,8 @@ import SwiftUI
 
 /// The bookmarks segment: the book's bookmarks in reading order, each with its chapter's
 /// title and the text it marks, as the facade finds them again after a re-import
-/// (`HereBookServices.bookmarks`). Choosing one goes there; a swipe deletes it. With none,
+/// (`HereBookServices.bookmarks`), places of the stored text (decision 121), which is what
+/// `onChoose` takes here. Choosing one goes there; a swipe deletes it. With none,
 /// it says how to add one and offers to bookmark the page under the sheet.
 struct BookmarkList: View {
     let reader: any ReaderNavigating
@@ -26,7 +27,8 @@ struct BookmarkList: View {
                         Button {
                             onChoose(bookmark.position, nil)
                         } label: {
-                            BookmarkRow(bookmark: bookmark, chapters: chapters, untitled: untitled)
+                            BookmarkRow(
+                                bookmark: bookmark, chapters: chapters, textVersion: reader.textVersion, untitled: untitled)
                         }
                         .tint(.primary)
                     }

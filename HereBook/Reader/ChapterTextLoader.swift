@@ -4,11 +4,55 @@ import CoreModel
 import ListeningShared
 import ReaderLayout
 
-/// A chapter set for the reader: its title and its text in the reader's type.
+/// A chapter set for the reader: its title and its text in the reader's type. The text is the
+/// SHOWN text (the book's text replacements applied, decision 121); `map` leads from its
+/// offsets to the STORED text's, which is what the reader saves and hands on, and back. The
+/// chapter on screen carries its own map, so a place on it is always converted with the map
+/// of the very text it was read from, whatever the book's text is by now.
 nonisolated struct ReaderChapter: Sendable {
     let index: Int
     let title: String
     let text: ChapterText
+    /// Between this text's offsets and the stored text's.
+    let map: OffsetMap
+    /// The loader's `textVersion` the chapter was read under: one read before the book's
+    /// text last changed is older than the loader's.
+    let textVersion: Int
+
+    /// - Parameter map: nil for a chapter shown as stored (nothing replaced).
+    init(index: Int, title: String, text: ChapterText, map: OffsetMap? = nil, textVersion: Int = 0) {
+        self.index = index
+        self.title = title
+        self.text = text
+        self.map = map ?? .identity(length: text.text.utf16.count)
+        self.textVersion = textVersion
+    }
+
+    /// Whether `other`, the same chapter read again, is set exactly as this one: the same
+    /// characters in the same type (`ChapterText.laysOutLike`), so every line and page of
+    /// this one is a line and page of `other`. After a change of the book's text (decision
+    /// 121) most chapters are: a text replacement that matches nothing in a chapter leaves
+    /// its text as it was. Such a chapter keeps its lines on screen, untouched; one that is
+    /// not is laid out anew around the reader's place.
+    func isSetLike(_ other: ReaderChapter) -> Bool {
+        index == other.index && text.laysOutLike(other.text)
+    }
+
+    /// This chapter as the book's text is now, given `current`, the same chapter read again
+    /// and set like this one (`isSetLike`; any other is returned as it came): the text
+    /// stays the very one a surface has drawn, so nothing is drawn again, and the map and
+    /// the version are the new read's (decision 121).
+    func renewed(by current: ReaderChapter) -> ReaderChapter {
+        guard isSetLike(current) else { return current }
+        return ReaderChapter(index: index, title: current.title, text: text, map: current.map, textVersion: current.textVersion)
+    }
+}
+
+/// The listening side's sentence that holds a stored place, in a chapter as the reader shows
+/// it (`ChapterTextLoader.sentence`): where it is in the shown text, and in the stored text.
+nonisolated struct ChapterSentence: Equatable, Sendable {
+    var shown: Range<Int>
+    var stored: Range<Int>
 }
 
 /// Reads a book's chapters and sets them in the reader's type (`ReaderLayout.ChapterText`,
@@ -20,6 +64,12 @@ nonisolated struct ReaderChapter: Sendable {
 /// sets the text anew. Requests for the same chapter in the same
 /// style share one build, and a build for a style the chapter has since been asked for in
 /// another (a color dragged across the picker) is dropped before it sets the text.
+///
+/// The chapters are read as the library shows them (`BookLibrary.shownChapter`, decision 121:
+/// the book's text replacements applied), each with its map to the stored text. When the
+/// book's shown text changes (`textChanged`), everything read and set goes and `textVersion`
+/// rises: a chapter still being set from the text of before is not handed out, and the
+/// reader lays its surface out anew (`ReaderModel.bookTextChanged`), which asks again.
 ///
 /// Pictures: a chapter is set with their sizes only, read from the files' headers; a page
 /// asks for the bitmaps it draws (`picture`), decoded at the size it draws them
@@ -73,8 +123,11 @@ final class ChapterTextLoader {
     private var textOrder: [TextKey] = []
     /// The builds not finished yet.
     private var building: Set<TextKey> = []
-    private var contents: [Int: Task<Result<ChapterContent, BookTextError>, Never>] = [:]
+    private var contents: [Int: Task<Result<ShownChapter, BookTextError>, Never>] = [:]
     private var contentOrder: [Int] = []
+    /// Counts the changes of the book's shown text (`textChanged`): what was read under an
+    /// older count is of a text the book no longer shows.
+    private(set) var textVersion = 0
     /// Pictures' sizes, kept for the reader's life: a few bytes each.
     private var sizes: [ImageKey: Task<SizeRead, Never>] = [:]
     private var pictures: [ImageKey: Task<PictureRead, Never>] = [:]
@@ -89,12 +142,18 @@ final class ChapterTextLoader {
 
     /// The chapter in `style`, from the ones kept or read and set now; nil when the chapter
     /// was asked for in another style before this build finished (the asker's style is no
-    /// longer the reader's). A failure is not kept: asking again reads the chapter again.
+    /// longer the reader's), or when the book's text changed meanwhile (`textChanged`: the
+    /// asker's layout is no longer the reader's either, the model lays the surface out anew).
+    /// A failure is not kept: asking again reads the chapter again.
     func chapter(_ index: Int, style: ReaderTextStyle) async throws(BookTextError) -> ReaderChapter? {
         let key = TextKey(chapter: index, style: style)
+        let version = textVersion
         let task = texts[key] ?? makeText(key)
         Self.touch(key, in: &textOrder)
-        switch await task.value {
+        let result = await task.value
+        // Asked for before the book's text changed: whatever came is of the text of before.
+        guard version == textVersion else { return nil }
+        switch result {
         case .success(let chapter):
             return chapter
         case .failure(let error):
@@ -112,14 +171,58 @@ final class ChapterTextLoader {
     /// read, whatever the style: a change of style meanwhile does not lose it. Nil for a
     /// chapter without sentences. A failure is not kept, as for `chapter`.
     func sentenceRange(chapter index: Int, containing offset: Int) async throws(BookTextError) -> Range<Int>? {
-        let read = contentRead(index)
-        switch await read.value {
-        case .success(let content):
-            return await Self.sentenceRange(in: content.text, containing: offset)
-        case .failure(let error):
-            if contents[index] == read { forgetContent(index) }
-            throw error
+        let chapter = try await shown(index)
+        return await Self.sentenceRange(in: chapter.content.text, containing: offset)
+    }
+
+    /// The listening side's sentence that holds the STORED place `offset` of the chapter (a
+    /// listening position as stored, decision 121): its range in the text shown now, and in
+    /// the stored text. Nil for a chapter without sentences. A failure is not kept.
+    func sentence(chapter index: Int, containingStored offset: Int) async throws(BookTextError) -> ChapterSentence? {
+        let chapter = try await shown(index)
+        let place = chapter.offsets.shown(fromStored: offset)
+        guard let range = await Self.sentenceRange(in: chapter.content.text, containing: place) else { return nil }
+        return ChapterSentence(shown: range, stored: chapter.offsets.stored(fromShown: range))
+    }
+
+    /// The map between the chapter's text as the book shows it now and its stored text
+    /// (decision 121): what a stored place coming in (a saved position, a bookmark, a
+    /// contents entry) is converted with before the chapter is on screen. A failure is not
+    /// kept.
+    func offsets(chapter index: Int) async throws(BookTextError) -> OffsetMap {
+        try await shown(index).offsets
+    }
+
+    /// The chapter as the book shows it now. A read the book's text changed under is not
+    /// this text's: the chapter is read again (each `textChanged` drops what was read, so
+    /// this ends with the last change).
+    private func shown(_ index: Int) async throws(BookTextError) -> ShownChapter {
+        while true {
+            let version = textVersion
+            let read = contentRead(index)
+            let result = await read.value
+            guard version == textVersion else { continue }
+            switch result {
+            case .success(let chapter):
+                return chapter
+            case .failure(let error):
+                if contents[index] == read { forgetContent(index) }
+                throw error
+            }
         }
+    }
+
+    /// The book's shown text changed (`BookTextChange.textChanged`, decision 121): every
+    /// chapter read and set goes, and those still being set are not handed out
+    /// (`textVersion`). The pictures stay: no replacement touches them.
+    func textChanged() {
+        textVersion += 1
+        for task in texts.values { task.cancel() }
+        texts = [:]
+        textOrder = []
+        building = []
+        contents = [:]
+        contentOrder = []
     }
 
     private func makeText(_ key: TextKey) -> Build {
@@ -128,12 +231,14 @@ final class ChapterTextLoader {
             forget(other)
         }
         let read = contentRead(key.chapter)
+        let version = textVersion
         let task = Build { [weak self] () -> Result<ReaderChapter, BookTextError>? in
-            let content: ChapterContent
+            let shown: ShownChapter
             switch await read.value {
-            case .success(let value): content = value
+            case .success(let value): shown = value
             case .failure(let error): return .failure(error)
             }
+            let content = shown.content
             guard let self else { return nil }
             // Every picture's header is read before the first is awaited.
             let reading = Set(content.attachments.map(\.resourceName)).map { name in
@@ -147,7 +252,10 @@ final class ChapterTextLoader {
                 if !read.isFinal, sizes[sizeKey] == task { sizes[sizeKey] = nil }
             }
             guard !Task.isCancelled else { return nil }
-            let chapter = await Self.set(content, pictureSizes: pictureSizes, chapter: key.chapter, style: key.style)
+            let chapter = await Self.set(
+                shown, pictureSizes: pictureSizes, chapter: key.chapter, style: key.style, textVersion: version)
+            // The book's text changed while this was set: `textChanged` already let it go.
+            guard version == textVersion else { return nil }
             building.remove(key)
             return .success(chapter)
         }
@@ -169,16 +277,16 @@ final class ChapterTextLoader {
         contentOrder.removeAll { $0 == index }
     }
 
-    private func contentRead(_ index: Int) -> Task<Result<ChapterContent, BookTextError>, Never> {
+    private func contentRead(_ index: Int) -> Task<Result<ShownChapter, BookTextError>, Never> {
         if let kept = contents[index] {
             Self.touch(index, in: &contentOrder)
             return kept
         }
         let library = library
         let bookID = bookID
-        let task = Task { () -> Result<ChapterContent, BookTextError> in
+        let task = Task { () -> Result<ShownChapter, BookTextError> in
             do throws(BookTextError) {
-                return .success(try await library.displayChapter(bookID: bookID, index: index))
+                return .success(try await library.shownChapter(bookID: bookID, index: index))
             } catch {
                 return .failure(error)
             }
@@ -318,10 +426,11 @@ final class ChapterTextLoader {
 
     @concurrent
     private nonisolated static func set(
-        _ content: ChapterContent, pictureSizes: [String: CGSize], chapter: Int, style: ReaderTextStyle
+        _ shown: ShownChapter, pictureSizes: [String: CGSize], chapter: Int, style: ReaderTextStyle, textVersion: Int
     ) async -> ReaderChapter {
-        let text = text(of: content, pictureSizes: pictureSizes, style: style)
-        return ReaderChapter(index: chapter, title: content.title, text: text)
+        let text = text(of: shown.content, pictureSizes: pictureSizes, style: style)
+        return ReaderChapter(
+            index: chapter, title: shown.content.title, text: text, map: shown.offsets, textVersion: textVersion)
     }
 
     /// A chapter's text set in `style`: everything of the style that sets text reaches it.
