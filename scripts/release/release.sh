@@ -95,7 +95,7 @@ head=$(git rev-parse HEAD)
 
 # Every DEBUG launch argument the code reads is one check-binary.sh looks for.
 markers=$("$script_dir/check-binary.sh" --markers)
-for key in $(grep -rhoE '"HB[A-Za-z]+"' --include='*.swift' NovelHere NovelHereCore/Sources | tr -d '"' | sort -u || true); do
+for key in $(grep -rhoE '"NH[A-Za-z]+"' --include='*.swift' NovelHere NovelHereCore/Sources | tr -d '"' | sort -u || true); do
     grep -qx "$key" <<<"$markers" || fail "check-binary.sh does not look for the launch argument $key: add it to its list"
 done
 

@@ -7,7 +7,7 @@
 #                                                          prints "clean" and exits 0 if none
 #   scripts/release/check-binary.sh --markers              prints the strings it looks for
 #
-# The strings: every DEBUG launch argument (`-HB...`, read only inside `#if DEBUG`; listed in
+# The strings: every DEBUG launch argument (`-NH...`, read only inside `#if DEBUG`; listed in
 # NovelHere/AppModel+Debug.swift; release.sh refuses to run when the code reads one this list
 # lacks), the DEBUG fixtures, and the names of DEBUG-only types. An optimized build folds a
 # string literal of 15 bytes or fewer into instructions, so in a Release build the longer
