@@ -11,7 +11,7 @@ import ListeningCoordinator
 struct NavigateIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Audiobook Move"
     static let description = IntentDescription(
-        "Moves back or forward by the steps set for Siri in NovelHere, or to the last or next sentence, paragraph or chapter.")
+        "Moves back or forward by the steps set for shortcuts in NovelHere, or to the last or next sentence, paragraph or chapter.")
     static let supportedModes: IntentModes = .background
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
