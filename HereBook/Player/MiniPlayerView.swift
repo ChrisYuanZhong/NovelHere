@@ -40,7 +40,7 @@ struct MiniPlayerView: View {
             } label: {
                 HStack(spacing: 10) {
                     if !isInline, let book = playing.book {
-                        BookCoverView(bookID: book.bookID, side: 30)
+                        BookCoverView(bookID: book.bookID, title: book.title, author: book.author, side: 30)
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         Text(verbatim: playing.book?.title ?? "")

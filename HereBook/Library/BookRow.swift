@@ -15,7 +15,9 @@ struct BookRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            BookCoverView(bookID: book.id, size: CGSize(width: 48, height: 68))
+            BookCoverView(
+                bookID: book.id, title: book.metadata.title, author: book.metadata.author,
+                size: CGSize(width: 48, height: 68))
             VStack(alignment: .leading, spacing: 2) {
                 Text(book.metadata.title)
                     .font(.body)

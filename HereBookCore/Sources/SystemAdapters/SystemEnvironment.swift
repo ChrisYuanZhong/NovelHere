@@ -35,10 +35,12 @@ public final class SystemEnvironment {
     private let backgroundAvailability = SystemBackgroundAvailability()
     private let notifier = SystemDownloadNotifications()
 
-    public init(center: NotificationCenter = .default) {
+    /// - Parameter drawCover: Now Playing's artwork for a book without a cover file (the
+    ///   app's generated cover, decision 117).
+    public init(center: NotificationCenter = .default, drawCover: SystemNowPlaying.CoverDrawing? = nil) {
         let (events, continuation) = AsyncStream.makeStream(of: SystemEvent.self, bufferingPolicy: .unbounded)
         self.events = events
-        nowPlaying = SystemNowPlaying()
+        nowPlaying = SystemNowPlaying(drawCover: drawCover)
         let sink: @Sendable (SystemEvent) -> Void = { continuation.yield($0) }
         remoteCommands = SystemRemoteCommands(sink: sink)
         notifications = NotificationEvents(center: center, mappings: SystemSessionEvents.mappings, sink: sink)

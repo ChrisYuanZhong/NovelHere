@@ -22,7 +22,7 @@ struct PlayerNowPlayingCard: View {
                     if let expansion { expansion.cardRequests += 1 } else { model.showFullPlayer() }
                 } label: {
                     HStack(spacing: 12) {
-                        BookCoverView(bookID: book.bookID, side: 64)
+                        BookCoverView(bookID: book.bookID, title: book.title, author: book.author, side: 64)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: book.title)
                                 .font(.headline)
