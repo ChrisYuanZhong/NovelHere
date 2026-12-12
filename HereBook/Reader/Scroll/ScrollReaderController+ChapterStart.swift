@@ -39,6 +39,7 @@ extension ScrollReaderController {
             let position = TextPosition(chapterIndex: start)
             anchor = position
             keepsAnchor = true
+            keptJump = true
             go(to: Target(position: position, kind: .jump))
             return
         }

@@ -59,6 +59,7 @@ extension ScrollReaderController: ScrollReadingSource {
         if forward {
             anchor = TextPosition(chapterIndex: chapter)
             keepsAnchor = true
+            keptJump = true
             go(to: Target(position: TextPosition(chapterIndex: chapter), kind: .jump))
         } else {
             go(to: Target(position: TextPosition(chapterIndex: chapter), kind: .chapterEnd))

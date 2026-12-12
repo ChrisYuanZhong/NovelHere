@@ -52,6 +52,11 @@ final class ReaderModel {
     /// coordinator showed here (`ListeningMark.shown`'s `stored`); emptied by a Stop
     /// (decision 68).
     private(set) var stored = StoredListening()
+    /// Where the sentence listening was at began when it last stopped in this book while this
+    /// reader showed it (any Stop in the app), until the user moves the text or this reader
+    /// plays: the reader's Play starts there when it starts on the follow line's line, so Stop
+    /// then Play stays on the same sentence (decision 93, `ReaderPlayStart`). In memory only.
+    @ObservationIgnored var stoppedSentence: TextPosition?
     var playbackError: PlaybackError?
     /// A selection to look up (查询), presented by the page.
     var lookUpTerm: LookUpTerm?
@@ -270,8 +275,11 @@ final class ReaderModel {
 
     /// Listening stopped in this book (any Stop in the app, decision 68): no mark, no
     /// prompt, read-along off, the headphones' reveal dropped. Sets nil itself, never from
-    /// the mirror. The reading progress stays (a held one until the next move of the text).
+    /// the mirror. The reading progress stays (a held one until the next move of the text),
+    /// and the sentence it stopped at is kept for the reader's Play (`stoppedSentence`).
     func listeningStopped() {
+        // The mirror may have dropped the mark first: then the reader's own Stop kept it.
+        if let listening { stoppedSentence = listening.start }
         stored.stopped()
         readAlong = ReadAlong()
         disarmPlayerReveal(because: "listening stopped")

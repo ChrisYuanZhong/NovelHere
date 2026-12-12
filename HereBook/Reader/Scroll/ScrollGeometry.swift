@@ -60,11 +60,38 @@ struct ScrollGeometry: Equatable {
         place(in: strip, columns: columns, offset: offset, screenY: readingTop)
     }
 
-    /// The line on the follow line (`FollowLine.line`, screen y `followLine`): where the
-    /// reader's Play starts with no listening progress (decision 93), the first line whose
-    /// top is at or below it, as `place` finds the reading top's.
-    func place(in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat, followLine: CGFloat) -> TextPosition? {
-        place(in: strip, columns: columns, offset: offset, screenY: max(followLine, readingTop))
+    /// Where the reader's Play starts with no listening progress (decision 93): the line on
+    /// the follow line (`FollowLine.line` of the readable band `readable`, screen y), the one
+    /// it crosses, which Play's reveal leaves where it is. That is the last line whose top is
+    /// at or above it (a top up to `FollowLine.slack` below it counts as on it, as for the
+    /// reveal), across chapters: in a paragraph's spacing, a chapter's tail or the next one's
+    /// lead, the line just above. A line above the band's top is not read there (it is under
+    /// the Dynamic Island or the top bar): then, or with no line above, the first line below,
+    /// as `place` finds the reading top's. A chapter without text on the line is its offset 0.
+    /// Nil while the strip has no laid-out chapter there.
+    func playPlace(
+        in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat, band readable: Range<CGFloat>
+    ) -> ReaderPlayPlace? {
+        let followLine = max(FollowLine.line(in: readable), readingTop)
+        if let block = strip.block(at: offset + followLine), let column = columns[block.chapter], column.lines.isEmpty {
+            return column.isComplete ? ReaderPlayPlace(position: TextPosition(chapterIndex: block.chapter)) : nil
+        }
+        let onLine = offset + followLine + FollowLine.slack
+        let bandTop = offset + max(readable.lowerBound, readingTop) - FollowLine.edgeSlack
+        for block in strip.blocks.reversed() where block.top <= onLine {
+            guard let column = columns[block.chapter] else { return nil }
+            // The last line whose top is at or above `onLine`.
+            let index = (column.firstLine(atOrBelow: (onLine - block.origin).nextUp) ?? column.lines.count) - 1
+            guard index >= 0 else { continue }
+            let line = column.lines[index]
+            guard block.stripY(line.top) >= bandTop else { break }
+            return ReaderPlayPlace(chapter: block.chapter, line: line)
+        }
+        guard let below = place(in: strip, columns: columns, offset: offset, screenY: followLine) else { return nil }
+        guard let column = columns[below.chapterIndex], let index = column.lineIndex(containing: below.utf16Offset) else {
+            return ReaderPlayPlace(position: below)
+        }
+        return ReaderPlayPlace(chapter: below.chapterIndex, line: column.lines[index])
     }
 
     /// The place found at screen y `screenY` (`place(in:columns:offset:)` at the reading top).
@@ -321,5 +348,34 @@ struct ScrollGeometry: Equatable {
             column.isComplete
         else { return nil }
         return clamped(block.top.rounded(), in: strip)
+    }
+}
+
+/// Whether the scrolling text's Play with no listening progress starts on the follow line
+/// (decision 93, `ScrollGeometry.playPlace`) or at the reader's place. Pure.
+enum ScrollPlayStart {
+    /// Why the reader's place is kept (`ScrollReaderController.keepsAnchor`).
+    enum Kept: Equatable {
+        /// A jump: contents, a bookmark, a search hit, the status bar's tap, VoiceOver's next
+        /// chapter, the book's opening.
+        case jump
+        /// A new layout around the place on screen: a rotation, the text's size, the window.
+        case layout
+    }
+
+    /// On the follow line, unless the place is a jump's (kept until the text moves), the text
+    /// is at the strip's top (`offset`; no reveal can lower the text there), or the place's
+    /// chapter is not shown yet (`isShown` false: a jump's or a new layout's on its way). A new
+    /// layout's kept place gives way to the follow line once its chapter shows.
+    static func usesFollowLine(kept: Kept?, offset: CGFloat, isShown: Bool) -> Bool {
+        kept != .jump && offset > ScrollGeometry.placeSlack && isShown
+    }
+}
+
+extension ReaderPlayPlace {
+    /// A column's line of `chapter`: its first character, and its first to its last.
+    fileprivate init(chapter: Int, line: ColumnLine) {
+        let lower = line.range.lowerBound
+        self.init(position: TextPosition(chapterIndex: chapter, utf16Offset: lower), line: lower...max(line.range.upperBound - 1, lower))
     }
 }

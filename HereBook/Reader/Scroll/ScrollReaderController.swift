@@ -89,6 +89,11 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     /// The place stays the anchor (after a jump or a new layout) until the user moves the
     /// text.
     var keepsAnchor = false
+    /// The anchor kept is a jump's (contents, a bookmark, a search hit, the status bar's tap,
+    /// VoiceOver's next chapter, the book's opening), not a new layout's around the place on
+    /// screen: the reader's Play starts there (decision 93, `playPlace`). Read only while
+    /// `keepsAnchor`.
+    var keptJump = false
     /// A chapter on its way to the screen, and where its text goes.
     var target: Target?
     /// A search hit to mark once it is on screen, and the one marked now.
@@ -289,15 +294,22 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         interruptScrub()
         // The place on screen, found with the geometry it is shown in (a rotation's new
         // reading top would read the old strip wrongly).
-        if !keepsAnchor, let live = livePlace {
-            anchor = live
-            keepsAnchor = true
-        }
+        keepPlaceOnScreen()
         self.geometry = geometry
         scrollView.overscan = (ScrollGeometry.overscanScreens * geometry.screen).rounded()
         layOutAgain(keepingColumns: false)
         updateRoom()
         return true
+    }
+
+    /// The place on screen becomes the kept anchor for a new layout or a change of the window
+    /// (a new layout's, not a jump's: `keptJump`); a place already kept stays, and why.
+    private func keepPlaceOnScreen() {
+        if !keepsAnchor {
+            if let live = livePlace { anchor = live }
+            keptJump = false
+        }
+        if anchor != nil { keepsAnchor = true }
     }
 
     /// Lays the text out anew (another style or geometry) around the place: the old strip
@@ -310,8 +322,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
             return
         }
         interruptScrub()
-        if !keepsAnchor, let live = livePlace { anchor = live }
-        if anchor != nil { keepsAnchor = true }
+        keepPlaceOnScreen()
         layoutCount += 1
         for chapter in chapters.values { chapter.cancel() }
         chapters = [:]
@@ -359,8 +370,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
             applyWindow()
             return
         }
-        if !keepsAnchor, let live = livePlace { anchor = live }
-        if anchor != nil { keepsAnchor = true }
+        keepPlaceOnScreen()
         applyWindow()
         setOffset(geometry.clamped(scrollView.contentOffset.y, in: strip, room: bottomRoom))
         settle()

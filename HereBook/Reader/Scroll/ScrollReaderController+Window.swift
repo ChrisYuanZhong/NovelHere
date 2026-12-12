@@ -261,9 +261,12 @@ extension ScrollReaderController {
     }
 
     /// The place after a target is shown: kept for a jump or a layout, live after following.
+    /// A layout keeps why the place was kept (`keptJump`: a jump's place laid out again is
+    /// still a jump's).
     private func placeAfter(_ target: Target) {
         switch target.kind {
         case .jump, .layout:
+            if target.kind == .jump || !keepsAnchor { keptJump = target.kind == .jump }
             anchor = target.position
             keepsAnchor = true
         case .follow, .chapterEnd:

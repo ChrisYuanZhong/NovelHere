@@ -81,11 +81,12 @@ protocol ReaderSurface: AnyObject {
     var place: TextPosition? { get }
 
     /// Where the reader's Play starts with no listening progress (decision 93): the scrolling
-    /// text's line on the follow line (`FollowLine.line`), where Play's reveal puts the
-    /// sentence, so the text stays put and Stop then Play never walks it back; its `place`
-    /// after a jump (kept until the text moves) or at the strip's top, where no reveal can
-    /// lower the text. The pages: their `place` (`ReaderPlayStart` finds the page's sentence).
-    var playPlace: TextPosition? { get }
+    /// text's line on the follow line (`FollowLine.line`, `ScrollGeometry.playPlace`), whose
+    /// sentence Play's reveal leaves where it is, so the text stays put and Stop then Play
+    /// never walks it back; its `place` after a jump (kept until the text moves), at the
+    /// strip's top, where no reveal can lower the text, and while a chapter is on its way. The
+    /// pages: their `place` (`ReaderPlayStart` finds the page's sentence).
+    var playPlace: ReaderPlayPlace? { get }
 
     /// What lies over the text (`ReaderChrome`): the page's footer gives way to the bars
     /// and to 回到朗读位置 (the scrolling text has no footer); bars that stay are kept off

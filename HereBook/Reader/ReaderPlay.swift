@@ -17,9 +17,8 @@ enum ReaderPlay: Equatable {
     case resume
     /// None is active and this book has no listening position (never listened to, stopped:
     /// decision 68, or ended, which the owner counts as a Stop: decision 91): start at the
-    /// sentence that holds the reader's place (the follow line of the scrolling text, decision
-    /// 93 `FollowLine.share`, or the first sentence that starts on the page,
-    /// `ReaderPlayStart`).
+    /// reader's place (the sentence on the follow line of the scrolling text, decision 93
+    /// `FollowLine.share`, or the first sentence that starts on the page; `ReaderPlayStart`).
     case fromReadingPlace
 
     static func choice(snapshot: NowPlayingSnapshot, bookID: String) -> ReaderPlay {
@@ -59,16 +58,55 @@ enum ListeningProgress {
     }
 }
 
-/// Where the reader's Play starts in the page turns with no listening progress (decision 68,
-/// C6): the first sentence that starts on the page shown, so the reveal that follows turns no
-/// page back. Pure.
+/// Where the reader's Play starts with no listening progress, as the surface finds it
+/// (`ReaderSurface.playPlace`, decision 93).
+struct ReaderPlayPlace: Equatable {
+    /// The reader's place, or the first character of the scrolling text's line on the follow
+    /// line.
+    var position: TextPosition
+    /// That line, its first to its last character, in `position`'s chapter: Play starts at the
+    /// first sentence that starts on it, else at the one that holds its first character
+    /// (`ReaderPlayStart`), the sentence following puts on the follow line. Nil for a place
+    /// (the pages, whose page the model knows; a jump; the strip's top).
+    var line: ClosedRange<Int>?
+
+    init(position: TextPosition, line: ClosedRange<Int>? = nil) {
+        self.position = position
+        self.line = line
+    }
+}
+
+/// Where the reader's Play starts with no listening progress (decision 68, C6; decision 93):
+/// the first sentence that starts on the page shown, or on the scrolling text's line on the
+/// follow line, so the reveal that follows turns no page back and leaves the text where it
+/// is. Pure.
 enum ReaderPlayStart {
+    /// The surface's place (`ReaderSurface.playPlace`): on its line, in the scrolling text;
+    /// else as `start(place:page:sentence:)` finds it from the page shown (`page`, the pages).
+    /// - Parameter stopped: the start of the sentence listening was at when it stopped in this
+    ///   book, while the text has not moved since (`ReaderModel.stoppedSentence`): when it
+    ///   starts on the line, Play starts there, so Stop then Play stays on the same sentence
+    ///   (decision 93) also where an earlier sentence starts on that line too (following puts
+    ///   either one's first line on the follow line).
+    static func start(
+        _ play: ReaderPlayPlace, page: ClosedRange<Int>?, stopped: TextPosition? = nil,
+        sentence: (Int) async -> Range<Int>?
+    ) async -> TextPosition {
+        if let line = play.line, let stopped, stopped.chapterIndex == play.position.chapterIndex,
+            line.contains(stopped.utf16Offset)
+        {
+            return stopped
+        }
+        return await start(place: play.position, page: play.line ?? page, sentence: sentence)
+    }
+
     /// Where Play starts with no listening progress: in the pages (`page`: the first and the
     /// last character of the page shown, in `place`'s chapter) the first sentence that starts
     /// on that page, whichever of its characters the reader's place is (a jump, a bookmark, a
-    /// new layout or a switch from Scroll keeps the place where it was put, often mid-page);
-    /// elsewhere (`page` nil: the scrolling text's line on the follow line,
-    /// `ReaderSurface.playPlace`, decision 93) `place` itself.
+    /// new layout or a switch from Scroll keeps the place where it was put, often mid-page),
+    /// and in the scrolling text (`page`: the line on the follow line, decision 93) the first
+    /// that starts on that line; else the sentence that holds the page's or the line's first
+    /// character. With no page or line, `place` itself.
     /// - Parameter sentence: the sentence (listening's own sentences) that holds a character
     ///   of `place`'s chapter.
     static func start(
@@ -76,7 +114,14 @@ enum ReaderPlayStart {
     ) async -> TextPosition {
         guard let page, page.contains(place.utf16Offset) else { return place }
         let holding = await sentence(page.lowerBound)
-        let offset = pageOffset(pageStart: page.lowerBound, pageEnd: page.upperBound, sentenceHoldingStart: holding)
+        var offset = pageOffset(pageStart: page.lowerBound, pageEnd: page.upperBound, sentenceHoldingStart: holding)
+        // A sentence that ends at its paragraph's "\n" (which no sentence holds: listening
+        // plays the next paragraph's first sentence from it) is followed by the sentence after
+        // that "\n": the next one starts on the page or the line only if that one does. A
+        // paragraph's last line, and a page, end with the "\n".
+        if offset != page.lowerBound, let next = await sentence(offset), next.lowerBound > page.upperBound {
+            offset = page.lowerBound
+        }
         return TextPosition(chapterIndex: place.chapterIndex, utf16Offset: offset)
     }
 
@@ -85,8 +130,9 @@ enum ReaderPlayStart {
     ///   - pageEnd: its last character.
     ///   - sentenceHoldingStart: the sentence (listening's own sentences) that holds the page's
     ///     first character.
-    /// - Returns: the end of that sentence when it began on the page before and the next one
-    ///   starts on this page; else the page's start.
+    /// - Returns: the end of that sentence when it began on the page before and ends on this
+    ///   page, where the next one starts (unless a paragraph's "\n" comes first, which
+    ///   `start(place:page:sentence:)` checks); else the page's start.
     static func pageOffset(pageStart: Int, pageEnd: Int, sentenceHoldingStart: Range<Int>?) -> Int {
         guard let sentence = sentenceHoldingStart, sentence.lowerBound < pageStart, sentence.upperBound <= pageEnd else {
             return pageStart

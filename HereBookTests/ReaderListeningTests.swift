@@ -282,6 +282,85 @@ import UIKit
         #expect(ReaderPlayStart.pageOffset(pageStart: 100, pageEnd: 400, sentenceHoldingStart: nil) == 100)
     }
 
+    /// Decision 93: the scrolling text's Play starts on the line on the follow line, as the
+    /// pages on the page: the first sentence that starts on it, else the one holding its
+    /// first character (which following put there), never the one before it.
+    @Test func theScrollingTextPlaysFromTheFirstSentenceThatStartsOnItsLine() async {
+        let place = TextPosition(chapterIndex: 2, utf16Offset: 100)
+        let line = ReaderPlayPlace(position: place, line: 100...160)
+        func start(_ play: ReaderPlayPlace, holding: Range<Int>) async -> TextPosition {
+            await ReaderPlayStart.start(play, page: nil) { offset in offset == 100 ? holding : nil }
+        }
+        // Begun on the line above, ending on this one: the next sentence, which starts here.
+        #expect(await start(line, holding: 80..<130) == TextPosition(chapterIndex: 2, utf16Offset: 130))
+        // Starting at the line's start: the line's start.
+        #expect(await start(line, holding: 100..<130) == place)
+        // One sentence running through the line: the line's start, the sentence holding it.
+        #expect(await start(line, holding: 80..<200) == place)
+        // A place with no line (a jump's, the strip's top): the place itself.
+        #expect(await start(ReaderPlayPlace(position: place), holding: 80..<130) == place)
+        // The pages' page, when the surface gives no line.
+        let page = await ReaderPlayStart.start(ReaderPlayPlace(position: place), page: 100...400) { _ in 80..<130 }
+        #expect(page == TextPosition(chapterIndex: 2, utf16Offset: 130))
+    }
+
+    /// A paragraph's last line, and a page, end with the paragraph's "\n", which no sentence
+    /// holds (listening plays the next paragraph's first sentence from it). A line holding only
+    /// the end of a sentence begun above it starts at that sentence, not at the "\n", which
+    /// would play the next paragraph's first sentence below the follow line (Play's reveal
+    /// moved the text up and skipped the sentence), or a page on.
+    @Test func aParagraphsLastLineKeepsItsSentenceNotTheNextParagraphs() async {
+        let place = TextPosition(chapterIndex: 2, utf16Offset: 100)
+        // Sentences 80..<160, then the "\n" at 160, then 161..<200 (as `index(containing:)`
+        // gives them: the "\n" is the next sentence's).
+        func sentence(_ offset: Int) -> Range<Int>? {
+            switch offset {
+            case 80..<160: 80..<160
+            case 160..<200: 161..<200
+            default: nil
+            }
+        }
+        let line = ReaderPlayPlace(position: place, line: 100...160)
+        #expect(await ReaderPlayStart.start(line, page: nil) { sentence($0) } == place)
+        // The pages: a page ending with the "\n".
+        let page = await ReaderPlayStart.start(place: place, page: 100...160) { sentence($0) }
+        #expect(page == place)
+        // The next paragraph's first sentence starting on the line (the "\n" mid-line): there.
+        let longer = ReaderPlayPlace(position: place, line: 100...180)
+        #expect(await ReaderPlayStart.start(longer, page: nil) { sentence($0) } == TextPosition(chapterIndex: 2, utf16Offset: 160))
+    }
+
+    /// Stop then Play stays on the same sentence (decision 93) where two sentences start on the
+    /// line on the follow line: following puts either's first line there, so the line alone
+    /// would start at the first of them. The sentence listening stopped at, kept until the text
+    /// moves, decides when it starts on the line; elsewhere, or in the pages, it changes nothing.
+    @Test func stopThenPlayKeepsTheStoppedSentenceOnItsLine() async {
+        // Line 400...419 holds the starts 405 and 415 (sentences 300..<405, 405..<415, 415..<480).
+        func sentence(_ offset: Int) -> Range<Int>? {
+            [300..<405, 405..<415, 415..<480].first { $0.contains(offset) }
+        }
+        let line = ReaderPlayPlace(position: TextPosition(chapterIndex: 1, utf16Offset: 400), line: 400...419)
+        let place = ReaderPlayPlace(position: TextPosition(chapterIndex: 1, utf16Offset: 400))
+        func start(_ play: ReaderPlayPlace, page: ClosedRange<Int>?, stopped: TextPosition?) async -> Int? {
+            let start = await ReaderPlayStart.start(play, page: page, stopped: stopped) { sentence($0) }
+            return start.chapterIndex == 1 ? start.utf16Offset : nil
+        }
+        let first = TextPosition(chapterIndex: 1, utf16Offset: 405)
+        let second = TextPosition(chapterIndex: 1, utf16Offset: 415)
+        // Nothing stopped here (or the text moved since): the first sentence that starts on it.
+        #expect(await start(line, page: nil, stopped: nil) == 405)
+        // Stopped at either: that one.
+        #expect(await start(line, page: nil, stopped: second) == 415)
+        #expect(await start(line, page: nil, stopped: first) == 405)
+        // Stopped at a sentence that does not start on the line, or in another chapter: the line.
+        #expect(await start(line, page: nil, stopped: TextPosition(chapterIndex: 1, utf16Offset: 300)) == 405)
+        #expect(await start(line, page: nil, stopped: TextPosition(chapterIndex: 0, utf16Offset: 415)) == 405)
+        // The pages (no line): their page's first sentence, whatever was stopped.
+        #expect(await start(place, page: 400...600, stopped: second) == 405)
+        // A jump's place (no line): the place.
+        #expect(await start(place, page: nil, stopped: second) == 400)
+    }
+
     /// C6 with the reader's place mid-page (a search hit, a bookmark, a new layout or a switch
     /// from Scroll keeps it where it was put): still the first sentence that starts on the
     /// page, never the sentence after the one holding the place.

@@ -357,6 +357,230 @@ struct ScrollGeometryTests {
         #expect(abs(1_574 - fits - 208.8) <= 0.5)
     }
 
+    // MARK: - Play on the follow line (decision 93)
+
+    /// Prose for Play's line: 10 paragraphs of 6 lines of 20 characters, each line 40 points
+    /// tall and 48 apart, 20 more between paragraphs (paragraph p's line i at 48(6p + i) + 20p
+    /// in its column).
+    private func prose() -> ChapterColumn {
+        var lines: [ColumnLine] = []
+        for paragraph in 0..<10 {
+            for line in 0..<6 {
+                let index = paragraph * 6 + line
+                let top = CGFloat(index) * 48 + CGFloat(paragraph) * 20
+                lines.append(ColumnLine(range: (index * 20)..<(index * 20 + 20), top: top, bottom: top + 40, baseline: top + 32))
+            }
+        }
+        return ChapterColumn(lines: lines, chapterLength: 1_200, lineSpacing: 8, paragraphGap: 28)
+    }
+
+    /// The prose's sentences, as listening finds the one holding an offset (`SentenceSplitter`,
+    /// `index(containing:)`): each paragraph's (120 characters) start at 0, 50, 75 and 95, on
+    /// its first line and mid-line on its third, fourth and fifth; its second and sixth lines
+    /// hold no start. Every paragraph but the chapter's last ends with a "\n", its last line's
+    /// last character, which no sentence holds: the next paragraph's first sentence is given
+    /// for it.
+    private func proseSentence(_ offset: Int) -> Range<Int>? {
+        guard offset >= 0, offset < 1_200 else { return nil }
+        let paragraph = offset / 120 * 120
+        let end = paragraph + 120 < 1_200 ? paragraph + 119 : paragraph + 120
+        if offset >= end { return proseSentence(paragraph + 120) }
+        let starts = [0, 50, 75, 95].map { paragraph + $0 } + [end]
+        guard let index = starts.lastIndex(where: { $0 <= offset }) else { return nil }
+        return starts[index]..<starts[index + 1]
+    }
+
+    /// The prose's sentences are listening's own: `SentenceSplitter` over a text of the
+    /// prose's paragraphs (sentences of 50, 25, 20 and 24 or 25 characters, each paragraph but
+    /// the last ending with "\n") holds each offset in the sentence `proseSentence` gives.
+    @Test func theProseModelIsListeningsSentences() throws {
+        func sentence(_ letter: String, _ length: Int, last: Bool) -> String {
+            last ? letter + String(repeating: "a", count: length - 2) + "."
+                : letter + String(repeating: "a", count: length - 3) + ". "
+        }
+        var text = ""
+        for paragraph in 0..<10 {
+            let breaks = paragraph < 9
+            text += sentence("A", 50, last: false) + sentence("B", 25, last: false) + sentence("C", 20, last: false)
+            text += sentence("D", breaks ? 24 : 25, last: true) + (breaks ? "\n" : "")
+        }
+        #expect(text.utf16.count == 1_200)
+        let sentences = SentenceSplitter().sentences(in: text)
+        #expect(sentences.count == 40)
+        for offset in 0..<1_200 {
+            let index = try #require(sentences.index(containing: offset))
+            #expect(sentences[index].range == proseSentence(offset), "offset \(offset)")
+        }
+    }
+
+    /// Chapters 0 and 1 of prose: chapter 0's line i of paragraph p at strip y
+    /// 74 + 48(6p + i) + 20p (its last line at 3,086), chapter 1's first line at 3,262.
+    private var proseStrip: (strip: ScrollStrip, columns: [Int: ChapterColumn]) {
+        let column = prose()
+        var strip = ScrollStrip()
+        strip.reset(chapter: 0, extent(column))
+        strip.append(chapter: 1, extent(column))
+        return (strip, [0: column, 1: column])
+    }
+
+    private func playPlace(
+        _ offset: CGFloat, band: Range<CGFloat>, in setup: (strip: ScrollStrip, columns: [Int: ChapterColumn])
+    ) -> ReaderPlayPlace? {
+        geometry.playPlace(in: setup.strip, columns: setup.columns, offset: offset, band: band)
+    }
+
+    /// Where Play starts: the first sentence that starts on the line, else the one holding it.
+    private func playStart(
+        _ offset: CGFloat, band: Range<CGFloat>, in setup: (strip: ScrollStrip, columns: [Int: ChapterColumn])
+    ) async -> TextPosition? {
+        guard let play = playPlace(offset, band: band, in: setup) else { return nil }
+        return await ReaderPlayStart.start(play, page: nil) { proseSentence($0) }
+    }
+
+    /// The follow line crosses a line whose first character is mid-sentence, and a sentence
+    /// starts on it: that line, and that sentence, not the one before it (Stop then Play
+    /// walked one sentence back) nor the line below (Play moved the text up to it).
+    @Test func playStartsOnTheLineTheFollowLineCrosses() async throws {
+        let setup = proseStrip
+        // Paragraph 3's third line (400 to 419) at strip 1,094 to 1,134; the follow line at
+        // strip 1,117.6 (bars hidden) and 1,118.4 (shown).
+        for (offset, band) in [(CGFloat(900), hidden), (870, bars)] {
+            let play = try #require(playPlace(offset, band: band, in: setup))
+            #expect(play.line == 400...419)
+            #expect(play.position == TextPosition(chapterIndex: 0, utf16Offset: 400))
+            #expect(await playStart(offset, band: band, in: setup) == TextPosition(chapterIndex: 0, utf16Offset: 410))
+        }
+    }
+
+    /// The follow line on a paragraph's last line, or a chapter's above the next chapter's
+    /// heading: the sentence on that line, not the next paragraph or the heading. The
+    /// paragraph's line ends with its "\n" (at 479), which no sentence holds: Play starting
+    /// there would play the next paragraph's first sentence, below the follow line.
+    @Test func onALastLinePlayStartsThereNotBelow() async throws {
+        let setup = proseStrip
+        // Paragraph 3's last line (460 to 479) at strip 1,238; paragraph 4 starts at 1,306.
+        let paragraph = try #require(playPlace(1_040, band: hidden, in: setup))
+        #expect(paragraph.line == 460...479)
+        let start = try #require(await playStart(1_040, band: hidden, in: setup))
+        #expect(start.chapterIndex == 0 && proseSentence(start.utf16Offset) == 455..<479)
+        // Chapter 0's last line (1,180 to 1,199) at strip 3,086; chapter 1's heading at 3,262.
+        let chapter = try #require(playPlace(2_890, band: hidden, in: setup))
+        #expect(chapter.position == TextPosition(chapterIndex: 0, utf16Offset: 1_180))
+        #expect(chapter.line == 1_180...1_199)
+        let last = try #require(await playStart(2_890, band: hidden, in: setup))
+        #expect(last.chapterIndex == 0 && proseSentence(last.utf16Offset) == 1_175..<1_200)
+    }
+
+    /// The follow line in a paragraph's spacing or a chapter's lead: the line above it, so
+    /// long as that line is in the band; one under the Dynamic Island (or the top bar) is not
+    /// read there, and the next chapter's first line is.
+    @Test func inAGapPlayTakesTheLineAbove() throws {
+        let setup = proseStrip
+        // Between paragraph 3's last line (bottom 1,278) and paragraph 4's first (top 1,306).
+        #expect(playPlace(1_067, band: hidden, in: setup)?.line == 460...479)
+        // Within the reveal's slack (8 points) above paragraph 4's first line: that line.
+        #expect(playPlace(1_300 - 217, band: hidden, in: setup)?.line == 480...499)
+        // Early in chapter 1's lead (from 3,188): chapter 0's last line, in the band.
+        let early = try #require(playPlace(2_982, band: hidden, in: setup))
+        #expect(early.position == TextPosition(chapterIndex: 0, utf16Offset: 1_180))
+        // Late in it: chapter 0's last line is above the band's top (3,032 + 62); chapter 1's.
+        let late = try #require(playPlace(3_032, band: hidden, in: setup))
+        #expect(late.position == TextPosition(chapterIndex: 1, utf16Offset: 0))
+        #expect(late.line == 0...19)
+    }
+
+    /// Play's reveal leaves the text where it is (decision 93): wherever the follow line is in
+    /// a chapter, the sentence Play starts at needs no move (`FollowLine.needsMove`).
+    @Test func playsRevealNeverMovesTheTextInAChapter() async throws {
+        let setup = proseStrip
+        for band in [hidden, bars] {
+            // The follow line from chapter 0's top to its last line's bottom (3,126).
+            for offset in stride(from: CGFloat(1), through: 3_126 - FollowLine.line(in: band), by: 3) {
+                let start = try #require(await playStart(offset, band: band, in: setup))
+                let range = try #require(proseSentence(start.utf16Offset))
+                #expect(start.chapterIndex == 0 && range.lowerBound <= start.utf16Offset)
+                let lines = try #require(span(sentence(range), at: offset, in: setup))
+                #expect(
+                    !FollowLine.needsMove(top: lines.lowerBound, bottom: lines.upperBound, in: band, style: .continuous),
+                    "offset \(offset), band \(band), sentence \(range)")
+            }
+        }
+    }
+
+    /// Stop then Play stays on the sentence (decision 93): after following has put a sentence's
+    /// first line on the follow line, Play there starts at that sentence again.
+    @Test func stopThenPlayStaysOnTheFollowedSentence() async throws {
+        let setup = proseStrip
+        let starts = (0..<10).flatMap { paragraph in [0, 50, 75, 95].map { paragraph * 120 + $0 } }
+        var checked = 0
+        for band in [hidden, bars] {
+            for start in starts {
+                let range = try #require(proseSentence(start))
+                let followed = try #require(followOffset(sentence(range), band: band, in: setup))
+                let lines = try #require(span(sentence(range), at: followed, in: setup))
+                // Not at the strip's ends, which stop the text short of the line.
+                guard abs(lines.lowerBound - FollowLine.line(in: band)) <= 0.5 else { continue }
+                checked += 1
+                #expect(
+                    await playStart(followed, band: band, in: setup) == TextPosition(chapterIndex: 0, utf16Offset: start),
+                    "sentence \(range), band \(band)")
+            }
+        }
+        #expect(checked >= 70)
+    }
+
+    /// Stop then Play with two sentences starting on the line following put on the follow
+    /// line (decision 93): the line alone gives the first of them; the sentence listening
+    /// stopped at, kept until the text moves (`ReaderModel.stoppedSentence`), gives itself.
+    @Test func stopThenPlayWithTwoStartsOnTheLineStaysOnTheSentence() async throws {
+        // One chapter of 50 lines of 20 characters, line i's top at 30i; line 20 (400 to 419)
+        // holds the starts 405 and 415.
+        let starts = [0, 100, 200, 300, 405, 415, 480, 560, 640, 720, 800, 880, 960, 1_000]
+        func holding(_ offset: Int) -> Range<Int>? {
+            guard let index = starts.lastIndex(where: { $0 <= offset }), index + 1 < starts.count else { return nil }
+            return starts[index]..<starts[index + 1]
+        }
+        let lines = (0..<50).map { index in
+            let top = CGFloat(index) * 30
+            return ColumnLine(range: (index * 20)..<(index * 20 + 20), top: top, bottom: top + 24, baseline: top + 19)
+        }
+        let column = ChapterColumn(lines: lines, chapterLength: 1_000, lineSpacing: 6, paragraphGap: 20)
+        var strip = ScrollStrip()
+        strip.reset(chapter: 0, extent(column))
+        let setup = (strip: strip, columns: [0: column])
+        for (stopped, range) in [(405, 405..<415), (415, 415..<480)] {
+            // Following has put the sentence's first line, line 20, on the follow line.
+            let mark = sentence(range)
+            let offset = try #require(followOffset(mark, band: hidden, in: setup))
+            let shown = try #require(span(mark, at: offset, in: setup))
+            #expect(abs(shown.lowerBound - FollowLine.line(in: hidden)) <= 0.5)
+            let play = try #require(playPlace(offset, band: hidden, in: setup))
+            #expect(play.line == 400...419)
+            let position = TextPosition(chapterIndex: 0, utf16Offset: stopped)
+            let start = await ReaderPlayStart.start(play, page: nil, stopped: position) { holding($0) }
+            #expect(start == position, "Stop then Play started at \(start.utf16Offset), not \(stopped)")
+            // Without it (the text moved since): the first sentence that starts on the line.
+            let line = await ReaderPlayStart.start(play, page: nil) { holding($0) }
+            #expect(line == TextPosition(chapterIndex: 0, utf16Offset: 405))
+        }
+    }
+
+    /// Play starts on the follow line unless the place is a jump's (contents, a bookmark, a
+    /// search hit; kept until the text moves), the text is at the strip's top, or a chapter is
+    /// on its way; a new layout's kept place (a rotation, the bars on an iPad) gives way to
+    /// the follow line once its chapter shows.
+    @Test func aNewLayoutsKeptPlaceGivesWayToTheFollowLine() {
+        #expect(ScrollPlayStart.usesFollowLine(kept: nil, offset: 500, isShown: true))
+        #expect(ScrollPlayStart.usesFollowLine(kept: .layout, offset: 500, isShown: true))
+        #expect(!ScrollPlayStart.usesFollowLine(kept: .jump, offset: 500, isShown: true))
+        // The new layout's chapter not shown yet: the place.
+        #expect(!ScrollPlayStart.usesFollowLine(kept: .layout, offset: 500, isShown: false))
+        // The strip's top, within half a point: the place.
+        #expect(!ScrollPlayStart.usesFollowLine(kept: nil, offset: 0, isShown: true))
+        #expect(!ScrollPlayStart.usesFollowLine(kept: nil, offset: ScrollGeometry.placeSlack, isShown: true))
+        #expect(ScrollPlayStart.usesFollowLine(kept: nil, offset: 1, isShown: true))
+    }
+
     @Test func theVisibleOffsetsAreTheLinesWhollyInTheBand() {
         let setup = one
         // Lines 0 to 23 end at or above the band's bottom (812).

@@ -65,6 +65,7 @@ extension ReaderModel {
         }
         let bookID = bookID
         let start = await playStart()
+        stoppedSentence = nil
         await play { coordinator async throws(PlaybackError) in
             if coordinator.snapshot.book?.bookID != bookID {
                 try await coordinator.open(bookID: bookID, at: .resume)
@@ -78,17 +79,21 @@ extension ReaderModel {
         }
     }
 
-    /// Where the reader's Play starts with no listening progress: the scrolling text's line
-    /// on the follow line (`ReaderSurface.playPlace`, decision 93), so the reveal leaves the
-    /// text where it is; in the pages the first sentence that starts on the page shown
-    /// (`ReaderPlayStart`, C6), so the reveal turns no page back. The page's own first
-    /// character decides, not the reader's place, which a jump or a new layout keeps mid-page.
+    /// Where the reader's Play starts with no listening progress: the first sentence that
+    /// starts on the scrolling text's line on the follow line, else the one holding its first
+    /// character (`ReaderSurface.playPlace`, decision 93), so the reveal leaves the text where
+    /// it is, and on that line the sentence listening stopped at, while the text has not moved
+    /// since (`stoppedSentence`: Stop then Play stays on it); in the pages the first sentence
+    /// that starts on the page shown (`ReaderPlayStart`, C6), so the reveal turns no page back.
+    /// The page's own first character decides, not the reader's place, which a jump or a new
+    /// layout keeps mid-page.
     private func playStart() async -> TextPosition {
-        let position = surface?.playPlace ?? currentPosition
-        let page = surface?.showsPages == true && chapterIndex == position.chapterIndex ? visibleOffsets : nil
+        let play = surface?.playPlace ?? ReaderPlayPlace(position: currentPosition)
+        let chapter = play.position.chapterIndex
+        let page = surface?.showsPages == true && chapterIndex == chapter ? visibleOffsets : nil
         let texts = texts
-        return await ReaderPlayStart.start(place: position, page: page) { offset in
-            try? await texts.sentenceRange(chapter: position.chapterIndex, containing: offset)
+        return await ReaderPlayStart.start(play, page: page, stopped: stoppedSentence) { offset in
+            try? await texts.sentenceRange(chapter: chapter, containing: offset)
         }
     }
 
@@ -121,6 +126,9 @@ extension ReaderModel {
         }
         let live = surface?.place ?? place
         let readerPlace = progress?.placeNow(live: live) ?? live ?? currentPosition
+        // The sentence on screen now, for Play (`listeningStopped` keeps it too, unless the
+        // mirror dropped the mark first).
+        stoppedSentence = listening?.start
         await app.stopListening(bookID: bookID, readerPlace: readerPlace, from: .reader)
     }
 
@@ -128,6 +136,7 @@ extension ReaderModel {
     /// listening position from the reader (requests-5 decision 39).
     func listen(from position: TextPosition) async {
         let bookID = bookID
+        stoppedSentence = nil
         await play { coordinator async throws(PlaybackError) in
             if coordinator.snapshot.book?.bookID == bookID {
                 try await coordinator.seek(to: position)
@@ -225,6 +234,8 @@ extension ReaderModel {
             }
         #endif
         readAlong.userMoved()
+        // Play starts on the follow line's own line now, not at a sentence stopped elsewhere.
+        stoppedSentence = nil
         // Where the text comes to rest is the reading progress (decision 68).
         progress?.userMovedText()
     }

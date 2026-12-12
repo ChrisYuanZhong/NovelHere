@@ -17,6 +17,7 @@ extension ScrollReaderController: ReaderSurface {
         stopMomentum()
         anchor = position
         keepsAnchor = true
+        keptJump = true
         pendingMark = mark.map { (position.chapterIndex, $0) }
         go(to: Target(position: position, kind: .jump))
     }
@@ -43,6 +44,7 @@ extension ScrollReaderController: ReaderSurface {
         if strip.blocks.isEmpty {
             anchor = position
             keepsAnchor = true
+            keptJump = false
             go(to: following)
             return
         }
@@ -200,12 +202,17 @@ extension ScrollReaderController: ReaderSurface {
         keepsAnchor ? anchor : (livePlace ?? anchor)
     }
 
-    var playPlace: TextPosition? {
+    /// The line on the follow line (decision 93, `ScrollGeometry.playPlace`); the place after a
+    /// jump, until the text moves, at the strip's top and while a chapter is on its way
+    /// (`ScrollPlayStart`). A new layout's kept place (a rotation, the text's size) is no
+    /// jump's: once its chapter shows, Play starts on the follow line again.
+    var playPlace: ReaderPlayPlace? {
         let offset = scrollView.contentOffset.y
-        guard !keepsAnchor, offset > ScrollGeometry.placeSlack, let geometry,
-            let line = geometry.place(
-                in: strip, columns: blockColumns, offset: offset, followLine: FollowLine.line(in: readableBand))
-        else { return place }
+        let kept: ScrollPlayStart.Kept? = keepsAnchor ? (keptJump ? .jump : .layout) : nil
+        let isShown = stripLayout == layoutCount && target == nil
+        guard ScrollPlayStart.usesFollowLine(kept: kept, offset: offset, isShown: isShown), let geometry,
+            let line = geometry.playPlace(in: strip, columns: blockColumns, offset: offset, band: readableBand)
+        else { return place.map { ReaderPlayPlace(position: $0) } }
         return line
     }
 

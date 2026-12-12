@@ -17,15 +17,17 @@ extension ReaderSurfaceController {
     /// The colors of the sentence read aloud, a search hit and a selection on this theme.
     var markColors: ReaderMarkColors? { style.map { ReaderMarkColors($0.palette) } }
 
-    /// The window's safe area, which the text stays inside whether the bars show or not
-    /// (showing them never moves the text); while they stay shown (VoiceOver), the view's
-    /// own, which leaves the top bar out too, and the bottom bar's band
+    /// The window's safe area, its top at the status bar's place whether that shows or not
+    /// (`StatusBarPlace`: an iPad's safe area takes the status bar in only while it shows),
+    /// which the text stays inside whether the bars show or not (showing them never moves
+    /// the text, nor lays it out again); while they stay shown (VoiceOver), the view's own,
+    /// which leaves the top bar out too, and the bottom bar's band
     /// (`ReaderChrome.pinnedBottomInset`: it floats over this view and leaves its safe area
     /// alone).
     func textInsets(in window: UIWindow) -> UIEdgeInsets {
-        guard chrome.barsPinned else { return window.safeAreaInsets }
+        let windows = StatusBarPlace.insets(of: window)
+        guard chrome.barsPinned else { return windows }
         let own = view.safeAreaInsets
-        let windows = window.safeAreaInsets
         return UIEdgeInsets(
             top: max(own.top, windows.top), left: max(own.left, windows.left),
             bottom: max(own.bottom, windows.bottom, chrome.pinnedBottomInset), right: max(own.right, windows.right))
@@ -51,11 +53,12 @@ extension ReaderSurfaceController {
         return SheetCover.top(of: view.convert(frame, from: nil), in: view.bounds.size, over: base)
     }
 
+    /// Not under the status bar's place either, shown or not (`StatusBarPlace`, decision 54).
     private func readableBand(sheetTop: CGFloat?) -> Range<CGFloat> {
         ReadableBand.of(
             height: view.bounds.height, viewInsets: view.safeAreaInsets,
-            windowInsets: view.window?.safeAreaInsets ?? view.safeAreaInsets, bottomBarInset: chrome.bottomBarInset,
-            sheetTop: sheetTop)
+            windowInsets: view.window.map { StatusBarPlace.insets(of: $0) } ?? view.safeAreaInsets,
+            bottomBarInset: chrome.bottomBarInset, sheetTop: sheetTop)
     }
 }
 
