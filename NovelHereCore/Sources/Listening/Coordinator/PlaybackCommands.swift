@@ -166,6 +166,11 @@ public struct ListeningPreferences: Sendable, Equatable {
     public var showsSentenceLyrics: Bool
     /// Line Length (decision 75): a long sentence's lines are this wide (`LyricLines`).
     public var lyricLineWidth: Int
+    /// Count Only Listening Time (decision 119, default off): a minutes sleep timer counts
+    /// down only while audio plays out (`PlaybackCoordinator.isPlayingOut`) and holds its
+    /// time left otherwise; off, it runs on the clock whether audio plays or not. Turning it
+    /// while a timer runs keeps the time left.
+    public var sleepTimerCountsListeningOnly: Bool
 
     public init(
         localVoiceGrace: LocalVoiceGrace = .default, playStartGrace: LocalVoiceGrace = .playStartDefault,
@@ -174,7 +179,8 @@ public struct ListeningPreferences: Sendable, Equatable {
         shortUnits: ShortUnitSkipping = .default,
         behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20,
         playFirstOrder: PlayFirstOrder = .default, resumesAfterBriefInterruptions: Bool = false,
-        showsSentenceLyrics: Bool = true, lyricLineWidth: Int = LyricLines.defaultWidth
+        showsSentenceLyrics: Bool = true, lyricLineWidth: Int = LyricLines.defaultWidth,
+        sleepTimerCountsListeningOnly: Bool = false
     ) {
         self.localVoiceGrace = localVoiceGrace
         self.playStartGrace = playStartGrace
@@ -191,5 +197,6 @@ public struct ListeningPreferences: Sendable, Equatable {
         self.resumesAfterBriefInterruptions = resumesAfterBriefInterruptions
         self.showsSentenceLyrics = showsSentenceLyrics
         self.lyricLineWidth = lyricLineWidth
+        self.sleepTimerCountsListeningOnly = sleepTimerCountsListeningOnly
     }
 }

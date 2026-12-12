@@ -231,3 +231,50 @@ struct PagedFollowTests {
         #expect(Reveal.explicit.isExplicit)
     }
 }
+
+/// Decision 118: an explicit reveal (Play, Read from Here, the headphones, Back to Listening
+/// Position) stays on a page the sentence fills from the page before, so Play on a page no
+/// sentence starts on reads its top line's sentence and turns no page back; a sentence that
+/// only runs onto the page, another starting on it, is turned back to (decision 69), and
+/// read-along's following always turns to where the sentence starts (`PageReveal`).
+struct PageRevealTests {
+    @Test func aPageTheSentenceFillsFromThePageBeforeIsInPlaceForAnExplicitReveal() {
+        let page = 1_000..<1_400
+        // Begun on the page before and filling this one: an explicit reveal keeps the page,
+        // following turns back to the sentence's start.
+        for sentence in [900..<1_500, 950..<1_400, 999..<1_001] {
+            #expect(PageReveal.keepsPage(
+                sentence: sentence, page: page, holdsStart: false, isExplicit: true, fillsPage: true), "\(sentence)")
+            #expect(!PageReveal.keepsPage(
+                sentence: sentence, page: page, holdsStart: false, isExplicit: false, fillsPage: true), "\(sentence)")
+        }
+        // Starting on the page: kept either way.
+        #expect(PageReveal.keepsPage(sentence: 1_100..<1_200, page: page, holdsStart: true, isExplicit: false, fillsPage: false))
+        #expect(PageReveal.keepsPage(sentence: 1_000..<1_200, page: page, holdsStart: true, isExplicit: true, fillsPage: false))
+        // Begun and ended on pages before, or on a page after: turned to.
+        #expect(!PageReveal.keepsPage(sentence: 800..<1_000, page: page, holdsStart: false, isExplicit: true, fillsPage: true))
+        #expect(!PageReveal.keepsPage(sentence: 1_400..<1_500, page: page, holdsStart: false, isExplicit: true, fillsPage: true))
+    }
+
+    /// The verifier's iPad case (Slide): a listening sentence 233..<256 begun on page 1 and
+    /// running onto page 2 (237..<523), where the next sentence starts. Play (a resume), Read
+    /// from Here, the headphones and Back to Listening Position turn back to page 1, where it
+    /// starts, as before decision 118, and Back to Listening Position shows on page 2.
+    @Test func aSentenceThatOnlyRunsOntoThePageIsTurnedBackTo() {
+        #expect(!PageReveal.keepsPage(sentence: 233..<256, page: 237..<523, holdsStart: false, isExplicit: true, fillsPage: false))
+        #expect(!PageReveal.keepsPage(sentence: 233..<256, page: 237..<523, holdsStart: false, isExplicit: false, fillsPage: false))
+    }
+
+    /// Whether anything listening reads follows the sentence on the page: spaces, line breaks
+    /// (a paragraph's "\n" ends a page) and a picture's placeholder are not read.
+    @Test func onlyBlanksAndPicturesAfterTheSentenceFillThePage() {
+        let text = "Begun before. Ends here.\n\u{3000}\u{FFFC} \nNext one." as NSString
+        // "Ends here." runs to 24; then "\n", the ideographic space, the picture, " ", "\n" (to 29).
+        #expect(PageReveal.fillsPage(text, from: 24, to: 29))
+        #expect(!PageReveal.fillsPage(text, from: 24, to: 30))
+        #expect(!PageReveal.fillsPage(text, from: 13, to: 29))
+        // Running past the page: nothing of the page follows it.
+        #expect(PageReveal.fillsPage(text, from: 40, to: 29))
+        #expect(PageReveal.fillsPage(text, from: 24, to: 1_000) == false)
+    }
+}

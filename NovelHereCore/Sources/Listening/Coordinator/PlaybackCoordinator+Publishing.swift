@@ -7,9 +7,11 @@ import TTSPlanning
 // What others see: the snapshot for the screens (PLAN 10), Now Playing (PLAN 6.9), and the
 // demand for the scheduler.
 extension PlaybackCoordinator {
-    /// After every piece of work in the gate: the demand when it changed, Now Playing when
-    /// what it shows changed, the snapshot (both with the chapter's timing, read once).
+    /// After every piece of work in the gate: the sleep timer counting or held as what plays
+    /// now says (decision 119), the demand when it changed, Now Playing when what it shows
+    /// changed, the snapshot (both with the chapter's timing, read once).
     func refreshOutputs() async {
+        await updateSleepTimerClock()
         await sendDemand(force: false)
         let timing = bookTiming()
         await publishNowPlaying(force: false, timing: timing)
@@ -261,7 +263,8 @@ extension PlaybackCoordinator {
             buffer: buffer, link: link,
             sleepTimer: sleepTimer.map {
                 SleepTimerStatus(
-                    setting: $0.setting, secondsLeft: $0.deadline.map { max($0 - now, 0) }, chapterEndsLeft: $0.chapterEndsLeft)
+                    setting: $0.setting, secondsLeft: $0.secondsLeft(now: now), chapterEndsLeft: $0.chapterEndsLeft,
+                    isCounting: $0.isCounting)
             },
             lastError: lastError, source: playingSource, notice: notice, expiredNoticeID: expiredNoticeID,
             hasListeningPosition: book.hasListeningPosition,

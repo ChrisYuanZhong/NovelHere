@@ -69,14 +69,22 @@ final class NowPlayingParts {
     private(set) var timing = Timing()
     private(set) var buffer = BufferLevel.empty
     private(set) var link = LinkStatus.initial
+    /// A minutes sleep timer's time on the wall clock: counting down to when it ends, or
+    /// held at its time left (Count Only Listening Time while nothing is heard, decision 119).
+    enum SleepTimerClock: Equatable {
+        case counting(until: Date)
+        case held(secondsLeft: TimeInterval)
+    }
+
     /// The sleep timer's setting and the chapter ends left; the minutes' time left is
-    /// `sleepTimerDeadline` (`secondsLeft` is always nil here).
+    /// `sleepTimerClock` (`secondsLeft` is always nil here, `isCounting` always true).
     private(set) var sleepTimer: SleepTimerStatus?
-    /// When a minutes sleep timer ends, on the wall clock: the snapshot's seconds left counted
-    /// from when it arrived. Snapshots come at changes only, so while paused the figure in
-    /// the last one can be long out of date; this stays right. Moved only when the deadline
-    /// moves by more than a second, so the countdown is not rebuilt at every snapshot.
-    private(set) var sleepTimerDeadline: Date?
+    /// A minutes sleep timer's time: while it counts, when it ends on the wall clock, the
+    /// snapshot's seconds left counted from when it arrived. Snapshots come at changes only,
+    /// so while paused the figure in the last one can be long out of date; this stays right.
+    /// Moved only when the deadline moves by more than a second, so the countdown is not
+    /// rebuilt at every snapshot. While held, the seconds left as they stand.
+    private(set) var sleepTimerClock: SleepTimerClock?
     private(set) var lastError: PlaybackError?
     private(set) var source: PlayingSource?
     private(set) var notice: SourceNotice?
@@ -125,12 +133,16 @@ final class NowPlayingParts {
         set(\.sleepTimer, snapshot.sleepTimer.map {
             SleepTimerStatus(setting: $0.setting, chapterEndsLeft: $0.chapterEndsLeft)
         })
-        let deadline = snapshot.sleepTimer?.secondsLeft.map { now.addingTimeInterval($0) }
-        if let deadline, let current = sleepTimerDeadline,
+        let clock = snapshot.sleepTimer.flatMap { status in
+            status.secondsLeft.map { left in
+                status.isCounting ? SleepTimerClock.counting(until: now.addingTimeInterval(left)) : .held(secondsLeft: left)
+            }
+        }
+        if case .counting(let deadline)? = clock, case .counting(let current)? = sleepTimerClock,
            abs(deadline.timeIntervalSince(current)) <= Self.deadlineTolerance {
             // The same deadline, late by the delivery delay.
         } else {
-            set(\.sleepTimerDeadline, deadline)
+            set(\.sleepTimerClock, clock)
         }
         if let error = snapshot.lastError, error != lastError {
             // The message shows away from the control that failed (under the full player's

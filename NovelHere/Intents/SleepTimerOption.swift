@@ -41,12 +41,22 @@ enum SleepTimerOption: String, AppEnum {
 
     /// What Siri says once `setting` is in place; the minutes written out in the request's
     /// locale (`StatusSummary.minutes`: a format style does not survive the trip to Siri).
-    static func reply(to setting: SleepTimerSetting?, in locale: Locale) -> LocalizedStringResource {
+    /// With Count Only Listening Time on (`countsListeningOnly`, decision 119) the minutes are
+    /// minutes of listening: a timer set while nothing plays waits for playback, and a pause
+    /// holds it.
+    static func reply(
+        to setting: SleepTimerSetting?, countsListeningOnly: Bool = false, in locale: Locale
+    ) -> LocalizedStringResource {
         switch setting {
         case nil:
             return "Sleep timer off."
         case .minutes(let minutes)?:
             let time = StatusSummary.minutes(.seconds(minutes * 60), in: locale)
+            if countsListeningOnly {
+                return LocalizedStringResource(
+                    "NovelHere will stop after \(time) of listening.",
+                    comment: "Sleep timer reply with Count Only Listening Time on (decision 119); %@ is a duration such as '15 minutes' / '15分钟'.")
+            }
             return "NovelHere will stop in \(time)."
         case .endOfChapter?, .chapters?:
             return "NovelHere will stop at the end of this chapter."

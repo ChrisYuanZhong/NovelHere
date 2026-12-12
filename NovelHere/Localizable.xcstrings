@@ -3191,6 +3191,17 @@
         }
       }
     },
+    "Count Only Listening Time" : {
+      "comment" : "Settings → Reading Aloud → Sleep Timer: the switch that makes a minutes sleep timer count down only while audio is heard (decision 119). Off by default.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅计算收听时长"
+          }
+        }
+      }
+    },
     "Counted together with %@, which uses the same key and server." : {
       "comment" : "A server voice's usage: other voices share the count; the names of those voices.",
       "localizations" : {
@@ -5479,6 +5490,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NovelHere 会一直等待服务器语音，即使无法连接网络或该语音的服务器。只有在没有可用的服务器语音、已存音频无法在某一句处顺畅衔接，或该语音的服务器对某一句两次返回的都不是音频时，本地语音才会朗读。后台播放在静音一分钟后会暂停，直到你再次按下播放。"
+          }
+        }
+      }
+    },
+    "NovelHere will stop after %@ of listening." : {
+      "comment" : "Sleep timer reply with Count Only Listening Time on (decision 119); %@ is a duration such as '15 minutes' / '15分钟'.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NovelHere 将在收听%@后停止。"
           }
         }
       }
@@ -11000,6 +11022,17 @@
         }
       }
     },
+    "Stops after %@ of listening" : {
+      "comment" : "Sleep timer popover while Count Only Listening Time holds a minutes timer (nothing heard, decision 119): the listening time left, such as “12:34”.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收听%@后停止"
+          }
+        }
+      }
+    },
     "Stops at the end of this chapter" : {
       "comment" : "Sleep timer popover: an end-of-chapter timer runs.",
       "localizations" : {
@@ -12255,6 +12288,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务繁忙，稍后重试。"
+          }
+        }
+      }
+    },
+    "The sleep timer counts down only while you're listening. It stands still while listening is paused, interrupted or waiting for audio, and goes on when you listen again. When this is off, it counts down from when you set it, even while paused." : {
+      "comment" : "Settings → Reading Aloud: footer of the Sleep Timer section, under Count Only Listening Time (decision 119).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "定时关闭仅在收听时倒计时：暂停、被打断或等待音频时不计时，继续收听后接着倒计时。关闭此项后，从设定时起持续倒计时，暂停期间也计算在内。"
           }
         }
       }

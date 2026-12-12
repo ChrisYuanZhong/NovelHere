@@ -79,6 +79,12 @@ public enum ListeningSettings {
     /// (getting out of the car) resumes anyway, unless the audio would play from the phone.
     public static let resumesAfterBriefInterruptions = SettingKey("listening.resumesAfterBriefInterruptions", default: false)
 
+    /// Count Only Listening Time / 仅计算收听时长 (decision 119), default off: a minutes sleep
+    /// timer counts down only while audio plays out, and holds its time left while nothing
+    /// is heard (paused, interrupted, stopped, ended, waiting for audio). Off, the minutes
+    /// run on the clock whether audio plays or not.
+    public static let sleepTimerCountsListeningOnly = SettingKey("listening.sleepTimerCountsListeningOnly", default: false)
+
     /// "Front matter is skipped when listening from the start" (PLAN 6.11).
     public static let skipsFrontMatter = SettingKey("listening.skipsFrontMatter", default: true)
 

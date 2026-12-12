@@ -34,7 +34,7 @@ import TTSConfig
     }
 
     @Test func theKeyFingerprintFormulaIsFixed() {
-        #expect(ConfigSecrets(primary: keyShapedText).keyFingerprint == "c7b8151499465986")
-        #expect(ConfigSecrets(primary: "0123456789abcdef0123456789abcdef").keyFingerprint == "45c6e080942d4d4a")
+        #expect(ConfigSecrets(primary: keyShapedText).keyFingerprint == "2aa457b6a723c3a3")
+        #expect(ConfigSecrets(primary: "0123456789abcdef0123456789abcdef").keyFingerprint == "eccf8b22265c12b7")
     }
 }

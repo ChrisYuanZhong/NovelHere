@@ -11,7 +11,7 @@ import TTSControl
 /// The key is not here. It is in the `SecretStore` under `secretReference`.
 public struct StoredCloudConfig: Sendable, Equatable, Identifiable {
     /// A UUID for a voice added with Add Voice; for one an earlier build imported, the
-    /// file's `_TTSConfigID` (or "hb-" and a hash of its JSON).
+    /// file's `_TTSConfigID` (or "nh-" and a hash of its JSON).
     public var id: String
     public var name: String
     /// The row's JSON: what `makeStoredJSON` wrote, or the file an earlier build

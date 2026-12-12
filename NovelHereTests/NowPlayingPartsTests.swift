@@ -9,19 +9,19 @@ import Testing
 
 /// The snapshot's parts (`NowPlayingParts`): the chapter clock in book time at the speed of
 /// the audio heard (app-ui-1), each part observed alone (app-ui-2), and a sleep timer
-/// deadline that does not move with the delivery delay.
+/// deadline that does not move with the delivery delay, or a held time left (decision 119).
 @MainActor struct NowPlayingPartsTests {
     private static let book = OpenBook(bookID: "b", title: "Book", author: nil, chapterCount: 3)
     private static let start = Date(timeIntervalSince1970: 1_000)
 
     private static func snapshot(
         state: PlayState = .playing, elapsed: TimeInterval = 10, speed: Double = 1, buffer: TimeInterval = 0,
-        secondsLeft: TimeInterval? = nil
+        secondsLeft: TimeInterval? = nil, isCounting: Bool = true
     ) -> NowPlayingSnapshot {
         NowPlayingSnapshot(
             book: book, chapterIndex: 0, chapterTitle: "One", state: state, chapterElapsedSeconds: elapsed,
             chapterDurationSeconds: 100, audibleSpeed: speed, buffer: BufferLevel(storedAheadSeconds: buffer),
-            sleepTimer: secondsLeft.map { SleepTimerStatus(setting: .minutes(15), secondsLeft: $0) })
+            sleepTimer: secondsLeft.map { SleepTimerStatus(setting: .minutes(15), secondsLeft: $0, isCounting: isCounting) })
     }
 
     /// Between boundaries the clock moves on at the speed of the audio heard: a sentence
@@ -150,17 +150,42 @@ import Testing
     @Test func theSleepTimerDeadlineMovesOnlyWithTheTimer() throws {
         let parts = NowPlayingParts()
         parts.update(Self.snapshot(secondsLeft: 600), now: Self.start)
-        let deadline = try #require(parts.sleepTimerDeadline)
-        #expect(deadline == Self.start.addingTimeInterval(600))
+        let deadline = Self.start.addingTimeInterval(600)
+        #expect(parts.sleepTimerClock == .counting(until: deadline))
         // 10 s later, received 0.3 s late.
         parts.update(Self.snapshot(secondsLeft: 590), now: Self.start.addingTimeInterval(10.3))
-        #expect(parts.sleepTimerDeadline == deadline)
+        #expect(parts.sleepTimerClock == .counting(until: deadline))
         #expect(parts.sleepTimer?.secondsLeft == nil)
         // Set again to 15 minutes.
         parts.update(Self.snapshot(secondsLeft: 900), now: Self.start.addingTimeInterval(20))
-        #expect(parts.sleepTimerDeadline == Self.start.addingTimeInterval(920))
+        #expect(parts.sleepTimerClock == .counting(until: Self.start.addingTimeInterval(920)))
         parts.update(Self.snapshot(), now: Self.start.addingTimeInterval(30))
-        #expect(parts.sleepTimerDeadline == nil && parts.sleepTimer == nil)
+        #expect(parts.sleepTimerClock == nil && parts.sleepTimer == nil)
+    }
+
+    /// Count Only Listening Time (decision 119): a held timer stands still at its time left,
+    /// however late or often the snapshot comes, and counts down from there once it counts
+    /// again; the setting part does not change with it.
+    @Test func aHeldSleepTimerStandsStillAndCountsOnFromWhatWasLeft() {
+        let parts = NowPlayingParts()
+        parts.update(Self.snapshot(state: .paused, secondsLeft: 700, isCounting: false), now: Self.start)
+        #expect(parts.sleepTimerClock == .held(secondsLeft: 700))
+        let changes = ObservationCounter()
+        withObservationTracking {
+            _ = parts.sleepTimerClock
+            _ = parts.sleepTimer
+        } onChange: {
+            changes.increment()
+        }
+        parts.update(Self.snapshot(state: .paused, secondsLeft: 700, isCounting: false), now: Self.start.addingTimeInterval(60))
+        #expect(changes.count == 0)
+        #expect(parts.sleepTimerClock == .held(secondsLeft: 700))
+
+        parts.update(Self.snapshot(secondsLeft: 700), now: Self.start.addingTimeInterval(100))
+        #expect(parts.sleepTimerClock == .counting(until: Self.start.addingTimeInterval(800)))
+        #expect(parts.sleepTimer == SleepTimerStatus(setting: .minutes(15)))
+        parts.update(Self.snapshot(state: .paused, secondsLeft: 670, isCounting: false), now: Self.start.addingTimeInterval(130))
+        #expect(parts.sleepTimerClock == .held(secondsLeft: 670))
     }
 }
 

@@ -21,10 +21,17 @@ protocol ReaderSurface: AnyObject {
     /// scrolls over it in the scrolling reader).
     func setBackground(_ color: UIColor, picture: UIImage?)
 
-    /// Shows `position` (on the page shown, or at the top of the scrolling text), reading its
-    /// chapter first when that is another one. `mark` (a search hit, in that chapter) is
-    /// marked for a moment.
+    /// A jump to `position` (the contents, a bookmark, a search hit, the chapter buttons):
+    /// shown on the page shown, or at the top of the scrolling text, its chapter read first
+    /// when that is another one, and kept as the reader's place until the text moves; the
+    /// scrolling text's Play starts there meanwhile (decision 93). `mark` (a search hit, in
+    /// that chapter) is marked for a moment.
     func show(_ position: TextPosition, mark: Range<Int>?)
+
+    /// The reader's place where the book opens, or after a switch of the page turn: shown and
+    /// kept as `show` does, but no jump: the scrolling text's Play starts on the follow line
+    /// once the text is shown (decision 118).
+    func showReadingPlace(_ position: TextPosition)
 
     /// Brings the sentence read aloud into view, in its own chapter, as `kind` says
     /// (`Reveal`). The scrolling text moves it as `FollowLine` says in the readable band
@@ -54,9 +61,17 @@ protocol ReaderSurface: AnyObject {
     /// Whether Back to Listening Position's reveal (`Reveal.explicit`) would move the text now:
     /// not when the text already stands as near the sentence as it can (the scrolling text at
     /// a strip's end, or a chapter's title under the top bar at the book's start; the page
-    /// holding the sentence's start shown). The button shows only while it would
-    /// (requests-10).
+    /// holding the sentence's start shown, or one it fills from the page before). The button
+    /// shows only while it would (requests-10).
     func revealMoves(_ sentence: ListeningMark) -> Bool
+
+    /// Whether the reader's Play may start at `sentence`, the one listening stopped at
+    /// (decision 118, `ReaderPlayStart`): the scrolling text with it laid out where the text
+    /// is and its first line starting inside the readable band, so Play's reveal of it leaves
+    /// the text where it is or moves it on, never back, or with the text standing as near it
+    /// as the strip allows (`ScrollGeometry.playsStopped`). Never the pages, where Play starts
+    /// at the page's first sentence.
+    func playsStoppedSentence(_ sentence: ListeningMark) -> Bool
 
     /// The reader's player sheet came, moved or went (`ReaderModel.playerSheetFrame`): the
     /// scrolling text keeps room under its end for the last lines to rise above the compact
@@ -105,12 +120,15 @@ protocol ReaderSurface: AnyObject {
     /// never drifts. Nil while no text is shown.
     var place: TextPosition? { get }
 
-    /// Where the reader's Play starts with no listening progress (decision 93): the scrolling
-    /// text's line on the follow line (`FollowLine.line`, `ScrollGeometry.playPlace`), whose
-    /// sentence Play's reveal leaves where it is, so the text stays put and Stop then Play
-    /// never walks it back; its `place` after a jump (kept until the text moves), at the
-    /// strip's top, where no reveal can lower the text, and while a chapter is on its way. The
-    /// pages: their `place` (`ReaderPlayStart` finds the page's sentence).
+    /// Where the reader's Play, and every play of the book while the reader shows it
+    /// (decision 118), starts with no listening progress (decision 93): the scrolling text's
+    /// line on the follow line of the band now (`FollowLine.line`, `ScrollGeometry.playPlace`),
+    /// whose sentence Play's reveal leaves where it is, so the text stays put and Stop then
+    /// Play never walks it back, also right after the book opens (`showReadingPlace`); its
+    /// `place` after a jump (`show`, kept until the text moves), at the strip's top unless the
+    /// place an opening or a new layout keeps lies below the follow line's line
+    /// (`ScrollPlayStart.placeGivesWay`), and while a chapter is on its way.
+    /// The pages: their `place` (`ReaderPlayStart` finds the page's sentence).
     var playPlace: ReaderPlayPlace? { get }
 
     /// What lies over the text (`ReaderChrome`): the page's footer gives way to the bars

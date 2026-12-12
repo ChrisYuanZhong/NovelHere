@@ -143,10 +143,12 @@ extension PlaybackCoordinator {
         return indexHolds ? (index, nil) : nil
     }
 
-    /// Where a book with no listening position sits (decision 68): the reader's place in it
-    /// (`setReadingPlace`), else its stored reading position, resolved as a listening one is;
-    /// nil with neither (or a read that fails: the first chapter is then a harmless place,
-    /// nothing being written for it).
+    /// Where a book with no listening position sits once opened (decision 68): the reader's
+    /// place in it (`setReadingPlace`), else its stored reading position, resolved as a
+    /// listening one is; nil with neither (or a read that fails: the first chapter is then a
+    /// harmless place, nothing being written for it). While a reader shows the book, a play
+    /// and the reader's next rest then move it where the reader's Play would start (decision
+    /// 118, `unheardStart`).
     private func readingProgress(in outline: BookOutline) async -> (chapter: Int, offset: Int?)? {
         if let place = readingPlace(of: outline.bookID), outline.chapters.indices.contains(place.chapterIndex) {
             return (place.chapterIndex, place.utf16Offset)

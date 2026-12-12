@@ -143,6 +143,45 @@ import TTSPlanning
         #expect(chapter.storedOffset(ofSentence: chapter.sentences.count) == nil)
     }
 
+    /// The reader splits the shown chapter itself and holds only the sentences' stored
+    /// ranges (`ChapterTextLoader.sentence(chapter:containingStored:)`): the rule over those
+    /// is the chapter's own, so the sentence Stop names (decision 118) is the one the reader
+    /// finds, also where a replacement holds a sentence end. The sentence of the place's
+    /// shown offset, which the reader took before, is the one before it there.
+    @Test func theRuleOverStoredRangesAloneIsTheChaptersOwn() {
+        let replacedRange = Self.range(of: "院子")
+        let chapter = Self.prepared([Self.textRule("院子", "后花园。那里一向很安静")])
+        let ranges = chapter.sentences.map { chapter.offsets.stored(fromShown: $0.sentence.range) }
+        #expect(ranges == chapter.sentences.map(\.storedRange))
+        for offset in -2...Self.text.utf16.count + 2 {
+            #expect(
+                PreparedChapter.sentenceIndex(inStoredRanges: ranges, containingStored: offset)
+                    == chapter.sentenceIndex(containingStored: offset), "\(offset)")
+        }
+        #expect(PreparedChapter.sentenceIndex(inStoredRanges: [], containingStored: 0) == nil)
+        // Every sentence is found again at its own stored start.
+        for index in chapter.sentences.indices {
+            #expect(PreparedChapter.sentenceIndex(inStoredRanges: ranges, containingStored: ranges[index].lowerBound) == index)
+        }
+        let started = chapter.sentenceIndex(containingStored: replacedRange.lowerBound)!
+        #expect(chapter.sentenceIndex(containing: chapter.offsets.shown(fromStored: replacedRange.lowerBound)) == started - 1)
+    }
+
+    /// The reader's own fixture for it (`ReaderListeningTests`): a replacement across a
+    /// sentence end, the shown chapter split as the reader splits it.
+    @Test func aSentenceStartedInsideAReplacementIsFoundAtItsStoredStart() {
+        // Stored "天色渐渐暗了下来。他推开门走进了院子。", with 下来。他推 (6..<11) shown as 下去。她拉.
+        let shown = SentenceSplitter().sentences(in: "天色渐渐暗了下去。她拉开门走进了院子。").map(\.range)
+        let map = OffsetMap(replacing: [(stored: 6..<11, shownLength: 5)], storedLength: 19)
+        let stored = shown.map { map.stored(fromShown: $0) }
+        #expect(shown == [0..<9, 9..<19])
+        #expect(stored == [0..<11, 6..<19])
+        let found = [0, 5, 6, 10, 18, 100].map { PreparedChapter.sentenceIndex(inStoredRanges: stored, containingStored: $0) }
+        #expect(found == [0, 0, 1, 1, 1, 1])
+        // The place's shown offset alone is in the sentence before.
+        #expect(map.shown(fromStored: 6) == 6)
+    }
+
     @Test func aStoredOffsetBelongsToTheSentenceThatStandsForIt() {
         let plain = Self.chapter()
         let replacedRange = Self.range(of: "院子")

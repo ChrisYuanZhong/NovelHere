@@ -7,7 +7,8 @@ import ListeningCoordinator
 /// with an option, "Audiobook stop at end of chapter" / "听书本章结束后停止". With no option
 /// the app's one length runs (`SleepTimerLength`, requests-4 decision 23), the one the player
 /// and Settings → Siri Shortcuts show; a length said becomes it. The coordinator fades out
-/// and pauses when it runs out.
+/// and pauses when it runs out; with Count Only Listening Time on (decision 119) the reply
+/// says the minutes are minutes of listening.
 struct SetSleepTimerIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Audiobook Sleep Timer"
     static let description = IntentDescription(
@@ -34,11 +35,14 @@ struct SetSleepTimerIntent: AudioPlaybackIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let length = SleepTimerLength()
         let setting = SleepTimerOption.setting(for: timer, length: length)
-        try await provider.perform(.setSleepTimer, option: timer?.diagnosticOption) { services throws(IntentFailure) in
+        let countsListeningOnly = try await provider.perform(.setSleepTimer, option: timer?.diagnosticOption) {
+            services throws(IntentFailure) in
             await services.coordinator.setSleepTimer(setting)
+            return services.coordinator.sleepTimerCountsListeningOnly
         }
         // The one length the player and the Siri Shortcuts page show.
         length.adopt(setting)
-        return .result(dialog: IntentDialog(SleepTimerOption.reply(to: setting, in: systemContext.locale)))
+        let reply = SleepTimerOption.reply(to: setting, countsListeningOnly: countsListeningOnly, in: systemContext.locale)
+        return .result(dialog: IntentDialog(reply))
     }
 }

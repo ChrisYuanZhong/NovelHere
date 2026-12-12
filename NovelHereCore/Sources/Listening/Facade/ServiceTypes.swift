@@ -225,6 +225,9 @@ public struct ListeningSettingsValues: Sendable, Equatable {
     public var downloadNotifications: Bool
     /// Resume After Short Interruptions (requests-8 decision 60, default off).
     public var resumesAfterBriefInterruptions: Bool
+    /// Count Only Listening Time / 仅计算收听时长 (decision 119, default off): a minutes sleep
+    /// timer counts down only while audio plays out.
+    public var sleepTimerCountsListeningOnly: Bool
     /// Button Style (requests-10 decision 66, arrows by default): read by the full player
     /// only.
     public var stepButtonStyle: StepButtonStyle
@@ -256,7 +259,8 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         shortUnitSeconds: Double = ListeningSettings.shortUnitSeconds.defaultValue,
         shortUnitLimitSeconds: Double = ListeningSettings.shortUnitLimitSeconds.defaultValue,
         showsSentenceLyrics: Bool = ListeningSettings.showsSentenceLyrics.defaultValue,
-        lyricLineWidth: Int = ListeningSettings.lyricLineWidth.defaultValue
+        lyricLineWidth: Int = ListeningSettings.lyricLineWidth.defaultValue,
+        sleepTimerCountsListeningOnly: Bool = ListeningSettings.sleepTimerCountsListeningOnly.defaultValue
     ) {
         self.buffer = buffer
         self.localVoiceGrace = localVoiceGrace
@@ -276,6 +280,7 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         self.shortUnitLimitSeconds = shortUnitLimitSeconds
         self.showsSentenceLyrics = showsSentenceLyrics
         self.lyricLineWidth = lyricLineWidth
+        self.sleepTimerCountsListeningOnly = sleepTimerCountsListeningOnly
     }
 }
 

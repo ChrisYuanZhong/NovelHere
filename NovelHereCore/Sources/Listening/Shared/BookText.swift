@@ -264,7 +264,17 @@ public struct PreparedChapter: Sendable {
     /// `sentences(speakingTitle:)` keep the stored ranges).
     public static func sentenceIndex(in sentences: [TTSSentence], containingStored utf16Offset: Int) -> Int? {
         guard !sentences.isEmpty else { return nil }
-        return min(firstSentence(in: sentences, fromStored: utf16Offset), sentences.count - 1)
+        return min(firstSentence(in: sentences, fromStored: utf16Offset, range: \.storedRange), sentences.count - 1)
+    }
+
+    /// `sentenceIndex(containingStored:)` over the sentences' stored ranges alone, in text
+    /// order (each the stored text of a shown sentence, `OffsetMap.stored(fromShown:)`, as
+    /// `TTSSentence.storedRange` is): for a caller that splits a shown chapter itself (the
+    /// reader, for the sentence a stored listening place names), so it finds the sentence
+    /// the coordinator and the scheduler find for that place.
+    public static func sentenceIndex(inStoredRanges ranges: [Range<Int>], containingStored utf16Offset: Int) -> Int? {
+        guard !ranges.isEmpty else { return nil }
+        return min(firstSentence(in: ranges, fromStored: utf16Offset, range: \.self), ranges.count - 1)
     }
 
     /// The sentences that lie in the STORED range `start..<end` of the chapter (a download's
@@ -283,21 +293,24 @@ public struct PreparedChapter: Sendable {
 
     /// `sentenceRange(fromStored:toStored:)` over sentences held without their chapter.
     public static func sentenceRange(in sentences: [TTSSentence], fromStored start: Int?, toStored end: Int?) -> Range<Int> {
-        let lower = start.map { firstSentence(in: sentences, fromStored: $0) } ?? 0
+        let lower = start.map { firstSentence(in: sentences, fromStored: $0, range: \.storedRange) } ?? 0
         let upper = end.map { end in firstIndex(in: sentences) { $0.storedRange.lowerBound >= end } } ?? sentences.count
         return lower..<max(lower, upper)
     }
 
     /// The rule of `sentenceIndex(containingStored:)`, not limited to the last sentence:
     /// `sentences.count` for an offset at or past the end of the last one.
-    private static func firstSentence(in sentences: [TTSSentence], fromStored offset: Int) -> Int {
+    /// `range` is a sentence's stored range.
+    private static func firstSentence<Element>(
+        in sentences: [Element], fromStored offset: Int, range: KeyPath<Element, Range<Int>>
+    ) -> Int {
         // The sentences that start at or before the offset are a prefix; `last` ends it.
-        let after = firstIndex(in: sentences) { $0.storedRange.lowerBound > offset }
+        let after = firstIndex(in: sentences) { $0[keyPath: range].lowerBound > offset }
         guard after > 0 else { return 0 }
-        let last = sentences[after - 1].storedRange
+        let last = sentences[after - 1][keyPath: range]
         // Ends are in order too: when the last of them does not hold the offset, none does.
         guard offset < last.upperBound else { return after }
-        return firstIndex(in: sentences) { $0.storedRange.lowerBound >= last.lowerBound }
+        return firstIndex(in: sentences) { $0[keyPath: range].lowerBound >= last.lowerBound }
     }
 
     /// The STORED range sentences `range` cover together: from the first one's start to the
@@ -317,7 +330,7 @@ public struct PreparedChapter: Sendable {
     /// The first index `holds` is true for, or `sentences.count`; `holds` must be false for
     /// a prefix of the sentences and true for the rest, which both bounds of `storedRange`
     /// give, being in order from one sentence to the next.
-    private static func firstIndex(in sentences: [TTSSentence], where holds: (TTSSentence) -> Bool) -> Int {
+    private static func firstIndex<Element>(in sentences: [Element], where holds: (Element) -> Bool) -> Int {
         var low = 0
         var high = sentences.count
         while low < high {

@@ -73,6 +73,24 @@
         }
       }
     },
+    "CFBundleSpokenName" : {
+      "comment" : "How Siri and VoiceOver say the app's name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Novel Here"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Novel Here"
+          }
+        }
+      }
+    },
     "EPUB Book" : {
       "comment" : "Document type name of EPUB books (CFBundleDocumentTypes in Info.plist).",
       "extractionState" : "manual",

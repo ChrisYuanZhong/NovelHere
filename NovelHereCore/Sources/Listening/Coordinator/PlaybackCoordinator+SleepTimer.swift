@@ -9,6 +9,12 @@ import ListeningShared
 // the book are reached once the last item has played out: nothing is audible to fade, so
 // they stop at once, before the scheduler's next audio can be queued into a renderer that
 // plays.
+//
+// How the minutes count (decision 119, Count Only Listening Time): off, on the clock,
+// whether audio plays or not; on, only while audio plays out (`isPlayingOut`), holding the
+// time left while nothing is heard. `updateSleepTimerClock` keeps the timer counting or
+// held at the end of every gate entry (`refreshOutputs`), so each change of what plays
+// takes it there; with the setting off it never changes anything.
 extension PlaybackCoordinator {
     func performSetSleepTimer(_ setting: SleepTimerSetting?) async {
         await cancelFade()
@@ -16,7 +22,10 @@ extension PlaybackCoordinator {
         case nil:
             sleepTimer = nil
         case .minutes(let minutes)?:
-            sleepTimer = SleepTimer(setting: .minutes(minutes), deadline: now + Double(max(minutes, 0)) * 60)
+            let seconds = Double(max(minutes, 0)) * 60
+            sleepTimer = SleepTimer(
+                setting: .minutes(minutes),
+                clock: sleepTimerCounts ? .counting(deadline: now + seconds) : .held(secondsLeft: seconds))
         case .endOfChapter?:
             sleepTimer = SleepTimer(setting: .endOfChapter, chapterEndsLeft: 1)
         case .chapters(let count)?:
@@ -48,10 +57,43 @@ extension PlaybackCoordinator {
         await applySleepChapterLimit()
     }
 
+    /// Audio plays out of the renderer: playing, an item started (a chapter title's pause
+    /// too), no stall. Loading, a wait for the network or an on-device render, a stall, a
+    /// pause, an interruption, a stop and the end are not.
+    var isPlayingOut: Bool {
+        lifecycle.phase == .playing && stallSince == nil && playingItem != nil
+    }
+
+    /// Whether a minutes sleep timer counts down now (decision 119): always, unless Count
+    /// Only Listening Time is on and nothing is heard.
+    var sleepTimerCounts: Bool {
+        !preferences.sleepTimerCountsListeningOnly || isPlayingOut
+    }
+
+    /// Keeps a minutes timer counting or held as `sleepTimerCounts` says, its time left
+    /// unchanged (decision 119): run at the end of every gate entry, so a pause, an
+    /// interruption, a stall or the end holds it, the first audio heard after them counts it
+    /// down again from what was left, and turning the setting either way keeps the time left.
+    /// Time that is already up as audio stops runs out now (the fade while a stall leaves
+    /// the renderer playing, inside an interruption the pause path), rather than waiting at
+    /// zero to fade out the next play at once.
+    func updateSleepTimerClock() async {
+        guard var timer = sleepTimer else { return }
+        let counts = sleepTimerCounts
+        if !counts, let deadline = timer.deadline, deadline <= now {
+            await fireSleepTimer()
+            return
+        }
+        guard timer.setCounting(counts, now: now) else { return }
+        sleepTimer = timer
+        armTimer()
+    }
+
     /// `.minutes` ran out. Playing: the fade, then the pause. Inside an interruption or the
     /// activation retries of a refused resume or play nothing is audible to fade, but the
     /// time is up all the same: the pause path, so the interruption's end or a retry does not
-    /// start playback.
+    /// start playback. With Count Only Listening Time (decision 119) the minutes run out only
+    /// while audio plays out, so with the fade, or as audio stops (`updateSleepTimerClock`).
     func fireSleepTimer() async {
         sleepTimer = nil
         record(.sleepTimerFired)
@@ -73,7 +115,8 @@ extension PlaybackCoordinator {
     /// wakes only with the event that woke the app, and that event can reach the gate
     /// first: a play from the lock screen would start and then fade out and pause, and a
     /// call's end would resume. The time was up before either, so they find it run out, as
-    /// they would have had the app been running.
+    /// they would have had the app been running. Minutes held (decision 119) have no
+    /// deadline: a suspension while nothing plays leaves them as they were.
     func fireSleepTimerIfDue() async {
         guard let deadline = sleepTimer?.deadline, deadline <= now else { return }
         await fireSleepTimer()
@@ -106,9 +149,11 @@ extension PlaybackCoordinator {
     /// (`RemoteGate`), and its listening position goes as a Stop's does: the reading progress
     /// written is the reader's place while a reader shows the book, as the players' Stop over
     /// the reader writes it, else where listening ended unless the book was read elsewhere
-    /// since (`StopReadingPlace`). A play then starts as in a stopped book: at the reader's
-    /// place in it, else at the last sentence; a reopen at the reading progress. Nothing a
-    /// failed play leaves can be written as a place heard (decision 68).
+    /// since (`StopReadingPlace`). A play then starts as in a stopped book: where the
+    /// reader's own Play would while a reader shows it (decision 118; not at its last
+    /// sentence), else at the reading progress written now, else at the last sentence; a
+    /// reopen at the reading progress. Nothing a failed play leaves can be written as a place
+    /// heard (decision 68).
     func beginEndOfBook() async {
         record(.endOfBook)
         await cancelFade()
@@ -118,9 +163,10 @@ extension PlaybackCoordinator {
         if let bookID = book?.bookID {
             endActiveProgress(of: bookID)
             // As the players' Stop (`AppModel.stopListening`): a reader showing the book hands
-            // its last rest, which stays where a play and Continue start. With none, they start
-            // from the reading progress written now, not from a reader place left from before
-            // the reader closed. The playhead stays on the last sentence, where a seek starts.
+            // its last rest, the reading progress written; a play and Continue then start where
+            // its own Play would (decision 118). With none, they start from the reading
+            // progress written now, not from a reader place left from before the reader closed.
+            // The playhead stays on the last sentence, where a seek starts.
             let readerPlace = readerBookID == bookID ? readingPlace(of: bookID) : nil
             let (write, reading) = await clearListeningPosition(bookID: bookID, readerPlace: readerPlace)
             if readerPlace == nil, let at = write ?? reading { readingPlace = (bookID, at) }

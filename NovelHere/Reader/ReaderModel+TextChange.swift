@@ -52,6 +52,16 @@ extension ReaderModel {
         textRefresh = Task { [weak self] in await self?.runTextRefresh() }
     }
 
+    /// Returns once no change of the book's text is being laid out: what a play, or the
+    /// place Play starts at, waits for, so it is found in the text the reader shows. Every
+    /// pass is waited for, not only the one running at the call: the loop clears
+    /// `textRefresh` as it ends, and a change that comes before the waiter runs again (two
+    /// rules changed one after the other, a page of the old text come to rest) starts
+    /// another, which the place would else be found across.
+    func textShown() async {
+        while let refresh = textRefresh { await refresh.value }
+    }
+
     /// The loop. Each pass takes the reader's place in the stored text (the live place
     /// through the map of the chapter still displayed, which is the old text's), reads that
     /// chapter anew, takes the place again (it may have moved during the read; in another

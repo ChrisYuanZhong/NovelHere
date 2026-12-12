@@ -6,6 +6,17 @@ import ListeningShared
 import TTSControl
 import TTSPlanning
 
+/// Where the reader showing a book would start its own Play while the book has no listening
+/// position (decision 118: the sentence on the follow line of the scrolling text, the first
+/// that starts on the page in the pages), asked by the coordinator at every play of that book
+/// and wherever the book sits (`PlaybackCoordinator.setReaderPlayStart`). `stoppedAt` is the
+/// start of the sentence the app's Stop being carried out stopped at (nil otherwise), which
+/// the reader keeps for its next Play. Nil when the reader cannot say yet (no text shown): the
+/// coordinator then uses the reader's place (`setReadingPlace`). It runs inside the
+/// coordinator's gate, so it must never call a coordinator command. Both positions are in the
+/// book's STORED text (decision 121): the reader converts with the map of the chapter it shows.
+public typealias ReaderPlayStartProvider = @MainActor @Sendable (_ stoppedAt: TextPosition?) async -> TextPosition?
+
 /// The single entry point for every playback command (PLAN 6.12): the app's buttons, the
 /// remote commands, App Intents (PLAN 8: they call this and nothing else). It turns stored
 /// and arriving pieces into render items, follows the renderer to highlight and persist the
@@ -197,10 +208,16 @@ public final class PlaybackCoordinator {
     /// `PlaybackCoordinator+ActiveProgress`): the open book, or none; another book only after
     /// a launch that could not open it, or an open of another book whose play failed.
     var activeBookID: String?
-    /// Where the reader last came to rest, and in which book (`setReadingPlace`).
+    /// The reader's reading progress, and in which book (`setReadingPlace`): where it last
+    /// came to rest (its top line, or the place it keeps), what Stop and the end write as the
+    /// reading progress while it shows the book, and where a book with no listening position
+    /// sits and plays when the reader gives no start of its own (`readerPlayStart`).
     var readingPlace: (bookID: String, position: TextPosition)?
     /// The book the reader shows, nil while it is closed (`setReaderBook`).
     public private(set) var readerBookID: String?
+    /// Where the reader showing a book would start its own Play (`setReaderPlayStart`,
+    /// decision 118), and for which book.
+    var readerPlayStart: (bookID: String, start: ReaderPlayStartProvider)?
     var lastError: PlaybackError?
     /// The level the on-device voice is gain-matched to: the last cloud piece heard, or
     /// before one is, a stored piece of the cloud voice near the on-device sentence.
@@ -346,12 +363,15 @@ public final class PlaybackCoordinator {
     }
 
     /// Where the reader is in a book: its reading progress (requests-5 decision 38,
-    /// decision 68). While that book is open with no listening position
-    /// (`NowPlayingSnapshot.hasListeningPosition`), every play starts at the sentence that
-    /// holds it rather than at the book's start, and the open book sits there
-    /// (`placeAtReadingPlace`); once the book has one, the place is not used, so reading
-    /// elsewhere never moves where listening resumes (decision 39). Kept until the next
-    /// place; a place in another book is not used. Nothing is read or bought for it.
+    /// decision 68), the top line it came to rest at (or the place it keeps), never where its
+    /// Play would start. While that book is open with no listening position
+    /// (`NowPlayingSnapshot.hasListeningPosition`) and the reader gives no start of its own
+    /// (`setReaderPlayStart`, decision 118), every play starts at the sentence that holds it
+    /// rather than at the book's start, and the open book sits there (`placeAtReadingPlace`);
+    /// once the book has one, the place is not used, so reading elsewhere never moves where
+    /// listening resumes (decision 39). The players' Stop over the reader and the end write
+    /// it as the reading progress (`readingPlace(of:)`). Kept until the next place; a place in
+    /// another book is not used. Nothing is read or bought for it.
     ///
     /// `position` is in the book's STORED text (decision 121: every position that crosses
     /// into or out of the coordinator is): the reader converts its place with the map of the
@@ -360,13 +380,27 @@ public final class PlaybackCoordinator {
         readingPlace = (bookID, position)
     }
 
+    /// The reader showing `bookID` hands in where its own Play would start (decision 118):
+    /// while that book is open with no listening position (never listened to, stopped, or
+    /// ended) and the reader shows it (`setReaderBook`), every play of it starts there (the
+    /// players, Siri, Play Book, the Continue actions, the reader's own), asked at the play in
+    /// the gate, and the open book sits there (`placeAtReadingPlace`, and after the app's
+    /// Stop). Dropped when the reader shows another book or closes; nil removes it. Taken
+    /// only for the book the reader shows now: a reader that is going cannot replace its
+    /// successor's.
+    public func setReaderPlayStart(_ start: ReaderPlayStartProvider?, bookID: String) {
+        guard bookID == readerBookID else { return }
+        readerPlayStart = start.map { (bookID, $0) }
+    }
+
     /// The book the reader shows, nil once it closes (`AppModel.reader`). While it shows the
-    /// book that ends, the end writes the reader's place as the reading progress and keeps it
-    /// where a play starts, as the players' Stop over the reader does (decision 91); with no
-    /// reader on it, the reading progress written at the end replaces a place left from
-    /// before the reader closed.
+    /// book that ends, the end writes the reader's place as the reading progress, as the
+    /// players' Stop over the reader does (decision 91); with no reader on it, the reading
+    /// progress written at the end replaces a place left from before the reader closed. The
+    /// reader's Play start of another book goes (`setReaderPlayStart`).
     public func setReaderBook(_ bookID: String?) {
         readerBookID = bookID
+        if readerPlayStart?.bookID != bookID { readerPlayStart = nil }
     }
 
     /// The reader's last place in `bookID` (`setReadingPlace`), nil for another book. In the
@@ -377,9 +411,11 @@ public final class PlaybackCoordinator {
     }
 
     /// The open book with no listening position follows the reader (decision 68): when it is
-    /// not audible and the reader's place in it is in another sentence than the playhead, the
-    /// playhead moves there. Nothing is written. The reader's opening and headphones call it,
-    /// and Where Am I and Get Current Sentence before they read.
+    /// not audible and where a play would start (the reader's own Play start while it shows
+    /// the book, decision 118, else its place) is in another sentence than the playhead, the
+    /// playhead moves there, so the players show where Play will start. Nothing is written.
+    /// The reader calls it at each rest, as its band settles, and at its opening and
+    /// headphones; Where Am I and Get Current Sentence before they read.
     public func placeAtReadingPlace() async {
         await shielded {
             await self.performPlaceAtReadingPlace()
@@ -416,8 +452,10 @@ public final class PlaybackCoordinator {
     /// Plays from the playhead: activates the session, starts the renderer, checks it runs,
     /// queues audio. Returns once committed (see `PlayStart`), within 5 s. A play command
     /// for the scheduler (`.playbackCommand(startsPlayback: true)`). A book with no listening
-    /// position starts where the reader is (`setReadingPlace`), else where it sits, and has
-    /// one once audio starts (decision 68): a play that fails makes none.
+    /// position starts where the reader showing it would start its own Play
+    /// (`setReaderPlayStart`, decision 118), else at the reader's place (`setReadingPlace`),
+    /// else where it sits, and has one once audio starts (decision 68): a play that fails
+    /// makes none.
     ///
     /// Committed means queued: nothing here waits for audio to arrive or for an on-device
     /// render to finish, only for the session and the renderer to answer. When the system
@@ -555,9 +593,17 @@ public final class PlaybackCoordinator {
 
     /// Starts, replaces or (nil) cancels the sleep timer. When the minutes run out: fade out
     /// over `JoinPolicy.fadeOutSeconds`, then pause (the lifecycle's pause path); at the
-    /// chapter end it names: pause.
+    /// chapter end it names: pause. With `ListeningPreferences.sleepTimerCountsListeningOnly`
+    /// the minutes count down only while audio plays out (decision 119): set while nothing
+    /// is heard, they wait at their full length for the first audio.
     public func setSleepTimer(_ setting: SleepTimerSetting?) async {
         await infallibleCommand { await self.performSetSleepTimer(setting) }
+    }
+
+    /// Count Only Listening Time as the coordinator follows it now (decision 119): Siri's
+    /// reply to a minutes timer then says they are minutes of listening.
+    public var sleepTimerCountsListeningOnly: Bool {
+        preferences.sleepTimerCountsListeningOnly
     }
 
     #if DEBUG
@@ -847,10 +893,52 @@ struct StayedTime {
 
 struct SleepTimer {
     var setting: SleepTimerSetting
-    /// `.minutes`: when it fires (listening clock).
-    var deadline: TimeInterval?
+    /// `.minutes`: its time, counting or held (decision 119); nil for the chapter settings.
+    var clock: MinutesClock?
     /// The chapter settings: chapter ends still to come, the current one included.
     var chapterEndsLeft: Int?
+
+    /// `.minutes` counting: when it fires (listening clock). Nil while held: nothing is
+    /// armed for it and nothing fires it, a suspension included.
+    var deadline: TimeInterval? {
+        if case .counting(let deadline)? = clock { deadline } else { nil }
+    }
+
+    /// False only for minutes held.
+    var isCounting: Bool {
+        if case .held? = clock { false } else { true }
+    }
+
+    /// `.minutes`: the seconds left at `now`, standing still while held; nil for the chapter
+    /// settings.
+    func secondsLeft(now: TimeInterval) -> TimeInterval? {
+        switch clock {
+        case .counting(let deadline)?: max(deadline - now, 0)
+        case .held(let left)?: left
+        case nil: nil
+        }
+    }
+
+    /// Minutes counting from `now` with the time left, or holding it, as `counts` says.
+    /// Returns whether anything changed: the chapter settings and minutes already so don't.
+    mutating func setCounting(_ counts: Bool, now: TimeInterval) -> Bool {
+        switch (clock, counts) {
+        case (.counting(let deadline)?, false):
+            clock = .held(secondsLeft: max(deadline - now, 0))
+        case (.held(let left)?, true):
+            clock = .counting(deadline: now + left)
+        default:
+            return false
+        }
+        return true
+    }
+}
+
+/// A minutes sleep timer's time (decision 119): a deadline while it counts down, the seconds
+/// left while it stands still (Count Only Listening Time, while nothing is heard).
+enum MinutesClock: Equatable {
+    case counting(deadline: TimeInterval)
+    case held(secondsLeft: TimeInterval)
 }
 
 /// The sleep timer's fade-out under way (PLAN 6.9): the pause follows at `deadline`.

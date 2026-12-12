@@ -40,14 +40,17 @@ extension ReaderModel {
 
     /// The reader's player sheet's frame on screen, in window points, as it comes, moves and
     /// settles; nil once it is gone. Stored for the surfaces' readable band (not observed:
-    /// no view renders for it); 回到朗读位置's state follows. While a reveal is armed, each
-    /// frame starts the settle again.
+    /// no view renders for it); 回到朗读位置's state follows, and so does where the open book
+    /// with no listening position sits once the sheet settles (`playStartMayHaveMoved`, decision
+    /// 118: the player shows where its Play will start). While a reveal is armed, each frame
+    /// starts the settle again.
     func setPlayerSheet(_ frame: CGRect?) {
         let previous = playerSheetFrame
         if frame != previous {
             playerSheetFrame = frame
             surface?.playerSheetMoved()
             updateListeningOnScreen()
+            playStartMayHaveMoved()
             #if DEBUG
                 logPlayerSheet(frame)
             #endif

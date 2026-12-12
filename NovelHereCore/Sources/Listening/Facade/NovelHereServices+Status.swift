@@ -62,7 +62,8 @@ extension NovelHereServices {
     }
 
     /// Where listening is in the open book; nil when no book is open. A book with no
-    /// listening position is first placed at the reader's place in it (decision 68).
+    /// listening position is first placed where a play would start (decision 68: where the
+    /// reader showing it would start its own Play, decision 118, else the reader's place).
     public func readingStatus() async -> ReadingStatus? {
         await coordinator.placeAtReadingPlace()
         guard let progress = await coordinator.listeningProgress() else { return nil }
@@ -77,7 +78,8 @@ extension NovelHereServices {
     }
 
     /// The sentence being read, or that play will start at; nil when no book is open. A book
-    /// with no listening position is first placed at the reader's place in it (decision 68).
+    /// with no listening position is first placed where a play would start (decision 68: where
+    /// the reader showing it would start its own Play, decision 118, else the reader's place).
     public func currentSentenceText() async -> String? {
         await coordinator.placeAtReadingPlace()
         return await coordinator.currentSentenceText()

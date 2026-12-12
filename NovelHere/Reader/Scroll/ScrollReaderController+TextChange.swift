@@ -84,7 +84,10 @@ extension ScrollReaderController {
         anchor = place
         keepsAnchor = true
         keptJump = isJump
-        let new = Target(position: place, kind: isJump || strip.blocks.isEmpty ? .jump : .layout, lineY: lineY)
+        // A place not kept as a jump's stays none for Play, also before any text is shown
+        // (decision 118, `TargetKind.relayout`).
+        let kind: TargetKind = isJump ? .jump : .relayout(keptJump: false, isShowingText: !strip.blocks.isEmpty)
+        let new = Target(position: place, kind: kind, lineY: lineY)
         guard stands, style != nil else {
             target = new
             layOutAgain(keepingColumns: false)

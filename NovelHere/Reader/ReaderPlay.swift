@@ -16,9 +16,10 @@ enum ReaderPlay: Equatable {
     /// (decision 69) and follows it. Only 从这里朗读 moves the listening position.
     case resume
     /// None is active and this book has no listening position (never listened to, stopped:
-    /// decision 68, or ended, which the owner counts as a Stop: decision 91): start at the
-    /// reader's place (the sentence on the follow line of the scrolling text, decision 93
-    /// `FollowLine.share`, or the first sentence that starts on the page; `ReaderPlayStart`).
+    /// decision 68, or ended, which the owner counts as a Stop: decision 91): start where the
+    /// reader's Play starts (the sentence on the follow line of the scrolling text, decision 93
+    /// `FollowLine.share`, or the first sentence that starts on the page; `ReaderPlayStart`),
+    /// as every play of the book does while the reader shows it (decision 118).
     case fromReadingPlace
 
     static func choice(snapshot: NowPlayingSnapshot, bookID: String) -> ReaderPlay {
@@ -69,10 +70,16 @@ struct ReaderPlayPlace: Equatable {
     /// (`ReaderPlayStart`), the sentence following puts on the follow line. Nil for a place
     /// (the pages, whose page the model knows; a jump; the strip's top).
     var line: ClosedRange<Int>?
+    /// With `line`, the first to the last character of the lines of its chapter that start
+    /// inside the readable band, while Play's reveal could lower the text (not at the strip's
+    /// top): a sentence holding the line's first character that began above them gives way to
+    /// the next one when that starts in the band (`ReaderPlayStart`). Nil otherwise.
+    var band: ClosedRange<Int>?
 
-    init(position: TextPosition, line: ClosedRange<Int>? = nil) {
+    init(position: TextPosition, line: ClosedRange<Int>? = nil, band: ClosedRange<Int>? = nil) {
         self.position = position
         self.line = line
+        self.band = band
     }
 }
 
@@ -81,23 +88,56 @@ struct ReaderPlayPlace: Equatable {
 /// follow line, so the reveal that follows turns no page back and leaves the text where it
 /// is. Pure.
 enum ReaderPlayStart {
+    /// Whether a start found while the book's text was version `foundIn` (the loader's
+    /// `textVersion` as the search began, no change of it being laid out then) still holds:
+    /// the text did not change during the search, and no change is being laid out now
+    /// (decision 121). Else the surface's place and the sentences it was looked up in may be
+    /// two texts': the start is found again (`ReaderModel.coordinatorPlayStart`).
+    static func holds(foundIn version: Int, textNow: Int, isRefreshing: Bool) -> Bool {
+        version == textNow && !isRefreshing
+    }
+
     /// The surface's place (`ReaderSurface.playPlace`): on its line, in the scrolling text;
     /// else as `start(place:page:sentence:)` finds it from the page shown (`page`, the pages).
-    /// - Parameter stopped: the start of the sentence listening was at when it stopped in this
-    ///   book, while the text has not moved since (`ReaderModel.stoppedSentence`): when it
-    ///   starts on the line, Play starts there, so Stop then Play stays on the same sentence
-    ///   (decision 93) also where an earlier sentence starts on that line too (following puts
-    ///   either one's first line on the follow line).
+    /// On the scrolling text's line, a sentence holding the line's first character that began
+    /// above the lines inside the readable band (`ReaderPlayPlace.band`: under the top bar or
+    /// the Dynamic Island, or scrolled past) gives way to the next one when that starts in the
+    /// band, the first sentence that starts on the screen, as the pages skip a sentence carried
+    /// over from the page before: Play's reveal of the one begun above would lower the text,
+    /// walking it back (decisions 93, 118); with no next one in the band (one sentence longer
+    /// than the band) it stays.
+    /// - Parameters:
+    ///   - stopped: the start of the sentence listening was at when it stopped in this book,
+    ///     while the text has not moved since (`ReaderModel.stoppedSentence`). In the scrolling
+    ///     text Play starts there when it starts on the line, also where an earlier sentence
+    ///     starts on that line too (following puts either one's first line on the follow
+    ///     line), or wherever it is shown (`stoppedShown`: the bars or the player's sheet may
+    ///     have moved the follow line since, or the text is at the strip's top), so Stop then
+    ///     Play stays on the same sentence from any Play and never walks the text back
+    ///     (decisions 93, 118). Also over a jump's place: a jump forgets the sentence kept
+    ///     (`ReaderModel.userMovedText`), so one kept now was stopped after listening from the
+    ///     jump, the text left where it was. Never in the pages (`page`), which start at the
+    ///     page's first sentence.
+    ///   - stoppedShown: `stopped` starts inside the readable band, or the text stands as near
+    ///     it as it can (`ReaderSurface.playsStoppedSentence`): an explicit reveal of it now
+    ///     leaves the text where it is or moves it on, never back.
     static func start(
-        _ play: ReaderPlayPlace, page: ClosedRange<Int>?, stopped: TextPosition? = nil,
+        _ play: ReaderPlayPlace, page: ClosedRange<Int>?, stopped: TextPosition? = nil, stoppedShown: Bool = false,
         sentence: (Int) async -> Range<Int>?
     ) async -> TextPosition {
-        if let line = play.line, let stopped, stopped.chapterIndex == play.position.chapterIndex,
-            line.contains(stopped.utf16Offset)
+        if page == nil, let stopped,
+            stoppedShown
+                || (stopped.chapterIndex == play.position.chapterIndex && play.line?.contains(stopped.utf16Offset) == true)
         {
             return stopped
         }
-        return await start(place: play.position, page: play.line ?? page, sentence: sentence)
+        let start = await start(place: play.position, page: play.line ?? page, sentence: sentence)
+        guard page == nil, let line = play.line, let band = play.band, start.utf16Offset == line.lowerBound,
+            let holding = await sentence(line.lowerBound), holding.lowerBound < band.lowerBound,
+            let next = await sentence(holding.upperBound), next.lowerBound >= holding.upperBound,
+            next.lowerBound <= band.upperBound
+        else { return start }
+        return TextPosition(chapterIndex: start.chapterIndex, utf16Offset: next.lowerBound)
     }
 
     /// Where Play starts with no listening progress: in the pages (`page`: the first and the
@@ -138,5 +178,40 @@ enum ReaderPlayStart {
             return pageStart
         }
         return sentence.upperBound
+    }
+}
+
+/// The sentence the reader keeps for its next Play after a Stop (`ReaderModel.stoppedSentence`,
+/// decisions 93, 118). Pure.
+enum StoppedSentence {
+    /// After a Stop of this book in the app (`stop`): the end of the book keeps none, so a
+    /// play after it never starts at its last sentence (decision 91); any other Stop keeps
+    /// the sentence the coordinator said it stopped at (`kept`, handed to the reader's Play
+    /// start while the Stop was carried out), else the listening sentence the reader still
+    /// marks.
+    static func after(_ stop: ListeningStop, listening: TextPosition?, kept: TextPosition?) -> TextPosition? {
+        stop.isEnd ? nil : (kept ?? listening)
+    }
+}
+
+/// How the reader's model puts the book on a surface (`ReaderModel.showPlace`): at the
+/// listening sentence when the book opens there (`reveals`), revealed as Play reveals it,
+/// which the text then follows (decision 64); else at the reader's place, the book's opening
+/// or a switch of the page turn, which is no jump for Play (`ReaderSurface.showReadingPlace`,
+/// decision 118). Nothing with neither.
+enum ReaderPlaceShowing: Equatable {
+    case listening(ListeningMark)
+    case place(TextPosition)
+
+    static func choose(reveals: Bool, listening: ListeningMark?, place: TextPosition?) -> ReaderPlaceShowing? {
+        if reveals, let listening { return .listening(listening) }
+        return place.map { .place($0) }
+    }
+
+    func show(on surface: any ReaderSurface) {
+        switch self {
+        case .listening(let mark): surface.reveal(mark, as: .explicit)
+        case .place(let position): surface.showReadingPlace(position)
+        }
     }
 }

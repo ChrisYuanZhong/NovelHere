@@ -10,6 +10,8 @@
 	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>NovelHere</string>
+	<key>CFBundleSpokenName</key>
+	<string>Novel Here</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

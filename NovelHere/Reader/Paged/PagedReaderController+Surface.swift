@@ -16,7 +16,16 @@ extension PagedReaderController: ReaderSurface {
         go(to: target, direction: direction(to: target), animated: false, keepsAnchor: true)
     }
 
-    /// Turns to the page where the sentence starts, unless that page is shown; a follow to
+    /// The book's opening, or a switch of the page turn: the page that holds the place, as a
+    /// jump shows it (Play starts at the page's first sentence either way, `ReaderPlayStart`).
+    func showReadingPlace(_ position: TextPosition) {
+        show(position, mark: nil)
+    }
+
+    /// Turns to the page where the sentence starts, unless that page is shown, or (an explicit
+    /// reveal) the sentence fills the page shown from the page before (`PageReveal`, decision
+    /// 118: Play on a page no sentence starts on reads its top line's sentence and turns no
+    /// page back); a follow to
     /// the page next to it is animated, a longer one is not, and every explicit reveal (Play,
     /// Read from Here, the headphones, Back to Listening Position: decisions 58, 69) plays one
     /// turn toward the sentence's page whenever a page is shown (`RevealPlan.pageTurnAnimated`;
@@ -48,7 +57,7 @@ extension PagedReaderController: ReaderSurface {
         } else if !PagedFollow.allows(isMenuUp: isMenuUp, isAwaitingPage: waiting != nil) {
             return
         }
-        if let current, current.shows(target, in: chapters) { return }
+        if let current, keepsPage(current, for: sentence, isExplicit: kind.isExplicit) { return }
         if let waiting, waiting.page.target == target { return }
         let animated = RevealPlan.pageTurnAnimated(
             kind: kind, isShowingPage: current?.shown != nil, isNeighbor: isNextOrPrevious(target),
@@ -120,10 +129,34 @@ extension PagedReaderController: ReaderSurface {
             holdsStart: shown.holds(sentence.utf16Range.lowerBound), readable: baseReadableBand)
     }
 
-    /// The page shown holds the sentence's start: Back to Listening Position would turn no
-    /// page (its lines may be behind the bars shown).
+    /// Back to Listening Position would turn no page: the page shown holds the sentence's
+    /// start, or the sentence fills it from the page before (`PageReveal`); its lines may be
+    /// behind the bars shown.
     func revealMoves(_ sentence: ListeningMark) -> Bool {
-        !startsOnScreen(sentence)
+        guard let current else { return true }
+        return !keepsPage(current, for: laidOut(sentence), isExplicit: true)
+    }
+
+    /// Never: Play in the pages starts at the page's first sentence (`ReaderPlayStart`).
+    func playsStoppedSentence(_ sentence: ListeningMark) -> Bool {
+        false
+    }
+
+    /// Whether a reveal (explicit or not) of the sentence leaves `page` shown (`PageReveal`):
+    /// for an explicit one of a sentence begun on a page before, whether nothing listening
+    /// reads follows it on the page.
+    private func keepsPage(_ page: PageViewController, for sentence: ListeningMark, isExplicit: Bool) -> Bool {
+        let target = PageTarget.containing(chapter: sentence.chapterIndex, offset: sentence.utf16Range.lowerBound)
+        let holdsStart = page.shows(target, in: chapters)
+        guard let shown = page.shown, chapters[sentence.chapterIndex] === shown.chapter else { return holdsStart }
+        let range = shown.page.range
+        let fillsPage =
+            isExplicit && !holdsStart && sentence.utf16Range.lowerBound < range.lowerBound
+            && PageReveal.fillsPage(
+                shown.chapter.chapter.text.string.string as NSString, from: sentence.utf16Range.upperBound,
+                to: range.upperBound)
+        return PageReveal.keepsPage(
+            sentence: sentence.utf16Range, page: range, holdsStart: holdsStart, isExplicit: isExplicit, fillsPage: fillsPage)
     }
 
     /// The page shown holds the sentence's start (its first line may be behind the bars
@@ -150,6 +183,45 @@ extension PagedReaderController: ReaderSurface {
     var place: TextPosition? { anchor }
 
     var playPlace: ReaderPlayPlace? { anchor.map { ReaderPlayPlace(position: $0) } }
+}
+
+/// Whether a reveal of the listening sentence leaves the page shown (decisions 64, 118). Pure.
+enum PageReveal {
+    /// The page holds the sentence's start (`holdsStart`): no reveal turns. An explicit reveal
+    /// (Play, Read from Here, the headphones, Back to Listening Position) also stays on a page
+    /// the sentence fills from a page before (`fillsPage`: it holds the page's first character
+    /// and nothing listening reads follows it on the page), the one case where Play on a page
+    /// starts at a sentence begun on the page before, as no sentence starts on the page: it
+    /// reads that sentence from its start and turns no page back (owner: "the play should
+    /// start at the top line of the current page"). A sentence that only runs onto the page,
+    /// another one starting on it, is turned back to (decision 69: the text glides to the
+    /// listening sentence), and read-along's following always turns to where it starts.
+    /// - Parameters:
+    ///   - sentence: the sentence, in its chapter's offsets.
+    ///   - page: the page shown, in the same chapter.
+    ///   - fillsPage: nothing listening reads follows the sentence on the page (`fillsPage(_:from:to:)`).
+    static func keepsPage(
+        sentence: Range<Int>, page: Range<Int>, holdsStart: Bool, isExplicit: Bool, fillsPage: Bool
+    ) -> Bool {
+        if holdsStart { return true }
+        return isExplicit && fillsPage && sentence.lowerBound < page.lowerBound && sentence.upperBound > page.lowerBound
+    }
+
+    /// Only spaces, line breaks and pictures' placeholders (U+FFFC), which no sentence holds,
+    /// lie in `text` from `sentenceEnd` to `pageEnd` (UTF-16 offsets): no sentence starts on
+    /// the page after one ending at `sentenceEnd` (or running past the page).
+    static func fillsPage(_ text: NSString, from sentenceEnd: Int, to pageEnd: Int) -> Bool {
+        var index = max(sentenceEnd, 0)
+        let end = min(pageEnd, text.length)
+        while index < end {
+            let unit = text.character(at: index)
+            let isBlank =
+                unit == 0xFFFC || Unicode.Scalar(unit).map { CharacterSet.whitespacesAndNewlines.contains($0) } == true
+            guard isBlank else { return false }
+            index += 1
+        }
+        return true
+    }
 }
 
 /// When read-along may turn the pages (requests-6 decision 48), once no finger turns a page

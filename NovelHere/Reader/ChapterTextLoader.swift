@@ -178,11 +178,16 @@ final class ChapterTextLoader {
     /// The listening side's sentence that holds the STORED place `offset` of the chapter (a
     /// listening position as stored, decision 121): its range in the text shown now, and in
     /// the stored text. Nil for a chapter without sentences. A failure is not kept.
+    ///
+    /// By the listening side's one rule for a stored place
+    /// (`PreparedChapter.sentenceIndex(containingStored:)`), so the sentence is the one the
+    /// coordinator plays, marks and hands back for that place (decision 118: the sentence
+    /// Stop names comes back to the reader's Play as its stored start). Where a replacement
+    /// holds a sentence end, that start is the replacement's, which the shown text has in
+    /// the sentence before: the place's shown offset alone would find that one.
     func sentence(chapter index: Int, containingStored offset: Int) async throws(BookTextError) -> ChapterSentence? {
         let chapter = try await shown(index)
-        let place = chapter.offsets.shown(fromStored: offset)
-        guard let range = await Self.sentenceRange(in: chapter.content.text, containing: place) else { return nil }
-        return ChapterSentence(shown: range, stored: chapter.offsets.stored(fromShown: range))
+        return await Self.sentence(in: chapter.content.text, offsets: chapter.offsets, containingStored: offset)
     }
 
     /// The map between the chapter's text as the book shows it now and its stored text
@@ -422,6 +427,17 @@ final class ChapterTextLoader {
     private nonisolated static func sentenceRange(in text: String, containing offset: Int) async -> Range<Int>? {
         let sentences = SentenceSplitter().sentences(in: text)
         return sentences.index(containing: offset).map { sentences[$0].range }
+    }
+
+    /// `sentence(chapter:containingStored:)` over a chapter's shown text and its map.
+    @concurrent
+    nonisolated static func sentence(
+        in text: String, offsets: OffsetMap, containingStored offset: Int
+    ) async -> ChapterSentence? {
+        let shown = SentenceSplitter().sentences(in: text).map(\.range)
+        let stored = shown.map { offsets.stored(fromShown: $0) }
+        guard let index = PreparedChapter.sentenceIndex(inStoredRanges: stored, containingStored: offset) else { return nil }
+        return ChapterSentence(shown: shown[index], stored: stored[index])
     }
 
     @concurrent

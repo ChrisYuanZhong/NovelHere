@@ -361,6 +361,131 @@ import UIKit
         #expect(await start(place, page: nil, stopped: second) == 400)
     }
 
+    /// Decision 118: Stop then Play stays on the stopped sentence from any Play wherever it is
+    /// shown (`stoppedShown`: its first line inside the band, so Play's reveal leaves the text
+    /// or moves it on, never back), not only when it starts on the line the follow line
+    /// crosses now: the bars or the player's sheet may have moved that line since the Stop,
+    /// and at the strip's top or a jump's place there is no line. Never in the pages, which
+    /// start at the page's first sentence.
+    @Test func stopThenPlayKeepsTheStoppedSentenceWhereItIsShown() async {
+        // Sentences 300..<405, 405..<415, 415..<480, 480..<560; the follow line's line 480...499.
+        func sentence(_ offset: Int) -> Range<Int>? {
+            [300..<405, 405..<415, 415..<480, 480..<560].first { $0.contains(offset) }
+        }
+        func at(_ offset: Int) -> TextPosition { TextPosition(chapterIndex: 1, utf16Offset: offset) }
+        let line = ReaderPlayPlace(position: at(480), line: 480...499)
+        let stopped = at(415)
+        func start(_ play: ReaderPlayPlace, page: ClosedRange<Int>? = nil, shown: Bool) async -> TextPosition {
+            await ReaderPlayStart.start(play, page: page, stopped: stopped, stoppedShown: shown) { sentence($0) }
+        }
+        // Not on the line (the bars moved the follow line since), shown: the stopped sentence,
+        // not the next one.
+        #expect(await start(line, shown: true) == stopped)
+        // Not shown (above the band, or past it): the line's sentence.
+        #expect(await start(line, shown: false) == at(480))
+        // The strip's top, or a jump's place kept while the text has not moved (no line): the
+        // stopped sentence when shown, else the place. A jump forgets an older sentence, so
+        // one kept there was stopped after listening from the jump.
+        let top = ReaderPlayPlace(position: at(300))
+        #expect(await start(top, shown: true) == stopped)
+        #expect(await start(top, shown: false) == at(300))
+        // The pages: the page's first sentence that starts on it, whatever was stopped.
+        let page = ReaderPlayPlace(position: at(450))
+        #expect(await start(page, page: 400...600, shown: true) == at(405))
+    }
+
+    /// Decisions 93 and 118: a sentence holding the follow line's line that began above the
+    /// band's lines (`ReaderPlayPlace.band`) gives way to the next one when that starts in the
+    /// band; one begun in the band, or with no next one in the band, stays; with no band (the
+    /// strip's top) or a sentence starting on the line, nothing changes.
+    @Test func aSentenceBegunAboveTheBandGivesWayToTheNextOne() async {
+        func at(_ offset: Int) -> TextPosition { TextPosition(chapterIndex: 2, utf16Offset: offset) }
+        func start(line: ClosedRange<Int> = 100...160, band: ClosedRange<Int>?, _ sentences: [Range<Int>]) async -> Int {
+            let play = ReaderPlayPlace(position: at(line.lowerBound), line: line, band: band)
+            let found = await ReaderPlayStart.start(play, page: nil) { offset in
+                sentences.first { $0.upperBound > offset }
+            }
+            return found.utf16Offset
+        }
+        #expect(await start(band: 90...300, [80..<200, 200..<250]) == 200)
+        #expect(await start(band: 70...300, [80..<200, 200..<250]) == 100)
+        #expect(await start(band: 90...199, [80..<200, 200..<250]) == 100)
+        #expect(await start(band: 90...300, [80..<200]) == 100)
+        #expect(await start(band: nil, [80..<200, 200..<250]) == 100)
+        // A sentence starting on the line, or one begun above ending on it: unchanged.
+        #expect(await start(band: 90...300, [80..<100, 100..<200, 200..<250]) == 100)
+        #expect(await start(band: 90...300, [80..<130, 130..<200]) == 130)
+    }
+
+    /// How the model puts the book on a surface (`ReaderModel.showPlace`): the reader's place
+    /// where the book opens or the page turn changed is shown as no jump
+    /// (`showReadingPlace`, decision 118), never as one (`show`); the listening sentence the
+    /// book opens at is revealed as Play reveals it.
+    @Test func theOpeningsPlaceIsNoJump() {
+        let place = TextPosition(chapterIndex: 3, utf16Offset: 120)
+        let mark = ListeningMark(chapterIndex: 3, utf16Range: 100..<140, isActive: true)
+        #expect(ReaderPlaceShowing.choose(reveals: false, listening: mark, place: place) == .place(place))
+        #expect(ReaderPlaceShowing.choose(reveals: true, listening: mark, place: place) == .listening(mark))
+        #expect(ReaderPlaceShowing.choose(reveals: true, listening: nil, place: place) == .place(place))
+        #expect(ReaderPlaceShowing.choose(reveals: false, listening: nil, place: nil) == nil)
+        let surface = RecordingSurface()
+        ReaderPlaceShowing.place(place).show(on: surface)
+        #expect(surface.calls == ["showReadingPlace 3:120"])
+        let revealed = RecordingSurface()
+        ReaderPlaceShowing.listening(mark).show(on: revealed)
+        #expect(revealed.calls == ["reveal 3:100 explicit"])
+    }
+
+    /// The end of the book keeps no stopped sentence (decision 91: a play after it never
+    /// starts at its last sentence); any other Stop keeps the one the coordinator said it
+    /// stopped at, else the sentence the reader still marks (decision 118).
+    @Test func theEndKeepsNoStoppedSentence() {
+        let listening = TextPosition(chapterIndex: 1, utf16Offset: 40)
+        let kept = TextPosition(chapterIndex: 1, utf16Offset: 60)
+        let stop = ListeningStop(bookID: bookID, id: 1, isEnd: false)
+        let end = ListeningStop(bookID: bookID, id: 2, isEnd: true)
+        #expect(StoppedSentence.after(stop, listening: listening, kept: kept) == kept)
+        #expect(StoppedSentence.after(stop, listening: listening, kept: nil) == listening)
+        #expect(StoppedSentence.after(stop, listening: nil, kept: nil) == nil)
+        #expect(StoppedSentence.after(end, listening: listening, kept: kept) == nil)
+        #expect(StoppedSentence.after(end, listening: listening, kept: nil) == nil)
+    }
+
+    /// Decisions 118, 121: the sentence Stop names by its stored start is the one the reader
+    /// finds for that place, also where a replacement holds a sentence end (the second
+    /// sentence's stored start is the replacement's, which the shown text has in the first).
+    @Test func theStoppedSentenceIsFoundByTheListeningSidesRule() async {
+        // Stored "天色渐渐暗了下来。他推开门走进了院子。", with 下来。他推 (6..<11) shown as 下去。她拉.
+        let shown = "天色渐渐暗了下去。她拉开门走进了院子。"
+        let map = OffsetMap(replacing: [(stored: 6..<11, shownLength: 5)], storedLength: 19)
+        let first = ChapterSentence(shown: 0..<9, stored: 0..<11)
+        let second = ChapterSentence(shown: 9..<19, stored: 6..<19)
+        func sentence(_ stored: Int) async -> ChapterSentence? {
+            await ChapterTextLoader.sentence(in: shown, offsets: map, containingStored: stored)
+        }
+        #expect(await sentence(0) == first)
+        #expect(await sentence(5) == first)
+        // The second sentence's own stored start, and every place of it.
+        #expect(await sentence(6) == second)
+        #expect(await sentence(10) == second)
+        #expect(await sentence(18) == second)
+        #expect(await sentence(100) == second)
+        #expect(await ChapterTextLoader.sentence(in: "", offsets: .identity(length: 0), containingStored: 0) == nil)
+        // Shown as stored: the sentence that holds the place.
+        let plain = OffsetMap.identity(length: 19)
+        #expect(
+            await ChapterTextLoader.sentence(in: "天色渐渐暗了下来。他推开门走进了院子。", offsets: plain, containingStored: 9)
+                == ChapterSentence(shown: 9..<19, stored: 9..<19))
+    }
+
+    /// Decision 121: a start found while the book's text changed, or while a change is being
+    /// laid out, is found again (`ReaderModel.coordinatorPlayStart`).
+    @Test func aStartFoundAcrossAChangeOfTheTextIsFoundAgain() {
+        #expect(ReaderPlayStart.holds(foundIn: 3, textNow: 3, isRefreshing: false))
+        #expect(!ReaderPlayStart.holds(foundIn: 3, textNow: 4, isRefreshing: false))
+        #expect(!ReaderPlayStart.holds(foundIn: 3, textNow: 3, isRefreshing: true))
+    }
+
     /// C6 with the reader's place mid-page (a search hit, a bookmark, a new layout or a switch
     /// from Scroll keeps it where it was put): still the first sentence that starts on the
     /// page, never the sentence after the one holding the place.
@@ -433,4 +558,41 @@ import UIKit
         #expect(changes.count == 1)
         #expect(ListeningMark.shown(in: parts, bookID: "book", stored: nil)?.utf16Range == 60..<70)
     }
+}
+
+/// A surface that records what the model asks of it (`ReaderPlaceShowing`), and does nothing.
+private final class RecordingSurface: ReaderSurface {
+    var calls: [String] = []
+
+    func setStyle(_ style: ReaderTextStyle) {}
+    func setBackground(_ color: UIColor, picture: UIImage?) {}
+    func show(_ position: TextPosition, mark: Range<Int>?) {
+        calls.append("show \(position.chapterIndex):\(position.utf16Offset)")
+    }
+    func showReadingPlace(_ position: TextPosition) {
+        calls.append("showReadingPlace \(position.chapterIndex):\(position.utf16Offset)")
+    }
+    func reveal(_ sentence: ListeningMark, as kind: Reveal) {
+        calls.append("reveal \(sentence.chapterIndex):\(sentence.utf16Range.lowerBound) \(kind.isExplicit ? "explicit" : "follow")")
+    }
+    func paintListening(_ sentence: ListeningMark?) {}
+    func isShowing(_ sentence: ListeningMark) -> Bool { false }
+    func startsOnScreen(_ sentence: ListeningMark) -> Bool { false }
+    func revealMoves(_ sentence: ListeningMark) -> Bool { true }
+    func playsStoppedSentence(_ sentence: ListeningMark) -> Bool { false }
+    func shownChapter(_ index: Int) -> ReaderChapter? { nil }
+    func textChanged(at place: TextPosition) {}
+    func playerSheetMoved() {}
+    func keyboardMove(forward: Bool) -> Bool { false }
+    var isMenuUp: Bool { false }
+    var showsPages: Bool { false }
+    var place: TextPosition? { nil }
+    var playPlace: ReaderPlayPlace? { nil }
+    func setChrome(_ chrome: ReaderChrome) {}
+    func releaseMemory() {}
+    func memoryReturned() {}
+    func scrubSpan() -> ScrubSpan? { nil }
+    func beginScrub() {}
+    func scrub(to position: Double) {}
+    func endScrub(moved: Bool) {}
 }

@@ -54,11 +54,15 @@ final class ReaderModel {
     /// (decision 68).
     private(set) var stored = StoredListening()
     /// Where the sentence listening was at began when it last stopped in this book while this
-    /// reader showed it (any Stop in the app), until the user moves the text or this reader
-    /// plays: the reader's Play starts there when it starts on the follow line's line, so Stop
-    /// then Play stays on the same sentence (decision 93, `ReaderPlayStart`). In memory only,
-    /// and a place of the text shown (it is compared with the line on screen): a change of
-    /// the book's text drops it (decision 121).
+    /// reader showed it (any Stop in the app: the coordinator tells it, `coordinatorPlayStart`;
+    /// not the end of the book), until the user moves the text or audio starts again: every
+    /// Play of the book (decision 118) starts there when it starts on the follow line's line
+    /// or Play's reveal of it would leave the text where it is, so Stop then Play stays on the
+    /// same sentence from any Play (decision 93, `ReaderPlayStart`). A Play that fails keeps
+    /// it. In memory only, and a place of the STORED text (decision 121), as the coordinator
+    /// hands it and takes it back: Play finds the sentence that holds it in the text shown
+    /// (`playStart`), where it is compared with the line on screen. A change of the book's
+    /// text drops it: the text was laid out again since.
     @ObservationIgnored var stoppedSentence: TextPosition?
     var playbackError: PlaybackError?
     /// A selection to look up (查询), presented by the page.
@@ -111,6 +115,9 @@ final class ReaderModel {
     /// (`playerWillOpen`, `PlayerRevealTiming`), and the wait that makes it.
     @ObservationIgnored var playerReveal = PlayerRevealTiming()
     @ObservationIgnored var playerRevealTask: Task<Void, Never>?
+    /// The wait for the readable band to settle after the bars or the player's sheet moved,
+    /// or the scrolling text left its strip's top (`playStartMayHaveMoved`).
+    @ObservationIgnored var playStartSettleTask: Task<Void, Never>?
     @ObservationIgnored private var following: Task<Void, Never>?
     /// Follows the library's changes of the book's shown text, and the one loop that lays
     /// the reader out again after them (`ReaderModel+TextChange`).
@@ -190,6 +197,7 @@ final class ReaderModel {
         textRefresh?.cancel()
         pictureLoad?.cancel()
         playerRevealTask?.cancel()
+        playStartSettleTask?.cancel()
         #if DEBUG
         Self.logger.debug("Reader model released")
         #endif
@@ -241,12 +249,17 @@ final class ReaderModel {
     /// read since (`ReaderOpening`), keeping the reading progress where it was read to when
     /// that is the later (`ReadingProgressKeeper`); else at its reading position, nothing
     /// marked; else at the start. The bookmarks and the changes of the book's text are
-    /// followed from here until the reader closes.
+    /// followed from here until the reader closes. From here every play of this book with no
+    /// listening position starts where this reader's Play would (decision 118): the
+    /// coordinator asks it (`coordinatorPlayStart`) until another reader shows a book or it
+    /// closes (`setReaderBook`); once this model is gone it gives none.
     ///
     /// Every position the facade and the coordinator give is a place of the stored text
     /// (decision 121): it becomes a place of the shown text once its chapter is read, with
     /// that chapter's map (the read the surface then sets the text from).
     private func open() async {
+        app.services.coordinator.setReaderPlayStart(
+            { [weak self] stoppedAt in await self?.coordinatorPlayStart(stoppedAt: stoppedAt) }, bookID: bookID)
         followBookmarks()
         // Before any chapter is read: no change of the text falls between a read and this.
         followTextChanges(await app.services.library.changes())
@@ -349,13 +362,16 @@ final class ReaderModel {
             mark, isOpenHere: app.playing.book?.bookID == bookID, hasPosition: app.playing.hasListeningPosition)
     }
 
-    /// Listening stopped in this book (any Stop in the app, decision 68): no mark, no
-    /// prompt, read-along off, the headphones' reveal dropped. Sets nil itself, never from
-    /// the mirror. The reading progress stays (a held one until the next move of the text),
-    /// and the sentence it stopped at is kept for the reader's Play (`stoppedSentence`).
-    func listeningStopped() {
-        // The mirror may have dropped the mark first: then the reader's own Stop kept it.
-        if let listening { stoppedSentence = listening.start }
+    /// Listening stopped in this book (any Stop in the app, decision 68, or the end of the
+    /// book, decision 91): no mark, no prompt, read-along off, the headphones' reveal
+    /// dropped. Sets nil itself, never from the mirror. The reading progress stays (a held one
+    /// until the next move of the text), and the sentence it stopped at is kept for the next
+    /// Play (`stoppedSentence`), but none at the end (`StoppedSentence`).
+    func listeningStopped(_ stop: ListeningStop) {
+        // The coordinator handed the sentence it stopped at to the Play start, or the reader's
+        // own Stop kept it, while the mirror may have dropped the mark first. Each in the
+        // stored text (decision 121).
+        stoppedSentence = StoppedSentence.after(stop, listening: listening?.storedStart, kept: stoppedSentence)
         stored.stopped()
         readAlong = ReadAlong()
         disarmPlayerReveal(because: "listening stopped")
@@ -398,16 +414,12 @@ final class ReaderModel {
 
     /// The listening sentence when the book opens there (`revealNext`, once), which the text
     /// then follows (decision 64), else the reader's place: a switch among the page turns
-    /// keeps the place.
+    /// keeps the place. Neither is a jump for Play (`showReadingPlace`, decision 118).
     private func showPlace(on surface: any ReaderSurface) {
-        let reveals = revealNext
+        let showing = ReaderPlaceShowing.choose(reveals: revealNext, listening: listening, place: place)
         revealNext = false
-        if reveals, let listening {
-            readAlong.engage()
-            surface.reveal(listening, as: .explicit)
-        } else if let place {
-            surface.show(place, mark: nil)
-        }
+        if case .listening? = showing { readAlong.engage() }
+        showing?.show(on: surface)
         surface.paintListening(listening)
     }
 
@@ -520,15 +532,11 @@ final class ReaderModel {
         progress.rested(at: stored, isAudible: isPlayingHere)
         self.progress = progress
         saveReadingPosition(progress.place)
-        // Where a play starts while the book has no listening position, from any control
-        // (requests-5 decision 38), and where such a book sits (decision 68): open for
-        // listening that way, it moves there at each rest (C13, nothing written), so the
-        // player over the text shows the place read to.
-        let coordinator = app.services.coordinator
-        coordinator.setReadingPlace(progress.place, bookID: bookID)
-        if ReaderBookOpen.decide(snapshot: coordinator.snapshot, readerBookID: bookID) == .refreshPlace {
-            Task { await coordinator.placeAtReadingPlace() }
-        }
+        // The reading progress, which the players' Stop over the reader and the end write
+        // (decision 68), and where a play starts when this reader gives no start of its own
+        // (requests-5 decision 38).
+        app.services.coordinator.setReadingPlace(progress.place, bookID: bookID)
+        refreshUnheardPlace()
         #if DEBUG
             ReturnBench.startIfAsked(self)
             startFakePlayerSheetIfAsked()
@@ -549,6 +557,36 @@ final class ReaderModel {
         surface?.setChrome(chrome)
         // The bars came or went: what they cover is not on screen (requests-6 decision 54).
         updateListeningOnScreen()
+        playStartMayHaveMoved()
+    }
+
+    /// The open book with no listening position sits where a play would start (decision 68),
+    /// which is where this reader's Play would (decision 118): open for listening that way, it
+    /// moves there (C13, nothing written), so the player over the text and Where Am I show
+    /// where Play will start. At each rest and once the band settles (`playStartMayHaveMoved`).
+    func refreshUnheardPlace() {
+        guard phase == .reading else { return }
+        let coordinator = app.services.coordinator
+        if ReaderBookOpen.decide(snapshot: coordinator.snapshot, readerBookID: bookID) == .refreshPlace {
+            Task { await coordinator.placeAtReadingPlace() }
+        }
+    }
+
+    /// In the scrolling text, where Play starts may have moved without a rest: the bars, or
+    /// the player's sheet over the text, came, went or moved (the follow line moves with the
+    /// readable band, `ReadableBand`, `SheetCover`), or a chapter joined above the text at the
+    /// strip's top, as after the book's opening (`ScrollPlayStart.leftStripTop`). Once nothing
+    /// has changed for `PlayerRevealTiming.settle`, the open book sits there again
+    /// (`refreshUnheardPlace`); not while the user moves the text, whose rest does it.
+    func playStartMayHaveMoved() {
+        guard surface?.showsPages == false else { return }
+        playStartSettleTask?.cancel()
+        playStartSettleTask = Task { [weak self] in
+            try? await Task.sleep(for: PlayerRevealTiming.settle)
+            guard !Task.isCancelled, let self, !readAlong.isUserMoving else { return }
+            playStartSettleTask = nil
+            refreshUnheardPlace()
+        }
     }
 
     /// Lets go of what can be made again (PLAN 7: "release decoded audio and images" once
