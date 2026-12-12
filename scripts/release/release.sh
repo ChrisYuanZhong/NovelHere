@@ -20,8 +20,9 @@
 # - Before anything is exported, the archive is checked: its team and bundle ID, the app's
 #   bundle ID, version, build and signing team, its binary (check-binary.sh: no coverage
 #   counters, no DEBUG-only code), its App Intents text (check-intents.py: no description
-#   says "Siri", which App Store Connect refuses in processing, after the upload) and its
-#   privacy manifest (check-privacy.py: every required-reason API the binary uses is declared).
+#   says Siri, iPhone or Apple, which App Store Connect refuses in processing, after the
+#   upload) and its privacy manifest (check-privacy.py: every required-reason API the binary
+#   uses is declared, with reasons Apple lists for it).
 # - --upload: uploads with the account signed in to Xcode, then tags v<version>-build<N>
 #   (a local tag; push it yourself). Any run is refused when that tag exists or that build's
 #   folder holds an upload: App Store Connect takes each build number once.
