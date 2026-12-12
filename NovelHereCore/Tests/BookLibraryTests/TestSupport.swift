@@ -299,7 +299,7 @@ struct LibraryFixture {
 
     init(
         cacheBudgetBytes: Int = BookLibrary.defaultCacheBudgetBytes, ruleSource: (any ReplacementRuleSource)? = nil,
-        replacementBudget: Duration = BookLibrary.defaultReplacementBudget
+        concurrentReplacements: Int = BookLibrary.defaultConcurrentReplacements
     ) throws {
         directory = try TemporaryDirectory()
         dates = ManualDateSource(Self.start)
@@ -309,7 +309,7 @@ struct LibraryFixture {
         audio = TestAudioRemover()
         library = BookLibrary(
             root: directory.books, catalog: catalog, rules: ruleSource ?? rules, audio: audio, dates: dates,
-            cacheBudgetBytes: cacheBudgetBytes, replacementBudget: replacementBudget)
+            cacheBudgetBytes: cacheBudgetBytes, concurrentReplacements: concurrentReplacements)
     }
 
     var root: URL { directory.books }
@@ -317,11 +317,11 @@ struct LibraryFixture {
     /// Another library on the same root and rows, with empty caches: the next launch.
     func relaunched(
         cacheBudgetBytes: Int = BookLibrary.defaultCacheBudgetBytes,
-        replacementBudget: Duration = BookLibrary.defaultReplacementBudget
+        concurrentReplacements: Int = BookLibrary.defaultConcurrentReplacements
     ) -> BookLibrary {
         BookLibrary(
             root: directory.books, catalog: catalog, rules: rules, audio: audio, dates: dates,
-            cacheBudgetBytes: cacheBudgetBytes, replacementBudget: replacementBudget)
+            cacheBudgetBytes: cacheBudgetBytes, concurrentReplacements: concurrentReplacements)
     }
 
     func write(_ data: Data, named name: String) throws -> URL {

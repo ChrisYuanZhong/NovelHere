@@ -492,7 +492,7 @@ extension PlaybackCoordinator {
         guard let book else { throw .noBookOpen }
         if let chapter = book.chapters[index] { return chapter }
         do throws(BookTextError) {
-            let chapter = try await dependencies.bookText.chapter(bookID: book.bookID, index: index)
+            let chapter = try await readChapter(bookID: book.bookID, index: index)
             self.book?.hold(chapter)
             placeTextAnchor(in: chapter)
             return chapter

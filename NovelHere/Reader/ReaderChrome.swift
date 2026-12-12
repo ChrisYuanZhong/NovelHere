@@ -29,3 +29,14 @@ struct ReaderChrome: Equatable {
     /// go, and under the button. Bars that stay leave it room above them.
     var hidesFooter: Bool { (barsShown && !barsPinned) || returnButtonShown }
 }
+
+/// When the reader's bars come without a tap asking for them.
+enum ReaderControls {
+    /// While the book has not opened because its first chapter waits for the book's text
+    /// replacements (decision 121). A rule has no time limit, and one that never ends would
+    /// leave only a spinner: the bars bring Close and the contents sheet, where the rule is
+    /// turned off, changed or removed, which ends the wait.
+    static func areOfferedWhileOpening(phase: ReaderModel.Phase, isApplyingReplacements: Bool) -> Bool {
+        phase == .opening && isApplyingReplacements
+    }
+}

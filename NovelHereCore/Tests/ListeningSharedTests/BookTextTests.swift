@@ -116,7 +116,7 @@ import TTSPlanning
         #expect(!chapter.sentences.map(\.ttsText).joined().contains("花园"))
         #expect(chapter.titleSentences == 0..<1)
         // The same as preparing the shown chapter with the book's pipeline.
-        let replaced = TextReplacer(rules: rules, bookID: "b").apply(to: Self.content).chapter
+        let replaced = TextReplacer(rules: rules, bookID: "b").apply(to: Self.content)
         let again = PreparedChapter(
             bookID: "b", index: 3, shown: replaced, textHash: "h", pipeline: PreparedChapter.pipeline(rules: rules, bookID: "b"))
         #expect(again.sentences == chapter.sentences)

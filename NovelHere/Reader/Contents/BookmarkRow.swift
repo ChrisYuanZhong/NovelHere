@@ -89,32 +89,64 @@ struct BookmarkRow: View {
 /// so the rows on screen need a few chapters at a time: the last `kept` stay. A chapter that
 /// cannot be read is not kept. Each is read as the book shows it, with its map
 /// (`BookLibrary.shownChapter`, decision 121); the reads of another text version go.
+///
+/// A read goes on only while a row waits for it (`Awaiters`): a chapter waits for the
+/// book's replacements without a time limit, so one whose rows all went (scrolled away, the
+/// sheet closed) is canceled, and the library stops matching for it.
 final class BookmarkChapters {
+    private typealias Read = Task<ShownChapter?, Never>
+
     static let kept = 4
-    private var reads: [Int: Task<ShownChapter?, Never>] = [:]
+    private var reads: [Int: Read] = [:]
     /// Least recently used first.
     private var order: [Int] = []
+    /// The reads not finished, and the rows waiting for each.
+    private var unfinished: Set<Read> = []
+    private var awaiters = Awaiters<Read>()
     /// The reader's `textVersion` the reads were made under.
     private var textVersion = 0
 
     func chapter(_ index: Int, of bookID: String, in library: BookLibrary, textVersion: Int) async -> ShownChapter? {
         if textVersion != self.textVersion {
             self.textVersion = textVersion
+            for read in unfinished { read.cancel() }
+            unfinished = []
             reads = [:]
             order = []
         }
-        let read = reads[index] ?? Task {
-            try? await library.shownChapter(bookID: bookID, index: index)
+        let read: Read
+        if let kept = reads[index] {
+            read = kept
+        } else {
+            read = Task { try? await library.shownChapter(bookID: bookID, index: index) }
+            unfinished.insert(read)
+            reads[index] = read
         }
-        reads[index] = read
         order.removeAll { $0 == index }
         order.append(index)
         while order.count > Self.kept { reads[order.removeFirst()] = nil }
-        let chapter = await read.value
+        let token = awaiters.join(read)
+        let chapter = await withTaskCancellationHandler {
+            await read.value
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.left(read, token: token, chapter: index) }
+        }
+        _ = awaiters.leave(read, token: token)
+        unfinished.remove(read)
         if chapter == nil, reads[index] == read {
             reads[index] = nil
             order.removeAll { $0 == index }
         }
         return chapter
+    }
+
+    /// A row's task was canceled: a read not finished that no row waits for is given up.
+    private func left(_ read: Read, token: Int, chapter index: Int) {
+        guard awaiters.leave(read, token: token), unfinished.remove(read) != nil else { return }
+        read.cancel()
+        if reads[index] == read {
+            reads[index] = nil
+            order.removeAll { $0 == index }
+        }
     }
 }

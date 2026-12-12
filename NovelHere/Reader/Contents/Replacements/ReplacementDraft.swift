@@ -183,7 +183,7 @@ nonisolated struct ReplacementDraft: Hashable, Sendable {
     /// not asked here at all (`check`).
     ///
     /// Bounded: an expression still matching after 50 ms, or whose task was canceled, is
-    /// left to the library's count, which has its own time limit.
+    /// left undecided, which does not keep it from being saved.
     static func findsOnlyNothing(_ pattern: String, kind: Kind) -> Bool {
         // As the library compiles it (`ReplacementRule.regexOptions`): a text rule sees a
         // whole chapter, where ^ and $ stand for each line's start and end.

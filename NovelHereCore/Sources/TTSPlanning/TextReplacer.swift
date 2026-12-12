@@ -29,7 +29,8 @@ import Foundation
 ///   altered: a stored text that is not in that form keeps its own spacing away from the
 ///   edits. A chapter may be left with no text at all.
 ///
-/// Pure and deterministic, except that a regex may be given a time budget.
+/// Pure and deterministic. No rule is ever left out for being slow (decision 121): every
+/// one is applied in full, however long it takes.
 public struct TextReplacer: Sendable {
     private let rules: [CompiledRule]
 
@@ -44,17 +45,7 @@ public struct TextReplacer: Sendable {
     /// True when no rule applies: every chapter is shown as stored.
     public var isEmpty: Bool { rules.isEmpty }
 
-    /// The rules applied, in order.
-    public var ruleIDs: [UUID] { rules.map(\.id) }
-
     /// The shown chapter of `stored`.
-    ///
-    /// - `skipping`: rules left out (those the library found too slow for this book).
-    /// - `budget`: the time each regex rule may spend matching in this chapter, counted as
-    ///   the time the rule itself runs (`MatchingBudget`), so that a suspended app or a
-    ///   thread kept waiting costs a rule nothing; nil is no limit. A rule that runs out
-    ///   changes nothing in the chapter and is returned in `stalled`; the other rules still
-    ///   apply.
     ///
     /// When nothing matches, the result is `stored` itself with an identity map.
     ///
@@ -64,47 +55,38 @@ public struct TextReplacer: Sendable {
     /// A picture inside a match goes with it, also from a capture the template writes back.
     /// The title is not replaced.
     ///
-    /// Runs to its end whatever happens to the task: a chapter is made for everyone who
-    /// asks for it. `applyUnlessCancelled` is for work only its caller waits for.
-    public func apply(
-        to stored: ChapterContent, skipping: Set<UUID> = [], budget: Duration? = nil
-    ) -> (chapter: ShownChapter, stalled: Set<UUID>) {
-        do {
-            return try apply(to: stored, skipping: skipping, limit: MatchingLimit(budget: budget))
-        } catch {
-            // Not reached: without `stopsWhenCancelled` nothing is given up.
-            return (ShownChapter(stored: stored), [])
-        }
+    /// Runs to its end whatever happens to the task, and has no time limit: with a pattern
+    /// that backtracks without end it does not return. `applyUnlessCancelled` is for
+    /// whoever must be able to give the work up.
+    public func apply(to stored: ChapterContent) -> ShownChapter {
+        // Not nil: without `stoppingWhenCancelled` nothing is given up.
+        apply(to: stored, stoppingWhenCancelled: false) ?? ShownChapter(stored: stored)
     }
 
     /// `apply`, given up when the current task is canceled (decision 121): between two
-    /// rules, and inside a regex rule wherever its budget is checked. For the rule editor's
-    /// count, whose question is dropped whenever the user types on.
-    public func applyUnlessCancelled(
-        to stored: ChapterContent, skipping: Set<UUID> = [], budget: Duration? = nil
-    ) throws(CancellationError) -> (chapter: ShownChapter, stalled: Set<UUID>) {
-        try apply(to: stored, skipping: skipping, limit: MatchingLimit(budget: budget, stopsWhenCancelled: true))
+    /// rules, and inside a regex rule wherever the expression reports its progress. This is
+    /// the way out of a rule that takes too long, as there is no time limit: the library
+    /// cancels a chapter it is making when the book's rules change, and the rule editor its
+    /// count whenever the user types on.
+    public func applyUnlessCancelled(to stored: ChapterContent) throws(CancellationError) -> ShownChapter {
+        guard let shown = apply(to: stored, stoppingWhenCancelled: true) else { throw CancellationError() }
+        return shown
     }
 
-    private func apply(
-        to stored: ChapterContent, skipping: Set<UUID>, limit: MatchingLimit
-    ) throws(CancellationError) -> (chapter: ShownChapter, stalled: Set<UUID>) {
+    /// Nil when given up.
+    private func apply(to stored: ChapterContent, stoppingWhenCancelled: Bool) -> ShownChapter? {
         let storedUnits = Array(stored.text.utf16)
         var splice = Splice(units: storedUnits)
-        var stalled: Set<UUID> = []
-        for rule in rules where !skipping.contains(rule.id) {
-            // A literal rule is not timed and so never asks: asked here, once per rule.
-            if limit.stopsWhenCancelled, Task.isCancelled { throw CancellationError() }
-            let result = rule.matches(in: splice.units, limit: limit)
-            guard let matches = result.matches else {
-                if result.end == .cancelled { throw CancellationError() }
-                stalled.insert(rule.id)
-                continue
+        for rule in rules {
+            // A literal rule never asks: asked here, once per rule.
+            if stoppingWhenCancelled, Task.isCancelled { return nil }
+            guard let matches = rule.matches(in: splice.units, stoppingWhenCancelled: stoppingWhenCancelled) else {
+                return nil
             }
             // Only what a match changes: one that writes its own text gives nothing here.
             splice.replace(matches)
         }
-        guard splice.hasReplacements else { return (ShownChapter(stored: stored), stalled) }
+        guard splice.hasReplacements else { return ShownChapter(stored: stored) }
         // Spaces first: the blank paragraphs are judged by what is left of each paragraph.
         splice.replace(
             Self.strandedSpaces(in: splice.units, edits: splice.replacedRanges)
@@ -127,7 +109,7 @@ public struct TextReplacer: Sendable {
             moved.utf16Offset = offsets.shown(fromStored: attachment.utf16Offset)
             return moved
         }
-        return (ShownChapter(content: content, offsets: offsets), stalled)
+        return ShownChapter(content: content, offsets: offsets)
     }
 
     /// How many times `rule` matches in `text`, as `apply` counts matches for a text rule
@@ -135,24 +117,23 @@ public struct TextReplacer: Sendable {
     /// "N matches in this chapter". A pronunciation rule is counted over the whole text with
     /// its own options, which is close to, not exactly, what it replaces sentence by sentence
     /// in the TTS text. Whether the rule is enabled does not matter. 0 for a rule that fails
-    /// validation; nil when a regex had run for `budget` and was still matching (see `apply`
-    /// for how that time is counted).
-    public static func matchCount(of rule: ReplacementRule, in text: String, budget: Duration? = nil) -> Int? {
+    /// validation. Runs to its end, without a time limit, as `apply` does.
+    public static func matchCount(of rule: ReplacementRule, in text: String) -> Int {
         guard let compiled = CompiledRule(rule) else { return 0 }
-        return compiled.matchCount(in: Array(text.utf16), limit: MatchingLimit(budget: budget)).count
+        return compiled.matchCount(in: Array(text.utf16), stoppingWhenCancelled: false) ?? 0
     }
 
     /// `matchCount`, given up when the current task is canceled (decision 121; see
     /// `applyUnlessCancelled`).
     public static func matchCountUnlessCancelled(
-        of rule: ReplacementRule, in text: String, budget: Duration? = nil
-    ) throws(CancellationError) -> Int? {
+        of rule: ReplacementRule, in text: String
+    ) throws(CancellationError) -> Int {
         guard let compiled = CompiledRule(rule) else { return 0 }
         if Task.isCancelled { throw CancellationError() }
-        let result = compiled.matchCount(
-            in: Array(text.utf16), limit: MatchingLimit(budget: budget, stopsWhenCancelled: true))
-        if result.end == .cancelled { throw CancellationError() }
-        return result.count
+        guard let count = compiled.matchCount(in: Array(text.utf16), stoppingWhenCancelled: true) else {
+            throw CancellationError()
+        }
+        return count
     }
 
     // MARK: - What a rule writes

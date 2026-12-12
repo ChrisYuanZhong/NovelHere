@@ -107,6 +107,7 @@ struct IntentDiagnosticLineTests {
             (.playback(.bookUnavailable(.textUnavailable)), .textUnavailable, nil),
             (.playback(.bookUnavailable(.storage)), .storage, nil),
             (.playback(.bookUnavailable(.resourceNotFound)), .resourceNotFound, nil),
+            (.playback(.bookUnavailable(.replacementsUnfinished)), .replacementsUnfinished, nil),
             (.playback(.sessionActivationFailed(code: 7)), .sessionActivationFailed, 7),
             (.playback(.renderer(.graphUnavailable(code: 8))), .graphUnavailable, 8),
             (.playback(.renderer(.engineStartFailed(code: 9))), .engineStartFailed, 9),

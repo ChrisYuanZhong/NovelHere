@@ -11,7 +11,6 @@ import TTSPlanning
 /// - Edit shows the handles: a rule is dragged within its own section. A swipe removes it,
 ///   after a confirmation.
 /// - Each section ends with its Add row.
-/// - A rule the library left out of the book because it took too long says so in its row.
 /// - The question mark opens the guide; its Try This opens the editor with the example.
 ///
 /// Every change is applied at once (`BookReplacements`): the book under the sheet lays out
@@ -89,7 +88,6 @@ struct ReplacementList: View {
             tried = Self.tried(tried, guideShows: isShowing)
         }
         .task { await replacements.follow(bookID: bookID, services: model.services) }
-        .task { await replacements.followStalls(bookID: bookID, services: model.services) }
         .onChange(of: replacements.rules.isEmpty) { _, isEmpty in
             if isEmpty { editMode = .inactive }
         }
@@ -133,7 +131,7 @@ struct ReplacementList: View {
 
     private func row(_ rule: ReplacementRule) -> some View {
         ReplacementRow(
-            rule: rule, isStalled: replacements.stalled.contains(rule.id),
+            rule: rule,
             isEnabled: Binding(get: { rule.isEnabled }, set: { replacements.setEnabled($0, rule) }),
             onEdit: { editing = .edit(rule) },
             onMoveUp: replacements.canMove(rule, up: true) ? { replacements.move(rule, up: true) } : nil,

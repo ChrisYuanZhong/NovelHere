@@ -1263,6 +1263,17 @@
         }
       }
     },
+    "Applying replacements…" : {
+      "comment" : "Reader: shown with a spinner while a chapter's text waits for the book's text replacements for more than about a second (rules have no time limit).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在应用替换…"
+          }
+        }
+      }
+    },
     "Are you sure you want to discard your changes?" : {
       "comment" : "Voice editor: Back with unsaved changes asks this in a small popover from the back button, as iOS Contacts does (decision 46).",
       "localizations" : {
@@ -10547,6 +10558,17 @@
         }
       }
     },
+    "Slow Expressions" : {
+      "comment" : "Replacement guide: an entry's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "很慢的表达式"
+          }
+        }
+      }
+    },
     "Slower" : {
       "localizations" : {
         "en" : {
@@ -10580,13 +10602,13 @@
         }
       }
     },
-    "Some expressions take very long on a long chapter. The editor doesn't save one that does, and a rule that turns out too slow for a book is left out and marked in the list. Say more exactly what to find: fixed words at the start and the end help most." : {
-      "comment" : "Replacement guide: about expressions that take too long.",
+    "Some expressions take very long on a long chapter. They are still applied in full, so the page and the voice wait for them, and the reader says that it is applying replacements. If the wait is too long, turn the rule off, or say more exactly what to find: fixed words at the start and the end help most." : {
+      "comment" : "Replacement guide: about expressions that take long. No rule is left out for being slow; the reader waits and shows “Applying replacements…”.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "有些表达式在很长的章节里要运行很久。编辑时无法保存这样的表达式；如果某条规则在一本书里运行太慢，它就不会生效，并会在列表中标出。请把要查找的内容写得更精确：在开头和结尾写上固定的文字最有效。"
+            "value" : "有些表达式在很长的章节里要运行很久。它们仍会完整生效，所以页面和朗读都会等它们运行完，阅读页会提示正在应用替换。如果等得太久，可以关闭这条规则，或者把要查找的内容写得更精确：在开头和结尾写上固定的文字最有效。"
           }
         }
       }
@@ -12486,6 +12508,17 @@
         }
       }
     },
+    "This chapter's replacements are still being applied. If it takes too long, turn off the slow rule in Replacements." : {
+      "comment" : "Playback error and Siri's answer: a chapter read for listening was given up while the book's text replacements were still being applied to it (rules have no time limit, and another command was waiting). “Replacements” is the Contents sheet's segment.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这一章的替换还没有应用完。如果等得太久，可以在“替换”里关闭运行很慢的规则。"
+          }
+        }
+      }
+    },
     "This PDF is pictures of pages, like a scan, with no text to read. NovelHere can't recognize text in pictures." : {
       "localizations" : {
         "en" : {
@@ -12968,39 +13001,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要在没有网络时收听，请在书架中按住一本书，选择“离线下载”。"
-          }
-        }
-      }
-    },
-    "Too Slow to Use" : {
-      "comment" : "Replacement guide: an entry's title.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "太慢，无法使用"
-          }
-        }
-      }
-    },
-    "Too slow for this book, so it isn't used. Make it more exact, or turn it off." : {
-      "comment" : "Replacements: the warning in the row of a rule that took too long on a chapter of this book and was left out.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此规则在本书中运行太慢，因此没有生效。请把它写得更精确，或者将它关闭。"
-          }
-        }
-      }
-    },
-    "Too slow to use. Try a more exact expression." : {
-      "comment" : "Replacement editor: the regular expression was still matching in the chapter on screen after the time limit; it can't be saved.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "太慢，无法使用。请把表达式写得更精确。"
           }
         }
       }

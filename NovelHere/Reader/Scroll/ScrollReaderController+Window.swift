@@ -484,6 +484,16 @@ extension ScrollReaderController {
             chapter.cancel()
             chapters[index] = nil
         }
+        // So do the chapters still being read far from the place: such a chapter is not
+        // waited for any more (it may wait for the book's replacements without end,
+        // decision 121).
+        for (index, read) in reading {
+            let isNear = abs(index - place) <= 1 || index == target?.position.chapterIndex
+                || shown.map { index >= $0.lowerBound - 1 && index <= $0.upperBound + 1 } ?? false
+            guard !isNear else { continue }
+            read.task.cancel()
+            reading[index] = nil
+        }
     }
 
     // MARK: - Memory

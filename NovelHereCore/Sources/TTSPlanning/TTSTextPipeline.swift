@@ -171,7 +171,7 @@ public struct TTSTextPipeline: Sendable {
     /// over: whoever holds positions takes the `ShownChapter` and its `OffsetMap` from
     /// `TextReplacer.apply` instead.
     public func displayText(for text: String) -> String {
-        replacer.apply(to: ChapterContent(title: "", text: text)).chapter.content.text
+        replacer.apply(to: ChapterContent(title: "", text: text)).content.text
     }
 
     /// TTS text and hash for every sentence of a chapter. `chapterText` is the shown text the
@@ -210,8 +210,6 @@ struct CompiledRule: Sendable {
         case group(Int)
     }
 
-    /// The rule's id (`ReplacementRule.id`).
-    let id: UUID
     let matcher: Matcher
     /// A literal rule's pattern as UTF-16 units, as it is compared with a whole text
     /// (`matches`): in NFC for a text rule, since the stored text is.
@@ -225,7 +223,6 @@ struct CompiledRule: Sendable {
     /// Nil for a rule that fails `ReplacementRule.validate()`.
     init?(_ rule: ReplacementRule) {
         guard !rule.pattern.isEmpty else { return nil }
-        id = rule.id
         if rule.isRegex {
             guard let regex = try? NSRegularExpression(pattern: rule.pattern, options: rule.regexOptions) else { return nil }
             matcher = .regex(regex, template: rule.replacement)
@@ -261,40 +258,44 @@ struct CompiledRule: Sendable {
     /// match keeps is not part of any of them, so that a place in kept text stays that place
     /// (`OffsetMap` moves every place inside an edit to the edit's start). See `minimal` and
     /// `addChanges`. A match that writes its own text gives none.
-    /// Nil when the matching ended early (`limit`), with how it ended.
-    func matches(in units: [UInt16], limit: MatchingLimit) -> (matches: [Match]?, end: MatchingEnd) {
+    /// Nil when the matching was given up (`stoppingWhenCancelled`).
+    func matches(in units: [UInt16], stoppingWhenCancelled: Bool) -> [Match]? {
         var matches: [Match] = []
-        let end = forEachMatch(in: units, limit: limit) { _, addChanges in addChanges(&matches) }
-        return (end == .finished ? matches : nil, end)
+        let finished = forEachMatch(in: units, stoppingWhenCancelled: stoppingWhenCancelled) { _, addChanges in
+            addChanges(&matches)
+        }
+        return finished ? matches : nil
     }
 
     /// The number of the rule's matches in a whole text: whole matches, however many
-    /// changes `matches(in:limit:)` makes of each. Nil when the matching ended early.
-    func matchCount(in units: [UInt16], limit: MatchingLimit) -> (count: Int?, end: MatchingEnd) {
+    /// changes `matches(in:stoppingWhenCancelled:)` makes of each. Nil when the matching was
+    /// given up.
+    func matchCount(in units: [UInt16], stoppingWhenCancelled: Bool) -> Int? {
         var count = 0
-        let end = forEachMatch(in: units, limit: limit) { _, _ in count += 1 }
-        return (end == .finished ? count : nil, end)
+        let finished = forEachMatch(in: units, stoppingWhenCancelled: stoppingWhenCancelled) { _, _ in count += 1 }
+        return finished ? count : nil
     }
 
-    /// Calls `body` with each match's range and a closure that adds its changes to a list,
-    /// and says how the matching ended: `.finished`, or early as `limit` has it.
+    /// Calls `body` with each match's range and a closure that adds its changes to a list.
+    /// True when every match was found; false when the matching was given up because the
+    /// current task was canceled, which happens only with `stoppingWhenCancelled`.
     ///
-    /// `NSRegularExpression` has no time limit of its own, and a pattern with nested
-    /// repetition can take longer than anyone waits on a long chapter. With `.reportProgress`
-    /// it calls back during long matching, also inside one attempt, and stops when told to.
-    /// There the rule's running time is checked against its budget (`MatchingBudget`: the
-    /// processor time of this thread, on which the whole enumeration runs, not time on the
-    /// wall, which also passes while the app is suspended or the thread waits its turn),
-    /// and, when the limit says so, whether the task was canceled (decision 121). A literal
-    /// pattern is compared unit by unit, which is linear in practice and is not timed.
+    /// A rule has no time limit (decision 121): whoever asked for the text waits for it,
+    /// however slow the pattern. `NSRegularExpression` has no way out of its own, though,
+    /// and a pattern with nested repetition may in effect never end on a long chapter. With
+    /// `.reportProgress` it calls back during long matching, also inside one attempt, and
+    /// stops when told to: there the task's cancellation is read, so that work nobody
+    /// waits for any more (the rules changed, the editor's user typed on) frees its thread.
+    /// A literal pattern is compared unit by unit, which is linear in practice, and never
+    /// asks.
     func forEachMatch(
-        in units: [UInt16], limit: MatchingLimit, _ body: (Range<Int>, (inout [Match]) -> Void) -> Void
-    ) -> MatchingEnd {
-        guard !units.isEmpty else { return .finished }
+        in units: [UInt16], stoppingWhenCancelled: Bool, _ body: (Range<Int>, (inout [Match]) -> Void) -> Void
+    ) -> Bool {
+        guard !units.isEmpty else { return true }
         switch matcher {
         case .literal(_, let replacement):
             let pattern = literalUnits
-            guard let first = pattern.first, pattern.count <= units.count else { return .finished }
+            guard let first = pattern.first, pattern.count <= units.count else { return true }
             // The same changes at every match, found once in the pattern itself.
             let whole = Match(range: 0..<pattern.count, replacement: TextReplacer.written(replacement))
             let changes = Self.minimal([whole], within: whole.range, of: pattern) ?? [whole]
@@ -320,22 +321,17 @@ struct CompiledRule: Sendable {
                     }
                 }
             }
-            return .finished
+            return true
         case .regex(let regex, let template):
             // A string of the units themselves: matching a bridged Swift string would
             // convert on every access.
             let string = units.withUnsafeBufferPointer { NSString(characters: $0.baseAddress!, length: $0.count) } as String
-            var end = MatchingEnd.finished
-            var budget = limit.budget.map { MatchingBudget($0) }
+            var finished = true
             regex.enumerateMatches(
                 in: string, options: [.reportProgress], range: NSRange(location: 0, length: units.count)
             ) { result, _, stop in
-                if limit.stopsWhenCancelled, Task.isCancelled {
-                    end = .cancelled
-                } else if budget?.isSpent() == true {
-                    end = .outOfTime
-                }
-                guard end == .finished else {
+                if stoppingWhenCancelled, Task.isCancelled {
+                    finished = false
                     stop.pointee = true
                     return
                 }
@@ -344,7 +340,7 @@ struct CompiledRule: Sendable {
                     addChanges(for: result, in: string, of: units, regex: regex, template: template, to: &matches)
                 }
             }
-            return end
+            return finished
         }
     }
 

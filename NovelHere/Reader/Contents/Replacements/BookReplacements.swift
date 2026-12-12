@@ -1,4 +1,3 @@
-import BookLibrary
 import Foundation
 import Listening
 import ListeningShared
@@ -7,9 +6,8 @@ import SwiftUI
 import TTSPlanning
 
 /// One book's replacements as its Replacements page lists them (decision 121): the text
-/// replacements and the pronunciations, each in the order they are applied, and which of
-/// them the library has left out as too slow. Owned by the contents sheet, so the lists stay
-/// while another segment shows.
+/// replacements and the pronunciations, each in the order they are applied. Owned by the
+/// contents sheet, so the lists stay while another segment shows.
 ///
 /// Every change (a save, a removal, a switch, a move) shows in the lists at once and is one
 /// commit (`NovelHereServices.commitRuleChange`, keeping the stored audio), made in the order
@@ -34,9 +32,6 @@ final class BookReplacements {
     var pronunciation: [ReplacementRule] { Self.split(rules).pronunciation }
     /// The first list has arrived.
     private(set) var isLoaded = false
-    /// The rules the library left out of this book because they took too long
-    /// (`NovelHereServices.stalledRules`).
-    private(set) var stalled: Set<UUID> = []
     /// The last change that failed, worded for an alert.
     var failure: String?
 
@@ -71,19 +66,6 @@ final class BookReplacements {
         }
         for await rules in services.replacementRules(bookID: bookID) {
             received(rules, bookID: bookID)
-        }
-    }
-
-    /// Keeps `stalled` as the library has it, until the task is canceled. The library has no
-    /// stream of it: it sends `.textChanged` for the book when it leaves a rule out, and when
-    /// the book's text rules change, which lets every rule in again.
-    func followStalls(bookID: String, services: NovelHereServices) async {
-        // Taken before the first read, so no change falls between the two.
-        let changes = await services.library.changes()
-        stalled = await services.stalledRules(bookID: bookID)
-        for await change in changes {
-            guard case .textChanged(let changed) = change, changed == nil || changed == bookID else { continue }
-            stalled = await services.stalledRules(bookID: bookID)
         }
     }
 

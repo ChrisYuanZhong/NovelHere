@@ -33,6 +33,8 @@ extension BookTextError {
             String(localized: "The library database couldn't be read.")
         case .resourceNotFound:
             String(localized: "Part of the book is missing.")
+        case .replacementsUnfinished:
+            String(localized: "This chapter's replacements are still being applied. If it takes too long, turn off the slow rule in Replacements.")
         }
     }
 }

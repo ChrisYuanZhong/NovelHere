@@ -2,16 +2,13 @@ import SwiftUI
 import TTSPlanning
 
 /// One rule on the Replacements page (decision 121): what it finds, what it puts there (or
-/// that it deletes), a mark for a regular expression, a warning when the library left the
-/// rule out as too slow, and its switch. A tap on the words opens the editor; the switch
-/// turns the rule on or off at once.
+/// that it deletes), a mark for a regular expression, and its switch. A tap on the words
+/// opens the editor; the switch turns the rule on or off at once.
 ///
 /// Two elements for VoiceOver: the rule (its label says what it does, with Move Up, Move
 /// Down and Remove as actions) and its switch, under the same label.
 struct ReplacementRow: View {
     let rule: ReplacementRule
-    /// The library left the rule out of this book because it took too long.
-    let isStalled: Bool
     @Binding var isEnabled: Bool
     let onEdit: () -> Void
     /// Nil when the rule is first or last in its section.
@@ -78,18 +75,10 @@ struct ReplacementRow: View {
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .lineLimit(2)
-            if isStalled {
-                FailureLabel(text: ReplacementText.tooSlowForBook)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
         }
     }
 
     private var accessibilityValue: String {
-        var parts: [String] = []
-        if rule.isRegex { parts.append(String(localized: "Regular Expression")) }
-        if isStalled { parts.append(ReplacementText.tooSlowForBook) }
-        return parts.joined(separator: ", ")
+        rule.isRegex ? String(localized: "Regular Expression") : ""
     }
 }

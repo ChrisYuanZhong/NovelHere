@@ -732,7 +732,7 @@ public struct IntentDiagnostic: Sendable, Equatable, Codable {
         case launch
         case noBookOpen
         /// `BookTextError`.
-        case unknownBook, chapterOutOfRange, textUnavailable, storage, resourceNotFound
+        case unknownBook, chapterOutOfRange, textUnavailable, storage, resourceNotFound, replacementsUnfinished
         /// The audio session refused to activate; `code` is its `OSStatus`.
         case sessionActivationFailed
         /// `RendererError`; `code` is its `OSStatus` or error code.

@@ -180,6 +180,14 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// Raised at every `BookTextChange`: a chapter or an outline read from `BookTextSource`
     /// before the change is not kept in `plans` after it (`sentences(of:)`, decision 121).
     var textGeneration: UInt64 = 0
+    /// The chapters being read for planning, those read after a pass stopped waiting for
+    /// them, and the ones asked for since the last pass ended (`chapterForPlanning`).
+    var chapterReads: [ChapterKey: ChapterRead] = [:]
+    var readChapters: [ChapterKey: ChapterReadResult] = [:]
+    var wantedChapters: Set<ChapterKey> = []
+    var lastChapterReadID: UInt64 = 0
+    /// How long a caller waits for a chapter before it goes on without it.
+    var chapterReadGrace = SchedulerTuning.chapterReadGrace
     /// Chapters whose `ChapterAudio` was sent since the book, the title setting or the
     /// voice order last changed.
     var announcedChapters: Set<ChapterKey> = []

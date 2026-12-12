@@ -47,11 +47,14 @@ import TXTImport
 ///   in stored coordinates. The replacer never runs on the actor: a chapter is replaced in
 ///   a task of its own, shared by the requests that wait for it, and kept (up to
 ///   `shownBudgetBytes`) only when the rules it was made with are still the ones in effect
-///   (`shownGeneration`). A book without text rules is served as stored, with nothing kept.
-///   A rule that runs out of `replacementBudget` in a chapter is left out of the whole book
-///   until its text rules change (`stalledRules`), so that the text does not depend on
-///   which chapter was slow; it stays out across launches (`StalledRulesFile`), so that the
-///   text does not depend on which chapters this launch has reached either.
+///   (`shownGeneration(ofBook:)`). A book without text rules is served as stored, with
+///   nothing kept. Every rule is applied in full, however long it takes: there is no time
+///   limit, and whoever asked for the chapter waits. A chapter still being replaced when
+///   its book's rules or stored text change is given up, its matching stopped, and made
+///   again (`dropShownText`); changing the rules never waits for a chapter, so a rule that
+///   does not end can always be switched off. A chapter that nobody waits for any more
+///   (every request for it was canceled) is given up too. At most `concurrentReplacements`
+///   chapters are replaced at once (`ReplacementSlots`).
 /// - **TTS text** is `PreparedChapter.pipeline(rules:bookID:)` over the shown sentences (the
 ///   frozen built-in rules, then the book's and the global pronunciation rules). The rules
 ///   come from `ReplacementRuleSource`, are loaded once and kept until `rulesChanged`; when
@@ -73,11 +76,9 @@ public actor BookLibrary: BookTextSource {
     /// Shown chapters kept in memory (those a text rule changed; the others are the stored
     /// text itself).
     static let shownBudgetBytes = 8 << 20
-    /// How long one regex text rule may run in one chapter before it is left out of the
-    /// book (decision 121): the time the rule itself runs (`MatchingBudget`), not time on
-    /// the wall, so a suspended app or a busy device leaves no rule out. Generous: the work
-    /// is off the actor, and a rule the editor accepted stays far under it.
-    public static let defaultReplacementBudget: Duration = .seconds(2)
+    /// How many chapters are replaced at once (`ReplacementSlots`): half the cores, so that
+    /// rules that do not end leave the other half to everything else.
+    public static let defaultConcurrentReplacements = max(1, ProcessInfo.processInfo.activeProcessorCount / 2)
 
     let root: URL
     let catalog: any BookCatalog
@@ -85,7 +86,7 @@ public actor BookLibrary: BookTextSource {
     let audio: any BookAudioRemoving
     let dates: any DateSource
     let cacheBudgetBytes: Int
-    let replacementBudget: Duration
+    let replacementSlots: ReplacementSlots
     let layout: LibraryLayout
     let broadcaster = StreamBroadcaster<BookTextChange>()
     let sourceHashes = SourceHashIndex()
@@ -114,19 +115,17 @@ public actor BookLibrary: BookTextSource {
 
     /// Chapters a text rule changed, as shown (decision 121).
     var shownChapters = RecentlyUsed<ChapterKey, ServedChapter>(budget: BookLibrary.shownBudgetBytes)
-    /// Chapters being replaced off the actor, each with the `shownGeneration` it started in.
+    /// Chapters being replaced off the actor, each of its book's shown generation now and
+    /// with somebody waiting: a new generation of the book gives them up (`dropShownText`),
+    /// and so does the last waiter leaving.
     var showing: [ChapterKey: ShownFlight] = [:]
-    /// Counts every change of what a shown chapter is made from: a book's text rules, the
-    /// rules left out of it, its stored text. A chapter replaced across one is made again,
-    /// never kept or served.
-    var shownGeneration = 0
+    var lastFlightID = 0
+    var lastWaiterID = 0
+    /// `shownGeneration(ofBook:)`: the changes that named one book, and those of every book.
+    var shownGenerations: [String: Int] = [:]
+    var shownGenerationOfAll = 0
     /// The compiled text rules of the books asked for since the rules were last loaded.
     var replacers: [String: TextReplacer] = [:]
-    /// The text rules left out of a book because they ran out of time in one of its
-    /// chapters, until the book's text rules change. No entry: not asked yet since the
-    /// launch (or since they were last forgotten), and read from the book's
-    /// `StalledRulesFile` when first needed (`leftOutRules`); an empty one: none.
-    var stalled: [String: Set<UUID>] = [:]
     /// For tests: awaited off the actor before a chapter is replaced, to hold a replacement
     /// in flight.
     var beforeReplacing: (@Sendable (ChapterKey) async -> Void)?
@@ -134,11 +133,11 @@ public actor BookLibrary: BookTextSource {
     /// - Parameters:
     ///   - root: `Application Support/Books`, created when missing. Backed up (PLAN 11).
     ///   - dates: stamps `BookRecord.importedAt`.
-    ///   - replacementBudget: see `defaultReplacementBudget`; tests pass a short one.
+    ///   - concurrentReplacements: see `defaultConcurrentReplacements`.
     public init(
         root: URL, catalog: any BookCatalog, rules: any ReplacementRuleSource, audio: any BookAudioRemoving,
         dates: any DateSource, cacheBudgetBytes: Int = BookLibrary.defaultCacheBudgetBytes,
-        replacementBudget: Duration = BookLibrary.defaultReplacementBudget
+        concurrentReplacements: Int = BookLibrary.defaultConcurrentReplacements
     ) {
         self.root = root
         self.catalog = catalog
@@ -146,7 +145,7 @@ public actor BookLibrary: BookTextSource {
         self.audio = audio
         self.dates = dates
         self.cacheBudgetBytes = cacheBudgetBytes
-        self.replacementBudget = replacementBudget
+        replacementSlots = ReplacementSlots(concurrentReplacements)
         layout = LibraryLayout(root: root)
         preparedChapters = RecentlyUsed(budget: cacheBudgetBytes)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -308,7 +307,7 @@ public actor BookLibrary: BookTextSource {
         if BookFiles.isPlainName(id) {
             LibraryFiles.remove(layout.directory(ofBook: id))
         }
-        forgetBook(id)
+        dropCaches(ofBook: id)
         broadcaster.yield(.bookRemoved(bookID: id))
     }
 
@@ -394,7 +393,7 @@ public actor BookLibrary: BookTextSource {
             if let cached = preparedChapters.value(for: key) { return cached }
             // The shown text and the rules must be the ones in effect now: a chapter
             // replaced under rules that changed since is made again, not prepared.
-            guard served.generation == shownGeneration, let rules = loadedRules else { continue }
+            guard served.generation == shownGeneration(ofBook: bookID), let rules = loadedRules else { continue }
             let chapter = PreparedChapter(
                 bookID: bookID, index: index, shown: served.chapter.shown, textHash: served.chapter.textHash,
                 pipeline: PreparedChapter.pipeline(rules: rules, bookID: bookID))

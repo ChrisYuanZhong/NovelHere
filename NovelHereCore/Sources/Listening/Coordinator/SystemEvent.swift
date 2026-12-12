@@ -141,3 +141,16 @@ public enum PlaybackKeepAlive: Sendable, Hashable, CaseIterable {
     /// task expired). A change from `.pauseGrace` to `.none` is the pause-grace end.
     case none
 }
+
+extension SystemEvent {
+    /// Whether a chapter read inside the coordinator's gate gives way to this event
+    /// (`CommandGate`): the listener's own commands from the lock screen or headphones, and
+    /// what must reach the audio now (an interruption, a route that went away, the media
+    /// services reset). The others can wait for the chapter.
+    var overtakesChapterReads: Bool {
+        switch self {
+        case .remoteCommand, .interruptionBegan, .routeChanged, .mediaServicesReset: true
+        case .interruptionEnded, .enteredBackground, .enteredForeground, .protectedDataAvailable: false
+        }
+    }
+}

@@ -21,8 +21,17 @@ final class ReaderModelHolder {
 
     func model(bookID: String, app: AppModel) -> ReaderModel {
         if let made, made.bookID == bookID { return made }
+        made?.texts.stop()
         let model = ReaderModel(bookID: bookID, app: app)
         made = model
         return model
+    }
+
+    /// However the reader went (closed, or taken away by an import or a notification): the
+    /// chapters it still waits for are let go. The model may outlive the view in a task
+    /// that waits for one of them, and a chapter waits for the book's replacements without
+    /// a time limit (decision 121).
+    isolated deinit {
+        made?.texts.stop()
     }
 }

@@ -52,6 +52,7 @@ extension SynthesisScheduler {
             await planRound()
         } while passRequested
         isPlanning = false
+        dropUnwantedChapterReads()
         publishLink()
         armTimer()
     }
@@ -585,16 +586,23 @@ extension SynthesisScheduler {
     /// change. So a chapter read across a change (`textGeneration`) is not kept and is read
     /// again, as the download's chapters are (`downloadGeneration`); once per change, so it
     /// ends.
+    ///
+    /// Nil too for a chapter that is still being made (`chapterForPlanning`): the pass goes
+    /// on without it, and the one that follows its arrival plans it.
     private func sentences(of chapter: ChapterKey) async -> [TTSSentence]? {
         while true {
             let key = ChapterPlans.TextKey(chapter: chapter, speaksTitle: demand.speaksChapterTitles)
             if let sentences = plans.sentences(for: key) { return sentences }
             let generation = textGeneration
             let prepared: PreparedChapter
-            do {
-                prepared = try await dependencies.bookText.chapter(bookID: chapter.bookID, index: chapter.chapterIndex)
-            } catch {
+            switch await chapterForPlanning(chapter) {
+            case .success(let read):
+                prepared = read
+            case .failure(let error):
                 noteTextReadFailed(error)
+                return nil
+            case nil:
+                // Still waiting for the book's replacements: planned when it is there.
                 return nil
             }
             guard generation == textGeneration else { continue }
@@ -636,14 +644,14 @@ extension SynthesisScheduler {
 
     /// Planning buys nothing for text it cannot read. The catalog or the text file failing
     /// is a `.storage(.readFailed)` line (PLAN §11), once until a read succeeds again; a
-    /// book deleted meanwhile, or a chapter past its end, is no failure.
+    /// book deleted meanwhile, a chapter past its end, or a read given up is no failure.
     private func noteTextReadFailed(_ error: BookTextError) {
         switch error {
         case .storage, .textUnavailable:
             guard !textReadFailureRecorded else { return }
             textReadFailureRecorded = true
             dependencies.diagnostics.record(.storage(StorageDiagnostic(.readFailed)))
-        case .unknownBook, .chapterOutOfRange, .resourceNotFound:
+        case .unknownBook, .chapterOutOfRange, .resourceNotFound, .replacementsUnfinished:
             break
         }
     }

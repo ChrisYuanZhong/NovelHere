@@ -64,7 +64,7 @@ func ttsSentences(
 func shownSentences(
     for text: String, rules: [ReplacementRule], bookID: String? = nil
 ) -> (chapter: ShownChapter, sentences: [TTSSentence]) {
-    let chapter = TextReplacer(rules: rules, bookID: bookID).apply(to: ChapterContent(title: "", text: text)).chapter
+    let chapter = TextReplacer(rules: rules, bookID: bookID).apply(to: ChapterContent(title: "", text: text))
     let shown = chapter.content.text
     let sentences = TTSTextPipeline(rules: rules, bookID: bookID)
         .prepare(SentenceSplitter().sentences(in: shown), in: shown, offsets: chapter.offsets)

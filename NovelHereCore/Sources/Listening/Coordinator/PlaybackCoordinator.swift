@@ -151,6 +151,10 @@ public final class PlaybackCoordinator {
     // MARK: State. Changed only by work inside `gate`.
 
     let gate = CommandGate()
+    /// How long a chapter read inside the gate lasts before it gives way to a command
+    /// (`readChapter`): as long as the reader waits before it says that replacements are
+    /// being applied.
+    var chapterReadGrace = Duration.seconds(1)
     let positionWriter: PositionWriter
     let snapshotBroadcaster = StreamBroadcaster<NowPlayingSnapshot>(replay: .latest, buffering: .newest)
     var currentSnapshot = NowPlayingSnapshot.idle
@@ -633,7 +637,7 @@ public final class PlaybackCoordinator {
 
     /// A system event or remote command from the app (PLAN 7).
     public func handle(_ event: SystemEvent) async {
-        await shielded {
+        await shielded(urgent: event.overtakesChapterReads) {
             await self.noteActivity()
             await self.performHandle(event)
             await self.refreshOutputs()
@@ -656,10 +660,37 @@ public final class PlaybackCoordinator {
     /// carried out whole once it is given. In a canceled task (a SwiftUI `.task` that ended,
     /// a second tap) every storage read would fail halfway through it, and the open of a
     /// book would start where it could not read the position from.
-    func shielded<Value, Failure: Error>(_ work: () async throws(Failure) -> Value) async throws(Failure) -> Value {
+    ///
+    /// `urgent`: work the listener asked for or that must reach the audio now. A chapter
+    /// read that some work inside the gate waits for gives way to it (`CommandGate`,
+    /// `readChapter`): a chapter waits for its book's replacements without a time limit
+    /// (decision 121), and Pause or the open of another book must not wait with it.
+    func shielded<Value, Failure: Error>(
+        urgent: Bool = true, _ work: () async throws(Failure) -> Value
+    ) async throws(Failure) -> Value {
         try await withTaskCancellationShield { () async throws(Failure) -> Value in
-            try await gate.run(work)
+            try await gate.run(urgent: urgent, work)
         }
+    }
+
+    /// A chapter of `BookTextSource` for work inside the gate. It is waited for as long as
+    /// it takes while the listener asks for nothing else: a slow rule is waited for, not
+    /// left out (decision 121). When a command waits at the gate and the read has lasted
+    /// `chapterReadGrace`, the read is canceled and throws `.replacementsUnfinished`: every
+    /// caller treats that as a chapter it cannot read now (an open fails and leaves
+    /// playback as it was; playback with nothing left to play pauses with the reason), and
+    /// the command is carried out. Read in a task of its own: the command's shield keeps
+    /// cancellation from this one, and it is that task the gate cancels.
+    func readChapter(bookID: String, index: Int) async throws(BookTextError) -> PreparedChapter {
+        let source = dependencies.bookText
+        let read = Task { () -> Result<PreparedChapter, BookTextError> in
+            do throws(BookTextError) {
+                return .success(try await source.chapter(bookID: bookID, index: index))
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try await gate.value(of: read, givingWayAfter: chapterReadGrace).get()
     }
 
     /// Runs a command inside the gate (`shielded`): the first event after a suspension is

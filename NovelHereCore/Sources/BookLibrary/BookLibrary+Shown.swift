@@ -16,11 +16,65 @@ struct ServedChapter: Sendable {
     var textHash: String
 }
 
-/// One chapter being replaced off the actor, and the `BookLibrary.shownGeneration` it
-/// started in: its result holds only while that is still the generation.
-struct ShownFlight: Sendable {
-    var generation: Int
-    var task: Task<(chapter: ServedChapter, stalled: Set<UUID>), Never>
+/// One chapter being replaced off the actor: the generation of its book's shown text it
+/// started in (`BookLibrary.shownGeneration(ofBook:)`; its result holds only while that is
+/// still the generation), and the requests that wait for it. It goes on only while somebody
+/// waits: when the last one leaves (its task canceled), and when its generation ends, its
+/// task is canceled, which stops the matching.
+struct ShownFlight {
+    let id: Int
+    let generation: Int
+    let task: Task<Void, Never>
+    var waiters: [Int: CheckedContinuation<ShownFlightEnd, Never>] = [:]
+}
+
+/// How the wait for a `ShownFlight` ended for one request.
+enum ShownFlightEnd: Sendable {
+    case made(ServedChapter)
+    /// The flight was given up (its generation ended): the chapter is made again.
+    case givenUp
+    /// The request's own task was canceled: it no longer waits.
+    case left
+}
+
+/// How many chapters are replaced at once (`BookLibrary.concurrentReplacements`): the rest
+/// wait their turn here, in the order they came.
+///
+/// A rule has no time limit (decision 121), so a pattern that backtracks without end keeps
+/// its thread for as long as somebody waits for its chapter and the rules stay as they are.
+/// The reader, playback and a download each ask for chapters of such a book, and every one
+/// of them would hold a thread of Swift's pool, which has one per core: with all of them
+/// taken nothing asynchronous runs any more, the library's actor and the rule change that
+/// would end the matching included. The threads a runaway rule can hold are therefore
+/// counted, and the others stay free. The slots are shared by every book, so a chapter
+/// nobody waits for any more must give its slot back (`ShownFlight`): the reader that
+/// closed a book held by such a rule would else keep every other book with a text rule
+/// from opening.
+actor ReplacementSlots {
+    private var free: Int
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    init(_ count: Int) {
+        free = max(count, 1)
+    }
+
+    /// Returns once a slot is the caller's, who gives it back with `give`. A canceled
+    /// caller waits too: those before it end at once when they were canceled with it.
+    func take() async {
+        if free > 0 {
+            free -= 1
+            return
+        }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func give() {
+        if waiting.isEmpty {
+            free += 1
+        } else {
+            waiting.removeFirst().resume()
+        }
+    }
 }
 
 extension BookLibrary {
@@ -34,7 +88,9 @@ extension BookLibrary {
     /// component is a stored offset, what it draws is a shown one. The chapter holds until a
     /// `BookTextChange.textChanged`, `.bookReplaced` or `.bookRemoved` names its book.
     ///
-    /// Needs the user's rules: `.storage` when they cannot be loaded.
+    /// Needs the user's rules: `.storage` when they cannot be loaded. It waits for the
+    /// book's replacements without a limit; a caller that no longer wants the chapter
+    /// cancels its task and gets `.replacementsUnfinished` (`servedChapter`).
     public func shownChapter(bookID: String, index: Int) async throws(BookTextError) -> ShownChapter {
         try await servedChapter(bookID: bookID, index: index, keeping: true).chapter.shown
     }
@@ -45,26 +101,34 @@ extension BookLibrary {
         try await servedChapter(bookID: bookID, index: index, keeping: false).chapter.shown.content
     }
 
-    /// The text rules the library left out of a book because they had run for
-    /// `replacementBudget` in one of its chapters and were still matching. They stay out of
-    /// every chapter of the book until the book's text rules change, across launches too
-    /// (`StalledRulesFile`); the rules list marks them. Empty when the rules cannot be
-    /// loaded: no chapter is served then.
-    public func stalledRules(bookID: String) async -> Set<UUID> {
-        _ = try? await currentRules()
-        guard let rules = loadedRules, !replacer(ofBook: bookID, rules: rules).isEmpty else { return [] }
-        return leftOutRules(ofBook: bookID, rules: rules)
+    /// True while the chapter is being made under the book's text rules, or waits its turn
+    /// to be: a request for it (`shownChapter`, `chapter`) returns when that is done. Rules
+    /// have no time limit (decision 121), so this can last; the reader says so while it
+    /// waits. False for a chapter that is not asked for (any more), is kept, or needs no
+    /// replacing.
+    public func isApplyingReplacements(bookID: String, index: Int) -> Bool {
+        showing[ChapterKey(bookID: bookID, chapterIndex: index)] != nil
     }
 
-    /// The shown chapter, and the `shownGeneration` it is the chapter of: the caller that
-    /// goes on to build from it checks that this is still the generation.
+    /// The shown chapter, and the generation of the book's shown text it is the chapter of
+    /// (`shownGeneration(ofBook:)`): the caller that goes on to build from it checks that
+    /// this is still the generation.
     ///
     /// The replacer never runs here (a chapter of a hundred thousand characters under ten
-    /// regex rules would hold every chapter request of playback behind it): the stored
-    /// content, the compiled rules and the generation are taken on the actor, the chapter is
-    /// replaced in a task of its own that every request for it meanwhile waits for, and the
-    /// result is used only if the generation is still the one it started in. Otherwise the
-    /// rules, the rules left out or the stored text changed meanwhile, and it is made again.
+    /// regex rules would hold every chapter request of playback behind it, and a rule may
+    /// run for as long as it likes): the stored content, the compiled rules and the
+    /// generation are taken on the actor, the chapter is replaced in a task of its own that
+    /// every request for it meanwhile waits for, and the result is used only if the
+    /// generation is still the one it started in. Otherwise the book's rules or its stored
+    /// text changed meanwhile: the task was canceled then (`dropShownText`), which stops
+    /// its matching, and the chapter is made again under what holds now.
+    ///
+    /// Every enabled rule is applied in full, however long it takes (decision 121): the
+    /// request waits. There are two ways out of a rule that does not end. Changing the
+    /// rules, which never waits for a chapter. And no longer asking: a request whose task
+    /// is canceled while it waits throws `.replacementsUnfinished` at once, and a chapter
+    /// that no request waits for any more is given up, its matching stopped and its slot
+    /// free for the other books (`ReplacementSlots`).
     ///
     /// `keeping`: keep a chapter that a rule changed (`shownChapters`). A chapter nothing
     /// matched in is the stored content and is not kept: making it again is one pass over
@@ -75,49 +139,103 @@ extension BookLibrary {
         let key = ChapterKey(bookID: bookID, chapterIndex: index)
         while true {
             _ = try await currentRules()
-            // From here to the flight's start nothing suspends: the rules, the rules left
-            // out and the stored text are those of one generation.
+            // From here to the wait for the flight nothing suspends: the rules and the
+            // stored text are those of one generation.
             guard let rules = loadedRules else { continue }
-            if let kept = shownChapters.value(for: key) { return (kept, shownGeneration) }
-            let flight: ShownFlight
-            if let current = showing[key], current.generation == shownGeneration {
-                flight = current
+            let generation = shownGeneration(ofBook: bookID)
+            if let kept = shownChapters.value(for: key) { return (kept, generation) }
+            let flightID: Int
+            // A flight still listed is of this generation: the others went with theirs.
+            if let current = showing[key] {
+                flightID = current.id
             } else {
                 let stored = try storedChapter(bookID: bookID, index: index)
-                let unchanged = ServedChapter(shown: ShownChapter(stored: stored.content), textHash: stored.record.textHash)
+                let textHash = stored.record.textHash
                 let replacer = replacer(ofBook: bookID, rules: rules)
-                // A book without text rules stops here, before anything is asked of its
-                // directory.
-                guard !replacer.isEmpty else { return (unchanged, shownGeneration) }
-                let skipped = leftOutRules(ofBook: bookID, rules: rules)
-                guard replacer.ruleIDs.contains(where: { !skipped.contains($0) }) else {
-                    return (unchanged, shownGeneration)
+                // A book without text rules stops here.
+                guard !replacer.isEmpty else {
+                    return (ServedChapter(shown: ShownChapter(stored: stored.content), textHash: textHash), generation)
                 }
-                let budget = replacementBudget
+                // Nobody waits for the answer: no matching is started for it.
+                guard !Task.isCancelled else { throw .replacementsUnfinished }
+                lastFlightID += 1
+                flightID = lastFlightID
                 let hold = beforeReplacing
-                flight = ShownFlight(
-                    generation: shownGeneration,
-                    task: Task.detached(priority: Task.currentPriority) {
-                        await hold?(key)
-                        let result = replacer.apply(to: stored.content, skipping: skipped, budget: budget)
-                        return (ServedChapter(shown: result.chapter, textHash: unchanged.textHash), result.stalled)
-                    })
-                showing[key] = flight
+                let slots = replacementSlots
+                let task = Task.detached(priority: Task.currentPriority) { [weak self] in
+                    await hold?(key)
+                    await slots.take()
+                    let shown = try? replacer.applyUnlessCancelled(to: stored.content)
+                    await slots.give()
+                    await self?.landed(shown.map { ServedChapter(shown: $0, textHash: textHash) }, flight: flightID, key: key)
+                }
+                showing[key] = ShownFlight(id: flightID, generation: generation, task: task)
             }
-            let result = await flight.task.value
-            if showing[key]?.task == flight.task { showing[key] = nil }
-            guard flight.generation == shownGeneration else { continue }
-            if !result.stalled.isEmpty {
-                // The chapter was made without the rules that ran out of time, which is how
-                // every chapter of the book is made from now on: it holds in the generation
-                // the stall starts.
-                leaveOut(result.stalled, ofBook: bookID)
+            switch await flightEnd(flightID, key: key) {
+            case .left:
+                throw .replacementsUnfinished
+            case .givenUp:
+                continue
+            case .made(let chapter):
+                // The generation may have ended between the landing and this turn.
+                guard generation == shownGeneration(ofBook: bookID) else { continue }
+                if keeping, !chapter.shown.offsets.isIdentity {
+                    shownChapters.insert(chapter, for: key, cost: ShownChapterCost.bytes(of: chapter.shown))
+                }
+                return (chapter, generation)
             }
-            if keeping, !result.chapter.shown.offsets.isIdentity {
-                shownChapters.insert(result.chapter, for: key, cost: ShownChapterCost.bytes(of: result.chapter.shown))
-            }
-            return (result.chapter, shownGeneration)
         }
+    }
+
+    /// Waits for the flight to land, to be given up, or for the caller's task to be
+    /// canceled, whichever comes first. A waiter that leaves does not wait for the matching
+    /// to stop; the last one to leave stops it.
+    private func flightEnd(_ flightID: Int, key: ChapterKey) async -> ShownFlightEnd {
+        lastWaiterID += 1
+        let waiter = lastWaiterID
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard showing[key]?.id == flightID else {
+                    continuation.resume(returning: .givenUp)
+                    return
+                }
+                showing[key]?.waiters[waiter] = continuation
+            }
+        } onCancel: {
+            // After the waiter is listed: the handler's turn on the actor comes after the
+            // one that lists it, also when the task was canceled before it came here.
+            Task { await self.leave(flightID, key: key, waiter: waiter) }
+        }
+    }
+
+    /// The flight's task ended: its chapter goes to everyone waiting. Not for a flight
+    /// given up meanwhile, whose waiters were told so.
+    private func landed(_ chapter: ServedChapter?, flight flightID: Int, key: ChapterKey) {
+        guard let flight = showing[key], flight.id == flightID else { return }
+        showing[key] = nil
+        for waiter in flight.waiters.values { waiter.resume(returning: chapter.map { .made($0) } ?? .givenUp) }
+    }
+
+    /// A waiter's task was canceled. The flight of a chapter nobody waits for any more is
+    /// given up: canceled, which stops its matching and gives its slot back.
+    private func leave(_ flightID: Int, key: ChapterKey, waiter: Int) {
+        guard var flight = showing[key], flight.id == flightID,
+              let continuation = flight.waiters.removeValue(forKey: waiter)
+        else { return }
+        continuation.resume(returning: .left)
+        if flight.waiters.isEmpty {
+            flight.task.cancel()
+            showing[key] = nil
+        } else {
+            showing[key] = flight
+        }
+    }
+
+    /// Counts every change of what the book's shown chapters are made from: its text rules,
+    /// its stored text. A chapter replaced across one is given up and made again, never
+    /// kept or served. A change of another book leaves it as it is.
+    func shownGeneration(ofBook bookID: String) -> Int {
+        shownGenerationOfAll + (shownGenerations[bookID] ?? 0)
     }
 
     /// For tests: `hold` is awaited, off the actor, before each chapter is replaced, for
@@ -134,77 +252,33 @@ extension BookLibrary {
         return replacer
     }
 
-    /// Rules that ran out of time in one chapter of the book are left out of all of it: the
-    /// chapters made with them are dropped and `.textChanged` is sent once for the stall,
-    /// so that the reader and the listening layer fetch the book's chapters again and the
-    /// rules list marks the rules. Without this the text of a chapter would depend on which
-    /// chapter was made first, and other text means audio bought again. Written to the
-    /// book's `StalledRulesFile` for the launches to come, for the same reason.
-    private func leaveOut(_ rules: Set<UUID>, ofBook bookID: String) {
-        let leftOut = (stalled[bookID] ?? []).union(rules)
-        stalled[bookID] = leftOut
-        if let loadedRules, BookFiles.isPlainName(bookID) {
-            StalledRulesFile(
-                stalled: leftOut.sorted { $0.uuidString < $1.uuidString },
-                textRules: StalledRulesFile.textRules(of: loadedRules, bookID: bookID)
-            ).write(in: layout.directory(ofBook: bookID))
-        }
-        dropShownText(ofBook: bookID)
-        broadcaster.yield(.textChanged(bookID: bookID))
-    }
-
-    /// The rules left out of a book whose text rules, among `rules` (every rule, as
-    /// loaded), are not empty. The first time since the launch they come from the book's
-    /// `StalledRulesFile`, which counts only if it was written under the text rules the
-    /// book has now and is removed otherwise: the rules it names are tried again
-    /// (decision 121).
-    ///
-    /// This is asked before the first chapter of the book is replaced, so what the file
-    /// brings is in effect from the first chapter served and nothing needs to be announced.
-    private func leftOutRules(ofBook bookID: String, rules: [ReplacementRule]) -> Set<UUID> {
-        if let known = stalled[bookID] { return known }
-        var leftOut: Set<UUID> = []
-        if BookFiles.isPlainName(bookID) {
-            let directory = layout.directory(ofBook: bookID)
-            if let file = StalledRulesFile.read(in: directory) {
-                if file.textRules == StalledRulesFile.textRules(of: rules, bookID: bookID) {
-                    leftOut = Set(file.stalled)
-                } else {
-                    StalledRulesFile.remove(in: directory)
-                }
-            }
-        }
-        stalled[bookID] = leftOut
-        return leftOut
-    }
-
-    /// The rules left out of a book (nil: of every book) are tried again: its text rules
-    /// differ. A book not asked about since the launch keeps its file, which no longer
-    /// counts once it is read (`leftOutRules`).
-    private func forgetLeftOutRules(ofBook bookID: String?) {
-        if let bookID {
-            if BookFiles.isPlainName(bookID) { StalledRulesFile.remove(in: layout.directory(ofBook: bookID)) }
-            stalled[bookID] = nil
-        } else {
-            for (bookID, rules) in stalled where !rules.isEmpty && BookFiles.isPlainName(bookID) {
-                StalledRulesFile.remove(in: layout.directory(ofBook: bookID))
-            }
-            stalled = [:]
-        }
-    }
-
     /// Forgets the shown and the prepared chapters of a book (nil: of every book) and starts
-    /// a new `shownGeneration`, so that chapters being replaced now are made again.
+    /// a new generation of its shown text (`shownGeneration(ofBook:)`). The book's chapters
+    /// being replaced now are given up, since no result of an earlier generation is used:
+    /// their tasks are canceled, which stops the matching inside a regex as well
+    /// (`TextReplacer.applyUnlessCancelled`), and whoever waits for one has it made again.
+    /// This is what ends a rule that would not end by itself, once it is switched off,
+    /// edited or removed (decision 121).
+    ///
+    /// The chapters of the other books go on: a rule may take long (there is no limit), and
+    /// an import or a rule change of another book must not start such a chapter over.
     func dropShownText(ofBook bookID: String?) {
-        shownGeneration += 1
+        if let bookID {
+            shownGenerations[bookID, default: 0] += 1
+        } else {
+            shownGenerationOfAll += 1
+        }
+        for (key, flight) in showing where bookID == nil || key.bookID == bookID {
+            flight.task.cancel()
+            showing[key] = nil
+            for waiter in flight.waiters.values { waiter.resume(returning: .givenUp) }
+        }
         if let bookID {
             preparedChapters.removeAll { $0.bookID == bookID }
             shownChapters.removeAll { $0.bookID == bookID }
-            showing = showing.filter { $0.key.bookID != bookID }
         } else {
             preparedChapters.removeAll { _ in true }
             shownChapters.removeAll { _ in true }
-            showing = [:]
         }
     }
 
@@ -264,10 +338,8 @@ extension BookLibrary {
             return
         }
         guard let new else {
-            // What is left out is asked of each book's file again when rules are back.
             rulesLost = true
             dropShownText(ofBook: nil)
-            stalled = [:]
             broadcaster.yield(.textChanged(bookID: nil))
             return
         }
@@ -275,8 +347,6 @@ extension BookLibrary {
             switch change {
             case .textChanged(let bookID):
                 dropShownText(ofBook: bookID)
-                // A rule that was too slow is tried again once the book's text rules differ.
-                forgetLeftOutRules(ofBook: bookID)
             case .rulesChanged(let bookID):
                 // The shown text stays, and so do the shown chapters kept; only the TTS
                 // text of the prepared ones is stale.
@@ -299,28 +369,29 @@ extension BookLibrary {
     func announceRecoveredRules() {
         rulesLost = false
         dropShownText(ofBook: nil)
-        stalled = [:]
         broadcaster.yield(.textChanged(bookID: nil))
     }
 
     // MARK: - The rule editor
 
     /// How many times `rule` (as the editor holds it, saved or not) matches in one chapter
-    /// of the book, for the editor's "N matches in this chapter" (decision 121). Nil when a
-    /// regex was still matching after `replacementBudget`: the rule is too slow to use.
+    /// of the book, for the editor's "N matches in this chapter" (decision 121).
     ///
     /// The count is taken in the text the rule would see: the stored chapter with the
     /// book's other enabled text rules that come before it applied. A rule not saved yet,
     /// and a pronunciation rule (which runs after every text rule), see the text under all
-    /// of them. Rules left out of the book as too slow are left out here too. Off the actor.
+    /// of them. Off the actor, and not among the chapters replaced at once
+    /// (`ReplacementSlots`): the count of a rule being put right must not wait behind the
+    /// chapters that the rule as saved still holds up.
     ///
-    /// The count is given up when the caller's task is canceled (the editor cancels its
-    /// question whenever the user types on): the work stops at the next place a regex
-    /// reports, and no expression that is no longer asked about goes on matching beside
-    /// the reader and playback. The answer is then 0, which the caller drops.
+    /// There is no time limit: the answer comes when the matching is done. The count is
+    /// given up when the caller's task is canceled (the editor cancels its question
+    /// whenever the user types on, and when it closes): the work stops at the next place a
+    /// regex reports, and no expression that is no longer asked about goes on matching
+    /// beside the reader and playback. The answer is then 0, which the caller drops.
     ///
     /// 0 when the chapter or the rules cannot be read: there is nothing to match in.
-    public func matchCount(of rule: ReplacementRule, bookID: String, chapterIndex: Int) async -> Int? {
+    public func matchCount(of rule: ReplacementRule, bookID: String, chapterIndex: Int) async -> Int {
         guard !Task.isCancelled, let rules = try? await currentRules(),
               let stored = try? storedChapter(bookID: bookID, index: chapterIndex).content
         else { return 0 }
@@ -332,18 +403,14 @@ extension BookLibrary {
             before = others
         }
         let replacer = TextReplacer(rules: before, bookID: bookID)
-        let skipped = replacer.isEmpty ? [] : leftOutRules(ofBook: bookID, rules: rules)
-        let budget = replacementBudget
         let hold = beforeReplacing
         let key = ChapterKey(bookID: bookID, chapterIndex: chapterIndex)
         // A task of its own, as it must not run on the actor; canceled with the caller's.
-        let counting = Task.detached(priority: Task.currentPriority) { () -> Int? in
+        let counting = Task.detached(priority: Task.currentPriority) { () -> Int in
             await hold?(key)
             do throws(CancellationError) {
-                let text = replacer.isEmpty
-                    ? stored.text
-                    : try replacer.applyUnlessCancelled(to: stored, skipping: skipped, budget: budget).chapter.content.text
-                return try TextReplacer.matchCountUnlessCancelled(of: rule, in: text, budget: budget)
+                let text = replacer.isEmpty ? stored.text : try replacer.applyUnlessCancelled(to: stored).content.text
+                return try TextReplacer.matchCountUnlessCancelled(of: rule, in: text)
             } catch {
                 return 0
             }

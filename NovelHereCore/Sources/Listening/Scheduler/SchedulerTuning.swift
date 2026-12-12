@@ -4,6 +4,11 @@ import TTSConfig
 
 /// Numbers of the scheduler's own that no plan section names.
 enum SchedulerTuning {
+    /// How long planning waits for a chapter of `BookTextSource` before it goes on without
+    /// it (`SynthesisScheduler.chapterForPlanning`): a chapter comes in milliseconds unless
+    /// its book's text replacements take long, and those have no time limit (decision 121).
+    /// As long as the reader waits before it says so.
+    static let chapterReadGrace = Duration.seconds(1)
     /// Text requests one pass may start before it looks at the world again.
     static let textsPerRound = 4
     /// Chapters a pass loads, the playhead's included: the next is loaded while the ones

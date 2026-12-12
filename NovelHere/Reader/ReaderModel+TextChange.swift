@@ -7,10 +7,10 @@ import ListeningShared
 import OSLog
 
 // The book's shown text changing under the reader (decision 121): a text replacement was
-// added, changed, removed, moved or turned off, or the library left one out that took too
-// long. The stored text, the chapters and every stored place stay; the text on screen, its
-// lines and every offset of it are another text's. The reader hears it from the library's
-// change stream, whoever made the change, and lays out again in place.
+// added, changed, removed, moved or turned off. The stored text, the chapters and every
+// stored place stay; the text on screen, its lines and every offset of it are another
+// text's. The reader hears it from the library's change stream, whoever made the change, and
+// lays out again in place.
 extension ReaderModel {
     /// Follows `changes` (`BookLibrary.changes()`, taken before the first chapter is read, so
     /// no change falls between the read and the following) until the reader goes. Only a

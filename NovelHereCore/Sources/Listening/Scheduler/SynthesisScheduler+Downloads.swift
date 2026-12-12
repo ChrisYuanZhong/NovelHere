@@ -529,9 +529,9 @@ extension SynthesisScheduler {
             sentences = kept
         } else {
             let generation = downloadGeneration
-            guard let prepared = try? await dependencies.bookText.chapter(bookID: job.bookID, index: chapterIndex) else {
-                return nil
-            }
+            // Nil also while the chapter waits for the book's replacements: the download
+            // goes on when it is there (`chapterForPlanning`).
+            guard case .success(let prepared)? = await chapterForPlanning(chapter) else { return nil }
             sentences = prepared.sentences(speakingTitle: job.speaksChapterTitles)
             if downloadGeneration == generation { downloadChapters.store(sentences, for: key) }
         }

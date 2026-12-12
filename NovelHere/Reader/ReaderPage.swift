@@ -389,13 +389,46 @@ struct ReaderPage: View {
     private var status: some View {
         switch reader.phase {
         case .opening:
-            ProgressView()
+            VStack(spacing: 12) {
+                ProgressView()
+                if reader.isApplyingReplacements {
+                    Text("Applying replacements…")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
         case .failed(let message):
             ContentUnavailableView("Can't Open the Book", systemImage: "exclamationmark.triangle", description: Text(message))
                 .background(.background)
         case .reading:
-            EmptyView()
+            if reader.isApplyingReplacements { replacementNotice }
         }
+    }
+
+    /// Over the text while a chapter asked for waits for the book's replacements (decision
+    /// 121: a rule has no time limit, so the text of before, or none, may stay a while):
+    /// small, at the top, and it takes no touch.
+    private var replacementNotice: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .controlSize(.small)
+            Text("Applying replacements…")
+                .font(.footnote)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.top, 8)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The book cannot open yet because its first chapter waits for the book's replacements
+    /// (decision 121). A rule that never ends would keep it so: the bars show, with Close
+    /// and the contents, where the rule is turned off or changed.
+    private var isHeldOpening: Bool {
+        ReaderControls.areOfferedWhileOpening(phase: reader.phase, isApplyingReplacements: reader.isApplyingReplacements)
     }
 
     /// 回到朗读位置 over the bottom bar. The bar is made the first time the controls show
@@ -571,7 +604,7 @@ struct ReaderPage: View {
             }
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .capsule)
-            .disabled(!isReading)
+            .disabled(!isReading && !isHeldOpening)
             .allowsHitTesting(!reader.isBarHeld)
             .accessibilityLabel(Text("Contents"))
             .accessibilityValue(Text(capsuleTitle))
@@ -935,13 +968,15 @@ struct ReaderPage: View {
     }
 
     /// Not while the book opens (a moment), so that the cover comes up without them; when
-    /// it fails they show, with the close button. Only once they were made (`areBarsMade`).
+    /// it fails they show, with the close button, and when it waits for the book's
+    /// replacements (`isHeldOpening`). Only once they were made (`areBarsMade`).
     private var showsControls: Bool {
         wantsControls && areBarsMade
     }
 
     private var wantsControls: Bool {
         if case .failed = reader.phase { return true }
+        if isHeldOpening { return true }
         return reader.isChromeVisible || isVoiceOverOn
     }
 

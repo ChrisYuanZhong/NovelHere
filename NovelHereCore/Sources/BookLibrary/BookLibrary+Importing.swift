@@ -85,7 +85,7 @@ extension BookLibrary {
             throw .storage
         }
         sourceHashes.set(sourceHash, ofBook: book.id)
-        forgetBook(book.id)
+        dropCaches(ofBook: book.id)
         return nil
     }
 
@@ -146,7 +146,7 @@ extension BookLibrary {
         }
         LibraryFiles.remove(previous)
         sourceHashes.set(sourceHash, ofBook: book.id)
-        forgetBook(book.id)
+        dropCaches(ofBook: book.id)
         broadcaster.yield(.bookReplaced(bookID: book.id))
     }
 

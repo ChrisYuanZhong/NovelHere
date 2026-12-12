@@ -12,9 +12,7 @@ import Testing
     }
 
     private func shown(_ stored: ChapterContent, _ rules: [ReplacementRule]) -> ShownChapter {
-        let result = TextReplacer(rules: rules, bookID: "book").apply(to: stored)
-        #expect(result.stalled.isEmpty)
-        return result.chapter
+        TextReplacer(rules: rules, bookID: "book").apply(to: stored)
     }
 
     private func shown(_ text: String, _ rules: [ReplacementRule]) -> ShownChapter {
@@ -94,9 +92,8 @@ import Testing
             attachments: [.init(utf16Offset: 4, resourceName: "a.png")], isFrontMatter: true)
         let replacer = TextReplacer(rules: [rule("丙", "丁"), rule("^戊+$", "", regex: true)], bookID: "book")
         let result = replacer.apply(to: stored)
-        #expect(result.chapter == ShownChapter(stored: stored))
-        #expect(result.chapter.offsets == .identity(length: 6))
-        #expect(result.stalled.isEmpty)
+        #expect(result == ShownChapter(stored: stored))
+        #expect(result.offsets == .identity(length: 6))
         // A match replaced by its own text is no change either.
         #expect(shown(stored, [rule("甲", "甲"), rule("(乙)", "$1", regex: true)]) == ShownChapter(stored: stored))
         // An empty chapter stays empty.
@@ -115,15 +112,11 @@ import Testing
         let rules = [disabled, otherBook, spoken, broken, empty, own, global]
 
         let replacer = TextReplacer(rules: rules, bookID: "book")
-        #expect(replacer.ruleIDs == [own.id, global.id])
         #expect(!replacer.isEmpty)
         let stored = ChapterContent(title: "章", text: "甲乙丙丁戊(")
-        #expect(replacer.apply(to: stored).chapter.content.text == "甲乙丙WV(")
-        // Rules the library leaves out for this book.
-        #expect(replacer.apply(to: stored, skipping: [own.id]).chapter.content.text == "甲乙丙丁V(")
-        #expect(replacer.apply(to: stored, skipping: [own.id, global.id]).chapter == ShownChapter(stored: stored))
+        #expect(replacer.apply(to: stored).content.text == "甲乙丙WV(")
         // No book: the global rules alone.
-        #expect(TextReplacer(rules: rules, bookID: nil).ruleIDs == [global.id])
+        #expect(TextReplacer(rules: rules, bookID: nil).apply(to: stored).content.text == "甲乙丙丁V(")
         #expect(TextReplacer(rules: [disabled, otherBook, spoken, broken, empty], bookID: "book").isEmpty)
         // The pipeline's text-only view goes through the same replacer.
         #expect(TTSTextPipeline(rules: rules, bookID: "book").displayText(for: stored.text) == "甲乙丙WV(")
@@ -547,107 +540,96 @@ import Testing
     // MARK: - Time
 
     /// A pattern with nested repetition takes time exponential in the run of "a" before it
-    /// fails; the budget ends it, the rule is reported, and the other rules still apply.
-    @Test(.timeLimit(.minutes(1))) func aRunawayRegexStopsWithinItsBudget() {
+    /// fails. There is no time limit (decision 121): the rule is applied in full, whatever
+    /// it takes, and is not left out. Twenty-two "a" keep the test well under a second
+    /// (some four million attempts); what stands for "slow" here is that the same pattern
+    /// on sixty would outlast the test many times over, and nothing cuts it short.
+    @Test(.timeLimit(.minutes(2))) func aSlowRegexIsAppliedInFull() {
         let slow = rule("(a+)+$", "x", regex: true)
         let fine = rule("!", "?")
+        let run = String(repeating: "a", count: 22)
+        let stored = ChapterContent(title: "章", text: run + "!\n第二段。\n" + run)
+        let clock = ContinuousClock()
+        var result = ShownChapter(stored: stored)
+        let elapsed = clock.measure { result = TextReplacer(rules: [slow, fine], bookID: "book").apply(to: stored) }
+        // The first run fails at "!" after every way of splitting it was tried; the run at
+        // the end of the text matches, and the rule after the slow one applies too.
+        #expect(result.content.text == run + "?\n第二段。\nx")
+        #expect(TextReplacer.matchCount(of: slow, in: stored.text) == 1)
+        print("decision 121: a regex with nested repetition over 22 characters was applied in full in \(elapsed)")
+    }
+
+    /// The way out of a rule that does not end (decision 121): the task that applies it is
+    /// canceled, and the matching stops inside the one attempt it is in, where the
+    /// expression reports its progress. Sixty "a" would take longer than anyone lives.
+    ///
+    /// The time limit only ends a run in which the matching did not stop. It is long
+    /// because this target's simulations run beside it and fill every core: on a busy
+    /// machine the test waited over a minute for its turn, with the matching stopped in
+    /// under a millisecond. How fast it stops is checked below.
+    @Test(.timeLimit(.minutes(5))) func aRunawayRegexStopsWhenItsTaskIsCanceled() async {
+        let slow = rule("(a+)+$", "x", regex: true)
         let stored = ChapterContent(title: "章", text: String(repeating: "a", count: 60) + "!\n第二段。")
+        let replacer = TextReplacer(rules: [slow, rule("!", "?")], bookID: "book")
+        let applying = Task.detached { () -> Bool in
+            do throws(CancellationError) {
+                _ = try replacer.applyUnlessCancelled(to: stored)
+                return false
+            } catch {
+                return true
+            }
+        }
+        let counting = Task.detached { () -> Bool in
+            do throws(CancellationError) {
+                _ = try TextReplacer.matchCountUnlessCancelled(of: slow, in: stored.text)
+                return false
+            } catch {
+                return true
+            }
+        }
+        // Both are inside the match by now or not yet started: either way they must end.
+        try? await Task.sleep(for: .milliseconds(50))
         let clock = ContinuousClock()
-        var result = (chapter: ShownChapter(stored: stored), stalled: Set<UUID>())
-        let elapsed = clock.measure {
-            result = TextReplacer(rules: [slow, fine], bookID: "book").apply(to: stored, budget: .milliseconds(100))
-        }
-        #expect(result.stalled == [slow.id])
-        #expect(result.chapter.content.text == String(repeating: "a", count: 60) + "?\n第二段。")
-        #expect(elapsed < .seconds(5))
-        print("decision 121: a runaway regex with a 100 ms budget was stopped after \(elapsed)")
-
-        // Alone, the chapter is served as stored.
-        let alone = TextReplacer(rules: [slow], bookID: "book").apply(to: stored, budget: .milliseconds(50))
-        #expect(alone.stalled == [slow.id])
-        #expect(alone.chapter == ShownChapter(stored: stored))
-        // The editor's count gives up in the same way.
-        #expect(TextReplacer.matchCount(of: slow, in: stored.text, budget: .milliseconds(50)) == nil)
-        // A rule that finishes in time is not reported.
-        let quick = TextReplacer(rules: [fine], bookID: "book").apply(to: stored, budget: .seconds(2))
-        #expect(quick.stalled.isEmpty)
+        let canceled = clock.now
+        applying.cancel()
+        counting.cancel()
+        let gaveUp = [await applying.value, await counting.value]
+        #expect(gaveUp == [true, true])
+        #expect(clock.now - canceled < .seconds(10))
+        print("decision 121: two runaway matchings stopped \(clock.now - canceled) after they were canceled")
     }
 
-    /// The budget is the rule's own running time (decision 121): time that passes while the
-    /// thread does not run (the app suspended, the thread kept waiting for a core) is not
-    /// the rule's, and a rule that takes microseconds is not found too slow for it.
-    @Test func timeTheThreadDoesNotRunCostsARuleNothing() throws {
-        let fast = try #require(CompiledRule(rule("甲", "x", regex: true)))
-        let units = Array("甲乙甲乙甲".utf16)
-        var found: [Range<Int>] = []
-        // The thread stands still for three budgets after the first match, as a suspended
-        // process does in the middle of a chapter.
-        let end = fast.forEachMatch(in: units, limit: MatchingLimit(budget: .milliseconds(100))) { range, _ in
-            if found.isEmpty { Thread.sleep(forTimeInterval: 0.3) }
-            found.append(range)
-        }
-        #expect(end == .finished)
-        #expect(found == [0..<1, 2..<3, 4..<5])
-
-        // The same from the clocks' side: a minute went by on the wall before the first
-        // question and the thread ran for none of it, so nothing of two seconds is spent;
-        // and a budget of nothing is spent at once.
-        var waited = MatchingBudget(.seconds(2), waiting: .seconds(60))
-        let spentByWaiting = [waited.isSpent(), waited.isSpent()]
-        #expect(spentByWaiting == [false, false])
-        var none = MatchingBudget(.zero)
-        let spentAtOnce = none.isSpent()
-        #expect(spentAtOnce)
-    }
-
-    /// A budget is spent by running: the thread works for longer than it allows.
-    @Test func aBudgetIsSpentByRunning() {
-        var budget = MatchingBudget(.milliseconds(20))
-        let clock = ContinuousClock()
-        let start = clock.now
-        var spins = 0
-        var isSpent = budget.isSpent()
-        #expect(!isSpent)
-        while !isSpent, clock.now - start < .seconds(30) {
-            spins += 1
-            isSpent = budget.isSpent()
-        }
-        #expect(isSpent)
-        #expect(clock.now - start >= .milliseconds(20))
-        #expect(spins > 0)
-    }
-
-    /// The editor's count is given up with its task (decision 121): matching stops at the
-    /// next match or progress report, not at the end of the text or of the budget. A
-    /// chapter made for everyone (`apply`) is never given up.
+    /// Work that can be given up is given up with its task (decision 121): matching stops at
+    /// the next match or progress report, not at the end of the text. `apply` and
+    /// `matchCount` never are.
     @Test func matchingStopsWhenItsTaskIsCanceledOnlyWhereAsked() async throws {
         let fast = try #require(CompiledRule(rule("甲", "x", regex: true)))
         let units = Array("甲乙甲乙甲".utf16)
-        let ends = await Task { () -> (asked: MatchingEnd, askedCalls: Int, other: MatchingEnd, otherCalls: Int) in
+        let ends = await Task { () -> (asked: Bool, askedCalls: Int, other: Bool, otherCalls: Int) in
             var askedCalls = 0
             // Canceled in the middle of the enumeration, at the first match.
-            let asked = fast.forEachMatch(in: units, limit: MatchingLimit(budget: nil, stopsWhenCancelled: true)) { _, _ in
+            let asked = fast.forEachMatch(in: units, stoppingWhenCancelled: true) { _, _ in
                 askedCalls += 1
                 withUnsafeCurrentTask { $0?.cancel() }
             }
             var otherCalls = 0
-            let other = fast.forEachMatch(in: units, limit: MatchingLimit(budget: nil)) { _, _ in otherCalls += 1 }
+            let other = fast.forEachMatch(in: units, stoppingWhenCancelled: false) { _, _ in otherCalls += 1 }
             return (asked, askedCalls, other, otherCalls)
         }.value
-        #expect(ends.asked == .cancelled)
+        #expect(!ends.asked)
         #expect(ends.askedCalls == 1)
-        #expect(ends.other == .finished)
+        #expect(ends.other)
         #expect(ends.otherCalls == 3)
 
         let stored = ChapterContent(title: "章", text: "甲乙甲乙甲")
         let rules = [rule("乙", "丙"), rule("甲", "x", regex: true)]
         let counted = rule("x", "", regex: true)
-        let canceled = Task { () -> (applied: Bool, counted: Bool, text: String, count: Int?) in
+        let canceled = Task { () -> (applied: Bool, counted: Bool, text: String, count: Int) in
             withUnsafeCurrentTask { $0?.cancel() }
             let replacer = TextReplacer(rules: rules, bookID: "book")
             let applied = (try? replacer.applyUnlessCancelled(to: stored)) != nil
             let count = (try? TextReplacer.matchCountUnlessCancelled(of: counted, in: "x丙x")) != nil
-            return (applied, count, replacer.apply(to: stored).chapter.content.text, TextReplacer.matchCount(of: counted, in: "x丙x"))
+            return (applied, count, replacer.apply(to: stored).content.text, TextReplacer.matchCount(of: counted, in: "x丙x"))
         }
         let result = await canceled.value
         #expect(!result.applied)
@@ -655,7 +637,7 @@ import Testing
         #expect(result.text == "x丙x丙x")
         #expect(result.count == 2)
         // Not canceled, the two are `apply` and `matchCount`.
-        #expect(try TextReplacer(rules: rules, bookID: "book").applyUnlessCancelled(to: stored).chapter.content.text == "x丙x丙x")
+        #expect(try TextReplacer(rules: rules, bookID: "book").applyUnlessCancelled(to: stored).content.text == "x丙x丙x")
         #expect(try TextReplacer.matchCountUnlessCancelled(of: counted, in: "x丙x") == 2)
     }
 
@@ -681,7 +663,7 @@ import Testing
     }
 
     /// 5 regex rules and 5 literal rules over a chapter of 100,000 UTF-16 units of Chinese
-    /// text. The library allows each regex rule 2 s per chapter.
+    /// text.
     @Test func tenRulesOverALongChapterTakeLittleTime() {
         var rng = SplitMix64(seed: 118)
         var text = ""
@@ -703,19 +685,18 @@ import Testing
         ]
         let replacer = TextReplacer(rules: rules, bookID: "book")
         let clock = ContinuousClock()
-        var result = (chapter: ShownChapter(stored: stored), stalled: Set<UUID>())
-        let elapsed = clock.measure { result = replacer.apply(to: stored, budget: .seconds(2)) }
-        #expect(result.stalled.isEmpty)
-        #expect(!result.chapter.offsets.isIdentity)
-        #expect(!result.chapter.content.text.contains("求月票"))
-        #expect(!result.chapter.content.text.contains("本章完"))
-        checkInvariants(stored: stored, shown: result.chapter)
+        var result = ShownChapter(stored: stored)
+        let elapsed = clock.measure { result = replacer.apply(to: stored) }
+        #expect(!result.offsets.isIdentity)
+        #expect(!result.content.text.contains("求月票"))
+        #expect(!result.content.text.contains("本章完"))
+        checkInvariants(stored: stored, shown: result)
         let counted = clock.measure {
-            for rule in rules { _ = TextReplacer.matchCount(of: rule, in: text, budget: .seconds(2)) }
+            for rule in rules { _ = TextReplacer.matchCount(of: rule, in: text) }
         }
         print(
             "decision 121: 5 regex + 5 literal rules over \(text.utf16.count) units: \(elapsed) "
-                + "(\(result.chapter.offsets.edits.count) edits, \(result.chapter.content.text.utf16.count) units shown); "
+                + "(\(result.offsets.edits.count) edits, \(result.content.text.utf16.count) units shown); "
                 + "counting the matches of all ten: \(counted)")
         #expect(elapsed < .seconds(10))
 
@@ -724,7 +705,7 @@ import Testing
         for (pattern, template) in [("\\S", "x"), ("(.)", "$1"), ("(.)(.)", "$2$1"), ("([。！？])([^」\\n])", "$1\n$2"), ("「([^」]*)」", "“$1”")] {
             let dense = TextReplacer(rules: [rule(pattern, template, regex: true)], bookID: "book")
             var edits = 0
-            let taken = clock.measure { edits = dense.apply(to: stored, budget: nil).chapter.offsets.edits.count }
+            let taken = clock.measure { edits = dense.apply(to: stored).offsets.edits.count }
             print("decision 121: \(pattern) -> \(template.debugDescription) over \(text.utf16.count) units: \(taken) (\(edits) edits)")
             #expect(taken < .seconds(10))
         }
@@ -943,24 +924,18 @@ import Testing
         #expect(TextNormalizer.isNormalized(stored.text))
         let rules = (0..<Int.random(in: 1...5, using: &rng)).map { _ in randomRule(using: &rng) }
         let replacer = TextReplacer(rules: rules, bookID: "book")
-        #expect(replacer.ruleIDs == rules.map(\.id))
 
         let result = replacer.apply(to: stored)
-        #expect(result.stalled.isEmpty)
         let expected = oracle(stored, rules)
         #expect(
-            Array(result.chapter.content.text.utf16) == Array(expected.text.utf16),
+            Array(result.content.text.utf16) == Array(expected.text.utf16),
             "stored \(stored.text.debugDescription), rules \(rules.map { "\($0.pattern.debugDescription) -> \($0.replacement.debugDescription)" })")
-        #expect(result.chapter.content.attachments == expected.attachments)
-        #expect(result.chapter.content.title == stored.title)
-        checkInvariants(stored: stored, shown: result.chapter)
+        #expect(result.content.attachments == expected.attachments)
+        #expect(result.content.title == stored.title)
+        checkInvariants(stored: stored, shown: result)
 
-        // The same again, and under a budget that is never reached.
-        #expect(replacer.apply(to: stored, budget: .seconds(30)).chapter == result.chapter)
-        // A rule left out is a rule that is not there.
-        if let left = rules.randomElement(using: &rng) {
-            let without = TextReplacer(rules: rules.filter { $0.id != left.id }, bookID: "book").apply(to: stored).chapter
-            #expect(replacer.apply(to: stored, skipping: [left.id]).chapter == without)
-        }
+        // The same again, and by the way that can be given up.
+        #expect(replacer.apply(to: stored) == result)
+        #expect((try? replacer.applyUnlessCancelled(to: stored)) == result)
     }
 }

@@ -126,11 +126,7 @@ extension BookLibrary {
     }
 
     /// Forgets everything made from a book's rows and files, which changed: its chapters are
-    /// made again from what is stored now. The rules left out of the book stay out
-    /// (decision 121): a restyle, which calls this, keeps the text and announces nothing, so
-    /// the reader and the listening layer keep chapters made without those rules, and the
-    /// chapters made from here on must be of the same text. `forgetBook` is for a book whose
-    /// text is another or gone.
+    /// made again from what is stored now.
     func dropCaches(ofBook bookID: String) {
         dropShownText(ofBook: bookID)
         replacers[bookID] = nil
@@ -138,14 +134,6 @@ extension BookLibrary {
         openedSources.removeValue(for: bookID)
         openingSources[bookID] = nil
         outlines.removeValue(for: bookID)
-    }
-
-    /// `dropCaches` for a book whose stored text is another (imported, re-imported) or gone
-    /// (deleted), and with it the rules left out of the book: a rule that was too slow for
-    /// the old text is tried on the new one. Their file went with the book's old directory.
-    func forgetBook(_ bookID: String) {
-        dropCaches(ofBook: bookID)
-        stalled[bookID] = nil
     }
 }
 

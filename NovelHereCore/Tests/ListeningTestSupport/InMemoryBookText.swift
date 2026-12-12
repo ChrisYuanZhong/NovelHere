@@ -18,7 +18,17 @@ public final class InMemoryBookText: BookTextSource {
         var rules: [ReplacementRule]
     }
 
+    /// The books whose chapters are held (`holdChapters`), and the `chapter` calls waiting.
+    private struct Holds {
+        var books: Set<String> = []
+        var waiting: [Int: (bookID: String, resume: CheckedContinuation<Bool, Never>)] = [:]
+        /// Calls canceled before they were listed.
+        var canceled: Set<Int> = []
+        var lastCall = 0
+    }
+
     private let books = Mutex<[String: Book]>([:])
+    private let holds = Mutex(Holds())
     private let broadcaster = StreamBroadcaster<BookTextChange>()
 
     public init() {}
@@ -59,7 +69,55 @@ public final class InMemoryBookText: BookTextSource {
     public func shownChapter(bookID: String, index: Int) throws(BookTextError) -> ShownChapter {
         guard let book = books.withLock({ $0[bookID] }) else { throw .unknownBook }
         guard book.chapters.indices.contains(index) else { throw .chapterOutOfRange(index) }
-        return TextReplacer(rules: book.rules, bookID: bookID).apply(to: book.chapters[index]).chapter
+        return TextReplacer(rules: book.rules, bookID: bookID).apply(to: book.chapters[index])
+    }
+
+    /// From now on `chapter` waits for this book, as `BookLibrary`'s does while the book's
+    /// text replacements are being applied (decision 121: without a time limit), until
+    /// `releaseChapters`; a call whose task is canceled meanwhile throws
+    /// `.replacementsUnfinished` at once.
+    public func holdChapters(ofBook bookID: String) {
+        holds.withLock { _ = $0.books.insert(bookID) }
+    }
+
+    /// Ends `holdChapters`: the calls waiting return their chapters.
+    public func releaseChapters(ofBook bookID: String) {
+        let waiting = holds.withLock { holds in
+            holds.books.remove(bookID)
+            let waiting = holds.waiting.filter { $0.value.bookID == bookID }
+            for call in waiting.keys { holds.waiting[call] = nil }
+            return waiting
+        }
+        for call in waiting.values { call.resume.resume(returning: true) }
+    }
+
+    /// The `chapter` calls waiting now (`holdChapters`).
+    public var heldChapterCalls: Int { holds.withLock { $0.waiting.count } }
+
+    /// Waits while the book's chapters are held; false when the caller's task was canceled.
+    private func waitWhileHeld(bookID: String) async -> Bool {
+        let call = holds.withLock { holds in
+            holds.lastCall += 1
+            return holds.lastCall
+        }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let answer: Bool? = holds.withLock { holds in
+                    if holds.canceled.remove(call) != nil { return false }
+                    guard holds.books.contains(bookID) else { return true }
+                    holds.waiting[call] = (bookID, continuation)
+                    return nil
+                }
+                if let answer { continuation.resume(returning: answer) }
+            }
+        } onCancel: {
+            let waiting = holds.withLock { holds in
+                let waiting = holds.waiting.removeValue(forKey: call)
+                if waiting == nil { holds.canceled.insert(call) }
+                return waiting
+            }
+            waiting?.resume.resume(returning: false)
+        }
     }
 
     /// Removes a book and sends `.bookRemoved`.
@@ -74,6 +132,7 @@ public final class InMemoryBookText: BookTextSource {
     }
 
     public func chapter(bookID: String, index: Int) async throws(BookTextError) -> PreparedChapter {
+        guard await waitWhileHeld(bookID: bookID) else { throw .replacementsUnfinished }
         guard let book = books.withLock({ $0[bookID] }) else { throw .unknownBook }
         guard book.chapters.indices.contains(index) else { throw .chapterOutOfRange(index) }
         return PreparedChapter(

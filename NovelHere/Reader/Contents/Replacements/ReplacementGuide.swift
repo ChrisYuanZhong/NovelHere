@@ -252,9 +252,9 @@ enum ReplacementGuide {
                 text: LocalizedStringResource("Each chapter is searched on its own. A rule never finds something that starts in one chapter and ends in the next.", comment: "Replacement guide: a match cannot cross a chapter."),
                 example: nil),
             Entry(
-                id: "tooSlow", symbols: nil,
-                title: LocalizedStringResource("Too Slow to Use", comment: "Replacement guide: an entry's title."),
-                text: LocalizedStringResource("Some expressions take very long on a long chapter. The editor doesn't save one that does, and a rule that turns out too slow for a book is left out and marked in the list. Say more exactly what to find: fixed words at the start and the end help most.", comment: "Replacement guide: about expressions that take too long."),
+                id: "slow", symbols: nil,
+                title: LocalizedStringResource("Slow Expressions", comment: "Replacement guide: an entry's title."),
+                text: LocalizedStringResource("Some expressions take very long on a long chapter. They are still applied in full, so the page and the voice wait for them, and the reader says that it is applying replacements. If the wait is too long, turn the rule off, or say more exactly what to find: fixed words at the start and the end help most.", comment: "Replacement guide: about expressions that take long. No rule is left out for being slow; the reader waits and shows “Applying replacements…”."),
                 example: nil),
         ])
 }

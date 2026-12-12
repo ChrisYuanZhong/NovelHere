@@ -310,7 +310,9 @@ extension ReaderModel {
     /// chapter that cannot be read leaves it as it came (showing it reports the failure).
     func place(_ mark: ListeningMark) async -> ListeningMark {
         if let placed = placedNow(mark) { return placed }
-        guard let map = try? await texts.offsets(chapter: mark.chapterIndex) else { return mark }
+        // Told to the reader only while the book opens, which waits for this: later the
+        // mark is of a chapter that may be far from the page.
+        guard let map = try? await texts.offsets(chapter: mark.chapterIndex, quietly: phase != .opening) else { return mark }
         return mark.placed(in: map)
     }
 

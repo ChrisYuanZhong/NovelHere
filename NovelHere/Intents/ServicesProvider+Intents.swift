@@ -92,6 +92,7 @@ extension IntentFailure {
         case .playback(.bookUnavailable(.textUnavailable)): (.textUnavailable, nil)
         case .playback(.bookUnavailable(.storage)): (.storage, nil)
         case .playback(.bookUnavailable(.resourceNotFound)): (.resourceNotFound, nil)
+        case .playback(.bookUnavailable(.replacementsUnfinished)): (.replacementsUnfinished, nil)
         case .playback(.sessionActivationFailed(let code)): (.sessionActivationFailed, code)
         case .playback(.renderer(.graphUnavailable(let code))): (.graphUnavailable, code)
         case .playback(.renderer(.engineStartFailed(let code))): (.engineStartFailed, code)

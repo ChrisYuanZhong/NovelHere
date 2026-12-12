@@ -80,6 +80,11 @@ final class ReaderModel {
     /// (`ReaderModel+TextChange`, decision 121): what a sheet made from the shown text (the
     /// search's hits) is stale once it rises.
     var textVersion = 0
+    /// A chapter the reader asked for has waited about a second for the book's text
+    /// replacements, and still does (`ChapterTextLoader.isApplyingReplacements`, decision
+    /// 121: a rule has no time limit). The page says so, and while the book cannot open for
+    /// it the bars show, so the rule can be reached and turned off.
+    private(set) var isApplyingReplacements = false
 
     @ObservationIgnored let app: AppModel
     /// The chapters set for the surface.
@@ -130,6 +135,16 @@ final class ReaderModel {
     @ObservationIgnored var oldTextRest: TextPosition?
     /// Counts the jumps asked for: one whose chapter's map came after a later jump is dropped.
     @ObservationIgnored private var jumpCount = 0
+    /// A jump waiting for its chapter's map, and the opening waiting for the map of the
+    /// chapter the book opens in: a later jump cancels both, so that a chapter the reader
+    /// was sent away from is no longer waited for (`ChapterTextLoader`: a read nobody waits
+    /// for is given up, and no longer said to wait for the book's replacements).
+    @ObservationIgnored private var jumpRead: Task<Void, Never>?
+    @ObservationIgnored private var openingRead: Task<Result<OffsetMap, BookTextError>, Never>?
+    /// Where the book opens, in the stored text, from the moment it is known until the
+    /// reader has a place: what the contents sheet opens with while the first chapter still
+    /// waits for the book's replacements.
+    @ObservationIgnored private var openingPlace: TextPosition?
     /// Counts the changes of the listening sentence: one placed after a later one is dropped
     /// (`ReaderModel+Listening`).
     @ObservationIgnored var markCount = 0
@@ -184,6 +199,7 @@ final class ReaderModel {
         self.bookID = bookID
         self.app = app
         texts = ChapterTextLoader(bookID: bookID, library: app.services.library)
+        texts.replacementWaitChanged = { [weak self] isWaiting in self?.isApplyingReplacements = isWaiting }
         #if DEBUG
         Self.logger.debug("Reader model made")
         #endif
@@ -192,6 +208,7 @@ final class ReaderModel {
     /// However the reader goes (closed, or replaced by another book), the bookmarks'
     /// observation ends with it.
     isolated deinit {
+        texts.stop()
         following?.cancel()
         textFollowing?.cancel()
         textRefresh?.cancel()
@@ -304,16 +321,43 @@ final class ReaderModel {
             }
         }
         // Into the text shown: the chapter is read here, and set for the surface from this read.
-        do throws(BookTextError) {
-            let map = try await texts.offsets(chapter: start.chapterIndex)
-            setPlace(ReaderTextRemap.shown(start, in: map), stored: start)
-        } catch {
-            failed(error)
-            return
+        // The read waits for the book's replacements, which have no time limit (decision
+        // 121): meanwhile the contents sheet can be opened, to turn a rule off or to go
+        // elsewhere. A jump made from it is where the reader is; the book's own start is
+        // then not shown over it.
+        openingPlace = start
+        let jumps = jumpCount
+        let texts = texts
+        // In a task of its own, which a jump cancels (`overtakeWaitingMoves`).
+        let reading = Task { () -> Result<OffsetMap, BookTextError> in
+            do throws(BookTextError) {
+                return .success(try await texts.offsets(chapter: start.chapterIndex))
+            } catch {
+                return .failure(error)
+            }
         }
+        openingRead = reading
+        defer {
+            openingPlace = nil
+            openingRead = nil
+        }
+        let map: OffsetMap?
+        switch await reading.value {
+        case .success(let read):
+            map = read
+        case .failure(let error):
+            guard jumps != jumpCount else {
+                failed(error)
+                return
+            }
+            // Sent elsewhere meanwhile: the book's own start is not needed any more.
+            map = nil
+        }
+        let wasSentElsewhere = jumps != jumpCount
+        if !wasSentElsewhere, let map { setPlace(ReaderTextRemap.shown(start, in: map), stored: start) }
         // As it is now: the coordinator may have opened the book, or moved on, meanwhile.
         await deriveListening()
-        if let surface { showPlace(on: surface) }
+        if !wasSentElsewhere, let surface { showPlace(on: surface) }
     }
 
     #if DEBUG
@@ -339,7 +383,7 @@ final class ReaderModel {
     func markStoredListening(at position: TextPosition, generation: Int) async {
         guard
             let sentence = try? await texts.sentence(
-                chapter: position.chapterIndex, containingStored: position.utf16Offset)
+                chapter: position.chapterIndex, containingStored: position.utf16Offset, quietly: true)
         else { return }
         stored.read(
             ListeningMark(chapterIndex: position.chapterIndex, storedRange: sentence.stored, isActive: false),
@@ -479,7 +523,7 @@ final class ReaderModel {
     func goToChapter(_ index: Int) {
         guard (0..<chapterCount).contains(index) else { return }
         userMovedText("chapter")
-        jumpCount &+= 1
+        overtakeWaitingMoves()
         let start = TextPosition(chapterIndex: index)
         setPlace(start, stored: start)
         surface?.show(start, mark: nil)
@@ -506,6 +550,8 @@ final class ReaderModel {
 
     func close() {
         saveNow()
+        // Nothing of this book is read, or matched for, any more (`ChapterTextLoader.stop`).
+        texts.stop()
         app.closeReader()
     }
 
@@ -624,7 +670,7 @@ extension ReaderModel: ReaderNavigating {
     /// Where the contents sheet marks "you are here", in the stored text as the contents'
     /// entries are (decision 121).
     var currentStoredPosition: TextPosition {
-        liveStoredPlace ?? TextPosition(chapterIndex: 0)
+        liveStoredPlace ?? openingPlace ?? TextPosition(chapterIndex: 0)
     }
 
     /// A jump to a search hit, a place of the shown text: the user's own move (read-along
@@ -648,14 +694,14 @@ extension ReaderModel: ReaderNavigating {
         // The controls go, so the place jumped to (a page's first line, a marked search
         // hit) is not under the top bar.
         isChromeVisible = false
-        jumpCount &+= 1
+        overtakeWaitingMoves()
         guard position.utf16Offset > 0 else {
             setPlace(position, stored: position)
             surface?.show(position, mark: mark)
             return
         }
         let jump = jumpCount
-        Task {
+        jumpRead = Task {
             do throws(BookTextError) {
                 let map = try await texts.offsets(chapter: position.chapterIndex)
                 guard jump == jumpCount else { return }
@@ -666,6 +712,15 @@ extension ReaderModel: ReaderNavigating {
                 if jump == jumpCount { failed(error) }
             }
         }
+    }
+
+    /// A new jump: one still waiting for its chapter, and the opening still waiting for the
+    /// book's start, are overtaken and stop waiting.
+    private func overtakeWaitingMoves() {
+        jumpCount &+= 1
+        jumpRead?.cancel()
+        jumpRead = nil
+        openingRead?.cancel()
     }
 
     var isBookmarkedHere: Bool {

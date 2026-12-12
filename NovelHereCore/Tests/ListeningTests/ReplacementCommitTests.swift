@@ -326,10 +326,8 @@ import TTSPlanning
         let gone = ReplacementRule(pattern: "故乡", replacement: "gùxiāng", bookID: book.id)
         #expect(await rig.services.matchCount(of: gone, bookID: book.id, chapterIndex: 0) == 0)
         let regex = ReplacementRule(pattern: "老.", replacement: "", isRegex: true, scope: .displayAndTTS, bookID: book.id)
-        #expect(await rig.services.matchCount(of: regex, bookID: book.id, chapterIndex: 0) ?? 0 >= count)
+        #expect(await rig.services.matchCount(of: regex, bookID: book.id, chapterIndex: 0) >= count)
         let broken = ReplacementRule(pattern: "(", replacement: "", isRegex: true, scope: .displayAndTTS, bookID: book.id)
         #expect(await rig.services.matchCount(of: broken, bookID: book.id, chapterIndex: 0) == 0)
-        // No rule of the book has been left out as too slow.
-        #expect(await rig.services.stalledRules(bookID: book.id) == [])
     }
 }

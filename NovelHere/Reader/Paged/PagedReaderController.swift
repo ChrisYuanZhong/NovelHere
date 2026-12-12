@@ -363,6 +363,14 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
             chapter.cancel()
             chapters[other] = nil
         }
+        // So do the chapters still being read: one that is no longer near is not waited
+        // for (it may wait for the book's replacements without end, decision 121), except
+        // the chapter of a jump on its way.
+        let awaited = waiting?.page.target.chapter
+        for (other, task) in reading where abs(other - index) > 1 && !alive.contains(other) && other != awaited {
+            task.cancel()
+            reading[other] = nil
+        }
     }
 
     /// The layout asked for while a finger turned a page, now that it is let go.

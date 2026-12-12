@@ -103,7 +103,6 @@ import TTSPlanning
         "Don't read %@ aloud": "不朗读“%@”",
         "Deleted": "删除",
         "Not read aloud": "不朗读",
-        "Too slow for this book, so it isn't used. Make it more exact, or turn it off.": "此规则在本书中运行太慢，因此没有生效。请把它写得更精确，或者将它关闭。",
         "Regular Expression": "正则表达式",
         "Enter the text to find.": "请输入要查找的文字。",
         "This isn't a valid regular expression.": "这不是有效的正则表达式。",
@@ -122,7 +121,6 @@ import TTSPlanning
         "New Replacement": "新建替换",
         "Edit Replacement": "编辑替换",
         "Found exactly as typed, spaces included.": "完全按输入的内容查找，包括空格。",
-        "Too slow to use. Try a more exact expression.": "太慢，无法使用。请把表达式写得更精确。",
         "No matches in this chapter": "本章没有匹配项",
         "^[%lld match](inflect: true) in this chapter": "本章有 %lld 处匹配",
         "Counting matches…": "正在统计匹配项…",
@@ -165,7 +163,8 @@ import TTSPlanning
         "A period stops at the end of a line. The brackets here stand for any character at all, a line break too, so a rule can reach across paragraphs. This one removes a block that starts with one fixed line and ends with another, whatever is between them.": "句点不会越过行尾。这里的方括号代表包括换行在内的任意字符，所以规则可以跨越多个段落。这条规则会删除以固定的一行开头、以另一行结尾的整块内容，不管中间是什么。",
         "Never Across Chapters": "不会跨章",
         "Each chapter is searched on its own. A rule never finds something that starts in one chapter and ends in the next.": "每一章都是单独查找的，规则不会匹配从一章开始、到下一章才结束的内容。",
-        "Too Slow to Use": "太慢，无法使用",
-        "Some expressions take very long on a long chapter. The editor doesn't save one that does, and a rule that turns out too slow for a book is left out and marked in the list. Say more exactly what to find: fixed words at the start and the end help most.": "有些表达式在很长的章节里要运行很久。编辑时无法保存这样的表达式；如果某条规则在一本书里运行太慢，它就不会生效，并会在列表中标出。请把要查找的内容写得更精确：在开头和结尾写上固定的文字最有效。",
+        "Slow Expressions": "很慢的表达式",
+        "Some expressions take very long on a long chapter. They are still applied in full, so the page and the voice wait for them, and the reader says that it is applying replacements. If the wait is too long, turn the rule off, or say more exactly what to find: fixed words at the start and the end help most.": "有些表达式在很长的章节里要运行很久。它们仍会完整生效，所以页面和朗读都会等它们运行完，阅读页会提示正在应用替换。如果等得太久，可以关闭这条规则，或者把要查找的内容写得更精确：在开头和结尾写上固定的文字最有效。",
+        "Applying replacements…": "正在应用替换…",
     ]
 }

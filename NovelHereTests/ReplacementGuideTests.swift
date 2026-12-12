@@ -26,7 +26,7 @@ import TTSPlanning
             pattern: sample.find, replacement: sample.replacement, isRegex: example.isRegex, scope: .displayAndTTS,
             bookID: "book")
         let replacer = TextReplacer(rules: [rule], bookID: "book")
-        return replacer.apply(to: ChapterContent(title: "", text: sample.before)).chapter.content.text
+        return replacer.apply(to: ChapterContent(title: "", text: sample.before)).content.text
     }
 
     @Test func everyExampleCanBeSaved() {
@@ -56,7 +56,7 @@ import TTSPlanning
         for (name, language, example) in Self.examples {
             let rule = example.draft(appLanguage: language).rule(id: UUID(), bookID: "book")
             let passage = example.sample(appLanguage: language).before
-            #expect((TextReplacer.matchCount(of: rule, in: passage) ?? 0) > 0, "\(name)")
+            #expect(TextReplacer.matchCount(of: rule, in: passage) > 0, "\(name)")
         }
     }
 

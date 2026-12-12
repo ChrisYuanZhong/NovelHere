@@ -10,8 +10,9 @@ import TTSPlanning
 /// Under Find it says what keeps the rule from being saved, or how many times Find matches
 /// in the chapter on screen (`NovelHereServices.matchCount`, asked 300 ms after the last
 /// change and counted off the main actor; a count is given up when the fields change again).
-/// An expression still matching after the library's time limit is too slow to use and can't
-/// be saved.
+/// The count has no time limit (decision 121): the line says that it is still counting until
+/// the answer comes, and the rule can be saved meanwhile. A slow expression is the user's to
+/// keep; the book then waits for it, and the reader says so.
 ///
 /// Nothing here compiles or runs an expression while the page is drawn: what an expression's
 /// letters say of it (`ReplacementDraft.check`) is worked out once for each Find, off the
@@ -45,10 +46,10 @@ struct ReplacementEditorView: View {
         var kind: ReplacementDraft.Kind
     }
 
-    /// A finished count; `count` nil when the expression was too slow.
+    /// A finished count.
     struct Counted: Equatable {
         var query: Query
-        var count: Int?
+        var count: Int
     }
 
     /// What an expression's letters said of it, and of which Find.
@@ -104,15 +105,13 @@ struct ReplacementEditorView: View {
         // Find for that moment, so the line does not blink while an expression is typed.
         return checked?.check.problem
     }
-    private var isTooSlow: Bool { current.map { $0.count == nil } ?? false }
 
-    /// The checkmark saves: nothing is wrong with the draft, a new rule or a changed one,
-    /// and an expression has been counted (one that is too slow can't be told from its
-    /// letters; plain text is never slow).
+    /// The checkmark saves: nothing is wrong with the draft, and it is a new rule or a
+    /// changed one. It does not wait for the count, which may take as long as the
+    /// expression does (decision 121: no rule is refused for being slow).
     private var canSave: Bool {
-        guard check != nil, problem == nil, !isSaving, !isTooSlow else { return false }
-        guard target.saved == nil || hasChanges else { return false }
-        return !draft.isRegex || current != nil
+        guard check != nil, problem == nil, !isSaving else { return false }
+        return target.saved == nil || hasChanges
     }
 
     var body: some View {
@@ -246,13 +245,10 @@ struct ReplacementEditorView: View {
         } else if problem != nil {
             Text("Found exactly as typed, spaces included.")
         } else if let current {
-            switch current.count {
-            case nil:
-                FailureLabel(text: String(localized: "Too slow to use. Try a more exact expression.", comment: "Replacement editor: the regular expression was still matching in the chapter on screen after the time limit; it can't be saved."))
-            case 0?:
+            if current.count == 0 {
                 Text("No matches in this chapter")
-            case let count?:
-                Text("^[\(count) match](inflect: true) in this chapter")
+            } else {
+                Text("^[\(current.count) match](inflect: true) in this chapter")
                     .monospacedDigit()
             }
         } else {
@@ -261,8 +257,9 @@ struct ReplacementEditorView: View {
     }
 
     /// Counts `query`'s matches in the chapter on screen once the fields have been still for
-    /// `countDelay`. The task is canceled when the fields change, and a count that comes
-    /// after that is dropped.
+    /// `countDelay`, however long the matching takes. The task is canceled when the fields
+    /// change or the editor goes, which stops the matching, and a count that comes after
+    /// that is dropped.
     private func count(_ query: Query) async {
         guard let check = await findCheck(query), check.problem == nil else { return }
         guard counted?.query != query else { return }

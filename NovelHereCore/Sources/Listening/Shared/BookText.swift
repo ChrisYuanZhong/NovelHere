@@ -25,6 +25,11 @@ public enum BookTextError: Error, Equatable, Sendable {
     /// The book has no resource of that name (`BookLibrary.resource(bookID:named:)`); a TXT
     /// book has none at all.
     case resourceNotFound
+    /// The request was given up while the chapter still waited for the book's text
+    /// replacements (decision 121: a rule has no time limit, so that wait may last): the
+    /// caller's task was canceled, so nobody waits for this answer any more. Nothing is
+    /// wrong with the book, and asking again waits again.
+    case replacementsUnfinished
 }
 
 /// What changed in the text a `BookTextSource` serves. Readers that keep prepared chapters
@@ -182,7 +187,7 @@ public struct PreparedChapter: Sendable {
 
     /// Prepares a STORED chapter under `rules` (every rule of the user, as
     /// `ReplacementRuleSource` returns them) the way `BookLibrary` does: the book's text
-    /// replacements over the whole chapter (`TextReplacer`, without a time budget), then
+    /// replacements over the whole chapter (`TextReplacer`), then
     /// the split, then the pipeline of its pronunciation rules. For the fakes of tests and
     /// for comparing a chapter under two lists of rules.
     public init(
@@ -190,7 +195,7 @@ public struct PreparedChapter: Sendable {
         splitter: SentenceSplitter = SentenceSplitter()
     ) {
         self.init(
-            bookID: bookID, index: index, shown: TextReplacer(rules: rules, bookID: bookID).apply(to: content).chapter,
+            bookID: bookID, index: index, shown: TextReplacer(rules: rules, bookID: bookID).apply(to: content),
             textHash: textHash, pipeline: Self.pipeline(rules: rules, bookID: bookID), splitter: splitter)
     }
 
@@ -211,7 +216,7 @@ public struct PreparedChapter: Sendable {
         ofStored content: ChapterContent, rules: [ReplacementRule], bookID: String,
         splitter: SentenceSplitter = SentenceSplitter()
     ) -> [TTSSentence] {
-        let shown = TextReplacer(rules: rules, bookID: bookID).apply(to: content).chapter
+        let shown = TextReplacer(rules: rules, bookID: bookID).apply(to: content)
         return preparedSentences(
             of: shown.content, pipeline: pipeline(rules: rules, bookID: bookID), offsets: shown.offsets, splitter: splitter)
     }
@@ -369,6 +374,11 @@ public struct PreparedChapter: Sendable {
 ///   wait for an import.
 /// - `changes()` returns a new stream on every call, which gets every change made after the
 ///   call returned.
+/// - `chapter` has no time limit: it waits for the book's text replacements however long
+///   they take (decision 121). A caller that no longer wants the chapter cancels its task:
+///   the call then throws `.replacementsUnfinished` at once, and the work stops when nobody
+///   else waits for that chapter. A caller that must not be held (the coordinator's gate,
+///   the scheduler's planning) reads in a task of its own and stops waiting for it.
 public protocol BookTextSource: Sendable {
     func outline(bookID: String) async throws(BookTextError) -> BookOutline
     func chapter(bookID: String, index: Int) async throws(BookTextError) -> PreparedChapter

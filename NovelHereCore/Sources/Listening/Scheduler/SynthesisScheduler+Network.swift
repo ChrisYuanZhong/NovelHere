@@ -272,6 +272,7 @@ extension SynthesisScheduler {
         // What a pass is reading of the book right now was served before the change: it is
         // not kept (`sentences(of:)`).
         textGeneration &+= 1
+        readChapters = [:]
         plans.forgetBook(bookID)
         // A piece error was about the text as it was: the new text is tried afresh.
         rejections = rejections.filter { bookID != nil && $0.key.chapter.bookID != bookID }

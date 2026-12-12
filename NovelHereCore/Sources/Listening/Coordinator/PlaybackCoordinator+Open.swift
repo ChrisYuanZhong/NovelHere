@@ -19,7 +19,7 @@ extension PlaybackCoordinator {
         let place = try await startPlace(for: start, in: outline)
         let chapter: PreparedChapter
         do throws(BookTextError) {
-            chapter = try await dependencies.bookText.chapter(bookID: bookID, index: place.chapter)
+            chapter = try await readChapter(bookID: bookID, index: place.chapter)
         } catch {
             throw .bookUnavailable(error)
         }

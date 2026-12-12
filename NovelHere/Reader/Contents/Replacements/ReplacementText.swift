@@ -55,11 +55,6 @@ enum ReplacementText {
         }
     }
 
-    /// A row's warning for a rule the library left out of the book (`BookReplacements.stalled`).
-    static var tooSlowForBook: String {
-        String(localized: "Too slow for this book, so it isn't used. Make it more exact, or turn it off.", comment: "Replacements: the warning in the row of a rule that took too long on a chapter of this book and was left out.")
-    }
-
     /// `text` on one line with the spaces at its ends shown as "␣": Find is kept as typed,
     /// and a space at either end is part of what is found.
     static func visible(_ text: String) -> String {

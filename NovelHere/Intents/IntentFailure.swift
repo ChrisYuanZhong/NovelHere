@@ -46,6 +46,8 @@ nonisolated enum IntentFailure: Error, Equatable, CustomLocalizedStringResourceC
             "The library database couldn't be read."
         case .bookUnavailable(.resourceNotFound):
             "Part of the book is missing."
+        case .bookUnavailable(.replacementsUnfinished):
+            "This chapter's replacements are still being applied. If it takes too long, turn off the slow rule in Replacements."
         case .sessionActivationFailed:
             "Audio couldn't start. Another app may be using audio."
         case .renderer:

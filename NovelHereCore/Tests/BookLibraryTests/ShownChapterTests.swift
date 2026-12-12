@@ -9,8 +9,8 @@ import TTSPlanning
 
 /// Decision 121: the library serves each chapter as shown (the stored chapter with the
 /// book's text rules applied) together with its map to the stored text, makes it off the
-/// actor, keeps only what the rules in effect made, and leaves a rule that is too slow out
-/// of the whole book.
+/// actor, keeps only what the rules in effect made, applies every rule in full however long
+/// it takes, and gives up a chapter whose rules changed while it was being made.
 @Suite struct ShownChapterTests {
     static func sampleBook(_ fixture: LibraryFixture, text: String = SampleText.simplified) async throws -> BookRecord {
         try await fixture.importNew(try fixture.write(try SampleText.data(text, .utf8), named: "b.txt"))
@@ -102,7 +102,7 @@ import TTSPlanning
         let content = ChapterContent(
             title: "第一章 风起", text: text, styleRuns: [.init(range: 0..<6, kind: .heading(level: 1))])
         let plain = ShownChapter(stored: content)
-        let replaced = TextReplacer(rules: [Self.textRule("院子", "院", bookID: nil)], bookID: nil).apply(to: content).chapter
+        let replaced = TextReplacer(rules: [Self.textRule("院子", "院", bookID: nil)], bookID: nil).apply(to: content)
         let header = PreparedChapterCost.heapStringHeader
         #expect(
             ShownChapterCost.bytes(of: plain)
@@ -230,204 +230,25 @@ import TTSPlanning
         #expect(gate.replacements == 1)
     }
 
-    // MARK: - Rules that are too slow
+    // MARK: - Rules that are slow
 
     /// 母亲, or a run of a's up to the end of its line, matched in a way that takes forever
     /// on a line of a's that ends otherwise.
     static let slowPattern = "母亲|(a+)+$"
-    /// Long enough that a rule which is fast is never cut short on a busy machine, short
-    /// enough for a test to wait out a rule that never ends.
-    static let shortBudget: Duration = .milliseconds(250)
     static let slowChapter = "\n\n第三章 长夜\n" + String(repeating: "a", count: 60) + "!\n母亲和老槐树都睡了。"
 
-    @Test func aRuleTooSlowForOneChapterIsLeftOutOfTheWholeBook() async throws {
-        let fixture = try LibraryFixture(replacementBudget: Self.shortBudget)
-        let book = try await Self.sampleBook(fixture, text: SampleText.simplified + Self.slowChapter)
-        let slow = Self.textRule(Self.slowPattern, "妈妈", bookID: book.id, isRegex: true)
-        let fine = Self.textRule("老槐树", "老柳树", bookID: book.id)
-        fixture.rules.set([slow, fine])
+    /// No rule is left out for being slow (decision 121): the request waits, nothing is
+    /// announced, and the chapter comes with every rule applied. The slow rule is stood for
+    /// by a replacement the test holds, so that no processor time is burned for it.
+    @Test func aChapterThatTakesLongIsWaitedForWithEveryRuleApplied() async throws {
+        let fixture = try LibraryFixture()
+        let book = try await Self.sampleBook(fixture)
+        let slow = Self.textRule("母亲|(x+)+$", "妈妈", bookID: book.id, isRegex: true)
+        let rules = [slow, Self.textRule("老槐树", "老柳树", bookID: book.id)]
+        fixture.rules.set(rules)
         let library = fixture.library
-
-        // Fast where there are no a's: the rule applies, and nothing is left out.
-        let first = try await library.chapter(bookID: book.id, index: 1)
-        #expect(first.text.contains("妈妈"))
-        #expect(first.text.contains("老柳树"))
-        #expect(await library.stalledRules(bookID: book.id).isEmpty)
-
-        let changes = await library.changes()
-        let third = try await library.shownChapter(bookID: book.id, index: 3)
-        // The chapter it stalled in is made without it, and with the other rule.
-        #expect(third.content.text.contains("母亲和老柳树"))
-        #expect(await library.stalledRules(bookID: book.id) == [slow.id])
-        #expect(await firstChange(of: changes) == .textChanged(bookID: book.id))
-        #expect(await library.shownChapters.keys == [Self.key(book, 3)])
-        #expect(await library.preparedChapters.count == 0)
-
-        // So is every other chapter from now on, also the one it was fast in.
-        let again = try await library.chapter(bookID: book.id, index: 1)
-        #expect(again.text.contains("母亲"))
-        #expect(!again.text.contains("妈妈"))
-        #expect(again.text.contains("老柳树"))
-        #expect(try await library.shownChapter(bookID: book.id, index: 3) == third)
-        #expect(await library.stalledRules(bookID: "another").isEmpty)
-
-        // A pronunciation rule changing does not bring it back; its own text rules changing does.
-        fixture.rules.set([slow, fine, ReplacementRule(pattern: "老柳树", replacement: "柳树", bookID: book.id)])
-        await library.rulesChanged(bookID: nil)
-        #expect(await library.stalledRules(bookID: book.id) == [slow.id])
-        #expect(try await library.chapter(bookID: book.id, index: 1).text.contains("母亲"))
-
-        var mended = slow
-        mended.pattern = "母亲"
-        fixture.rules.set([mended, fine])
-        await library.rulesChanged(bookID: nil)
-        #expect(await library.stalledRules(bookID: book.id).isEmpty)
-        #expect(try await library.shownChapter(bookID: book.id, index: 3).content.text.contains("妈妈和老柳树"))
-        #expect(await library.stalledRules(bookID: book.id).isEmpty)
-    }
-
-    /// The stall is told once, to the requests that wait for the chapter together too.
-    @Test func aStallIsToldOnce() async throws {
-        let fixture = try LibraryFixture(replacementBudget: Self.shortBudget)
-        let book = try await Self.sampleBook(fixture, text: SampleText.simplified + Self.slowChapter)
-        let slow = Self.textRule(Self.slowPattern, "妈妈", bookID: book.id, isRegex: true)
-        fixture.rules.set([slow])
-        let library = fixture.library
-        let seen = Locked<[BookTextChange]>([])
-        let changes = await library.changes()
-        let collecting = Task {
-            for await change in changes {
-                seen.set(seen.value + [change])
-                if case .rulesChanged = change { break }
-            }
-        }
-        let requests = (0..<3).map { _ in Task { try await library.chapter(bookID: book.id, index: 3) } }
-        for request in requests {
-            #expect(try await request.value.text.contains("母亲和老槐树"))
-        }
-        _ = try await library.chapter(bookID: book.id, index: 1)
-        _ = try await library.chapter(bookID: book.id, index: 3)
-        // A marker after everything the stall could send.
-        fixture.rules.set([slow, ReplacementRule(pattern: "船", replacement: "舟", bookID: book.id)])
-        await library.rulesChanged(bookID: nil)
-        await collecting.value
-        #expect(seen.value == [.textChanged(bookID: book.id), .rulesChanged(bookID: book.id)])
-    }
-
-    static func stalledRulesFile(_ fixture: LibraryFixture, _ book: BookRecord) -> URL {
-        fixture.directory(of: book.id).appendingPathComponent("stalled-rules.json")
-    }
-
-    static func hasStalledRulesFile(_ fixture: LibraryFixture, _ book: BookRecord) -> Bool {
-        FileManager.default.fileExists(atPath: stalledRulesFile(fixture, book).path)
-    }
-
-    /// Decision 121: a rule left out stays out at the next launch, from the first chapter
-    /// served and without the slow chapter being touched again; else the chapters read
-    /// first would have the rule and the book's text would flip at every launch.
-    @Test func aRuleLeftOutStaysOutAcrossLaunches() async throws {
-        let fixture = try LibraryFixture(replacementBudget: Self.shortBudget)
-        let book = try await Self.sampleBook(fixture, text: SampleText.simplified + Self.slowChapter)
-        let slow = Self.textRule(Self.slowPattern, "妈妈", bookID: book.id, isRegex: true)
-        let fine = Self.textRule("老槐树", "老柳树", bookID: book.id)
-        fixture.rules.set([slow, fine])
-        #expect(try await fixture.library.chapter(bookID: book.id, index: 1).text.contains("妈妈"))
-        // Nothing is written for a book no rule was left out of.
-        #expect(!Self.hasStalledRulesFile(fixture, book))
-        _ = try await fixture.library.shownChapter(bookID: book.id, index: 3)
-        #expect(await fixture.library.stalledRules(bookID: book.id) == [slow.id])
-        #expect(Self.hasStalledRulesFile(fixture, book))
-
-        // The next launch: the rule is out before any chapter is made, and nothing is told.
-        let next = fixture.relaunched(replacementBudget: Self.shortBudget)
-        let seen = Locked<[BookTextChange]>([])
-        let changes = await next.changes()
-        let collecting = Task {
-            for await change in changes {
-                seen.set(seen.value + [change])
-                if case .rulesChanged = change { break }
-            }
-        }
-        let first = try await next.chapter(bookID: book.id, index: 1)
-        #expect(first.text.contains("母亲"))
-        #expect(!first.text.contains("妈妈"))
-        #expect(first.text.contains("老柳树"))
-        #expect(await next.stalledRules(bookID: book.id) == [slow.id])
-        #expect(try await next.shownChapter(bookID: book.id, index: 3).content.text.contains("母亲和老柳树"))
-        // A pronunciation changing does not bring it back, in this launch or the one after.
-        let spoken = ReplacementRule(pattern: "老柳树", replacement: "柳树", bookID: book.id)
-        fixture.rules.set([slow, fine, spoken])
-        await next.rulesChanged(bookID: nil)
-        await collecting.value
-        #expect(seen.value == [.rulesChanged(bookID: book.id)])
-        #expect(await next.stalledRules(bookID: book.id) == [slow.id])
-        let third = fixture.relaunched(replacementBudget: Self.shortBudget)
-        #expect(await third.stalledRules(bookID: book.id) == [slow.id])
-        #expect(try await third.chapter(bookID: book.id, index: 1).text.contains("母亲"))
-
-        // The book's text rules changing does, as before, and the file goes.
-        var mended = slow
-        mended.pattern = "母亲"
-        fixture.rules.set([mended, fine, spoken])
-        await third.rulesChanged(bookID: nil)
-        #expect(await third.stalledRules(bookID: book.id).isEmpty)
-        #expect(!Self.hasStalledRulesFile(fixture, book))
-        #expect(try await third.shownChapter(bookID: book.id, index: 3).content.text.contains("妈妈和老柳树"))
-        #expect(!Self.hasStalledRulesFile(fixture, book))
-    }
-
-    /// A stall holds for the rules and the text it was found with: text rules changed while
-    /// the library did not know of the stall (another launch), a re-import and a delete
-    /// each end it.
-    @Test func aStallFromOtherRulesOrAnotherTextDoesNotCount() async throws {
-        let fixture = try LibraryFixture(replacementBudget: Self.shortBudget)
-        let book = try await Self.sampleBook(fixture, text: SampleText.simplified + Self.slowChapter)
-        let slow = Self.textRule(Self.slowPattern, "妈妈", bookID: book.id, isRegex: true)
-        fixture.rules.set([slow])
-        _ = try await fixture.library.shownChapter(bookID: book.id, index: 3)
-        let written = try Data(contentsOf: Self.stalledRulesFile(fixture, book))
-
-        // Another text rule was added before this launch: the rule is tried again.
-        fixture.rules.set([slow, Self.textRule("老槐树", "老柳树", bookID: book.id)])
-        let next = fixture.relaunched(replacementBudget: Self.shortBudget)
-        #expect(await next.stalledRules(bookID: book.id).isEmpty)
-        #expect(!Self.hasStalledRulesFile(fixture, book))
-        #expect(try await next.chapter(bookID: book.id, index: 1).text.contains("妈妈"))
-
-        // A file that cannot be read says nothing.
-        try Data("{".utf8).write(to: Self.stalledRulesFile(fixture, book))
-        #expect(await fixture.relaunched(replacementBudget: Self.shortBudget).stalledRules(bookID: book.id).isEmpty)
-
-        // Re-imported: the stall was of the old text, and the new directory has no file.
-        fixture.rules.set([slow])
-        try written.write(to: Self.stalledRulesFile(fixture, book))
-        let third = fixture.relaunched(replacementBudget: Self.shortBudget)
-        #expect(await third.stalledRules(bookID: book.id) == [slow.id])
-        let updated = SampleText.simplified.replacingOccurrences(of: "井早已干了", with: "井早已枯了")
-        _ = try await third.reimport(bookID: book.id, from: try fixture.write(try SampleText.data(updated, .utf8), named: "c.txt"))
-        #expect(!Self.hasStalledRulesFile(fixture, book))
-        #expect(await third.stalledRules(bookID: book.id).isEmpty)
-        #expect(try await third.chapter(bookID: book.id, index: 1).text.contains("妈妈"))
-    }
-
-    /// A restyle keeps the book's text and announces nothing, so it keeps the rules left
-    /// out of it too (decision 121): the reader and the listening layer hold chapters made
-    /// without them, and chapters served afterwards must be of the same text.
-    @Test func aRestyleKeepsTheRulesLeftOut() async throws {
-        let fixture = try LibraryFixture(replacementBudget: Self.shortBudget)
-        let book = try await StyledEPUB.importBook(fixture, named: "a.epub")
-        _ = try StyledEPUB.makeOld(fixture, book)
-        // 母亲, or a whole line matched in every way it can be cut up before failing.
-        let slow = Self.textRule("母亲(?=大概)|(?:[^\n]+)+@", "妈妈", bookID: book.id, isRegex: true)
-        fixture.rules.set([slow])
-        let library = fixture.library
-        let before = try await library.shownChapter(bookID: book.id, index: StyledEPUB.styledIndex)
-        #expect(before.content.text.contains("母亲"))
-        #expect(await library.stalledRules(bookID: book.id) == [slow.id])
-
         let gate = ReplacementGate()
         await library.holdReplacements(gate.hold)
-        gate.open()
         let seen = Locked<[BookTextChange]>([])
         let changes = await library.changes()
         let collecting = Task {
@@ -436,19 +257,253 @@ import TTSPlanning
                 if case .rulesChanged = change { break }
             }
         }
-        let summary = await library.restyleBooks(diagnostics: InMemoryDiagnostics())
-        #expect(summary.books == 1 && summary.chapters > 0)
 
-        #expect(await library.stalledRules(bookID: book.id) == [slow.id])
-        let after = try await library.shownChapter(bookID: book.id, index: StyledEPUB.styledIndex)
-        #expect(after.content.text == before.content.text)
-        #expect(after.content.styleRuns.count > before.content.styleRuns.count)
-        // The rule was not tried again: nothing was replaced, and nothing was told.
-        #expect(gate.replacements == 0)
-        fixture.rules.set([slow, ReplacementRule(pattern: "灯", replacement: "燈", bookID: book.id)])
+        #expect(await !library.isApplyingReplacements(bookID: book.id, index: 1))
+        let request = Task { try await library.chapter(bookID: book.id, index: 1) }
+        var started = gate.started.makeAsyncIterator()
+        await started.next()
+        // Far longer than any limit there used to be, as the library's clocks see it: it
+        // has none. Meanwhile the reader can ask what the chapter waits for, and everything
+        // that needs no replacing is answered.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(await library.isApplyingReplacements(bookID: book.id, index: 1))
+        #expect(await !library.isApplyingReplacements(bookID: book.id, index: 2))
+        _ = try await library.storedContent(bookID: book.id, index: 1)
+        _ = await library.matchCount(of: slow, bookID: book.id, chapterIndex: 2)
+        gate.open()
+
+        let chapter = try await request.value
+        #expect(chapter.text.contains("妈妈"))
+        #expect(!chapter.text.contains("母亲"))
+        #expect(chapter.text.contains("老柳树"))
+        #expect(await !library.isApplyingReplacements(bookID: book.id, index: 1))
+        // Nothing was told about the wait: a marker after everything it could have sent.
+        fixture.rules.set(rules + [ReplacementRule(pattern: "船", replacement: "舟", bookID: book.id)])
         await library.rulesChanged(bookID: nil)
         await collecting.value
         #expect(seen.value == [.rulesChanged(bookID: book.id)])
+    }
+
+    /// Decision 121: a rule that does not end is ended by changing the rules. The chapter
+    /// being made under it is given up and its matching stopped (with one chapter replaced
+    /// at a time, the next is only made once the thread is free), and whoever waited gets
+    /// the chapter of the new rules. Changing the rules does not wait for the chapter.
+    @Test(.timeLimit(.minutes(1))) func aRuleChangeStopsMatchingThatWouldNotEnd() async throws {
+        let fixture = try LibraryFixture(concurrentReplacements: 1)
+        let book = try await Self.sampleBook(fixture, text: SampleText.simplified + Self.slowChapter)
+        var slow = Self.textRule(Self.slowPattern, "妈妈", bookID: book.id, isRegex: true)
+        let fine = Self.textRule("老槐树", "老柳树", bookID: book.id)
+        fixture.rules.set([slow, fine])
+        let library = fixture.library
+        // Nothing is held: the gate only tells when the replacement starts, and counts.
+        let gate = ReplacementGate()
+        gate.open()
+        await library.holdReplacements(gate.hold)
+
+        let shownRequest = Task { try await library.shownChapter(bookID: book.id, index: 3) }
+        var started = gate.started.makeAsyncIterator()
+        await started.next()
+        let preparedRequest = Task { try await library.chapter(bookID: book.id, index: 3) }
+        // Time for the expression to be deep in its sixty a's.
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await library.isApplyingReplacements(bookID: book.id, index: 3))
+        // The actor is free meanwhile, also for what the Replacements page asks.
+        _ = try await library.outline(bookID: book.id)
+        #expect(await library.matchCount(of: fine, bookID: book.id, chapterIndex: 1) == 1)
+
+        // The rule is switched off.
+        slow.isEnabled = false
+        fixture.rules.set([slow, fine])
+        let clock = ContinuousClock()
+        let changed = clock.now
+        await library.rulesChanged(bookID: nil)
+        let shown = try await shownRequest.value
+        let prepared = try await preparedRequest.value
+        #expect(clock.now - changed < .seconds(10))
+        print("decision 121: a chapter held by a runaway rule was served \(clock.now - changed) after the rule was switched off")
+        for text in [shown.content.text, prepared.text] {
+            #expect(text.contains("母亲和老柳树"))
+            #expect(text.contains(String(repeating: "a", count: 60) + "!"))
+        }
+        #expect(await library.showing.isEmpty)
+        #expect(await !library.isApplyingReplacements(bookID: book.id, index: 3))
+        // One replacement given up, the count, and one replacement under the new rules.
+        #expect(gate.replacements == 3)
+
+        // Switched on again and then removed: given up again, and served as stored.
+        slow.isEnabled = true
+        fixture.rules.set([slow])
+        await library.rulesChanged(bookID: nil)
+        let again = Task { try await library.shownChapter(bookID: book.id, index: 3) }
+        while await !library.isApplyingReplacements(bookID: book.id, index: 3) { await Task.yield() }
+        fixture.rules.set([])
+        await library.rulesChanged(bookID: nil)
+        let stored = try await library.storedContent(bookID: book.id, index: 3)
+        #expect(try await again.value == ShownChapter(stored: stored))
+        #expect(await library.showing.isEmpty)
+    }
+
+    // MARK: - Chapters nobody waits for
+
+    /// A second book, with other text than `sampleBook`'s.
+    static func otherBook(_ fixture: LibraryFixture) async throws -> BookRecord {
+        let text = SampleText.simplified.replacingOccurrences(of: "井早已干了", with: "井早已枯了")
+        return try await fixture.importNew(try fixture.write(try SampleText.data(text, .utf8), named: "other.txt"))
+    }
+
+    /// Decision 121: the other way out of a rule that does not end is to stop asking. The
+    /// request whose task is canceled returns at once, and the chapter nobody waits for
+    /// is given up, its matching stopped: with one chapter replaced at a time, another
+    /// book's chapter is only made once the thread is free. The rule was not touched.
+    @Test(.timeLimit(.minutes(1))) func aChapterNobodyWaitsForAnyMoreIsGivenUp() async throws {
+        let fixture = try LibraryFixture(concurrentReplacements: 1)
+        let book = try await Self.sampleBook(fixture, text: SampleText.simplified + Self.slowChapter)
+        let other = try await Self.otherBook(fixture)
+        fixture.rules.set([
+            Self.textRule(Self.slowPattern, "妈妈", bookID: book.id, isRegex: true),
+            Self.textRule("老槐树", "老柳树", bookID: other.id),
+        ])
+        let library = fixture.library
+        // Nothing is held: the gate only tells when the replacement starts.
+        let gate = ReplacementGate()
+        gate.open()
+        await library.holdReplacements(gate.hold)
+
+        // The reader's chapter, and the same one asked for by playback.
+        let shownRequest = Task { try await library.shownChapter(bookID: book.id, index: 3) }
+        var started = gate.started.makeAsyncIterator()
+        await started.next()
+        let preparedRequest = Task { try await library.chapter(bookID: book.id, index: 3) }
+        while await library.showing[Self.key(book, 3)]?.waiters.count != 2 { await Task.yield() }
+        // Time for the expression to be deep in its sixty a's.
+        try await Task.sleep(for: .milliseconds(100))
+
+        // One of the two leaves: it has its answer at once, and the other still waits.
+        let clock = ContinuousClock()
+        let left = clock.now
+        shownRequest.cancel()
+        await #expect(throws: BookTextError.replacementsUnfinished) { try await shownRequest.value }
+        #expect(clock.now - left < .seconds(5))
+        #expect(await library.isApplyingReplacements(bookID: book.id, index: 3))
+
+        // The other leaves too (the reader closed the book): the chapter is given up.
+        preparedRequest.cancel()
+        await #expect(throws: BookTextError.replacementsUnfinished) { try await preparedRequest.value }
+        #expect(await library.showing.isEmpty)
+        #expect(await !library.isApplyingReplacements(bookID: book.id, index: 3))
+
+        // The only slot is free again: another book's chapter is made.
+        let shown = try await library.shownChapter(bookID: other.id, index: 1)
+        #expect(clock.now - left < .seconds(10))
+        #expect(shown.content.text.contains("老柳树"))
+        // A request that is canceled already starts no matching at all.
+        let late = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await library.shownChapter(bookID: book.id, index: 3)
+        }
+        await #expect(throws: BookTextError.replacementsUnfinished) { try await late.value }
+        #expect(await library.showing.isEmpty)
+    }
+
+    /// A request that leaves does not take the chapter from the others: they get it, made
+    /// once.
+    @Test func aRequestThatLeavesDoesNotEndTheChapterForTheOthers() async throws {
+        let fixture = try LibraryFixture()
+        let book = try await Self.sampleBook(fixture)
+        fixture.rules.set([Self.textRule("母亲", "妈妈", bookID: book.id)])
+        let library = fixture.library
+        let gate = ReplacementGate()
+        await library.holdReplacements(gate.hold)
+
+        let leaving = Task { try await library.shownChapter(bookID: book.id, index: 1) }
+        var started = gate.started.makeAsyncIterator()
+        await started.next()
+        let staying = Task { try await library.chapter(bookID: book.id, index: 1) }
+        while await library.showing[Self.key(book, 1)]?.waiters.count != 2 { await Task.yield() }
+        leaving.cancel()
+        await #expect(throws: BookTextError.replacementsUnfinished) { try await leaving.value }
+        #expect(await library.isApplyingReplacements(bookID: book.id, index: 1))
+        gate.open()
+
+        #expect(try await staying.value.text.contains("妈妈"))
+        #expect(gate.replacements == 1)
+        #expect(await library.showing.isEmpty)
+        // A canceled request for a chapter that needs no waiting is served as any other.
+        let kept = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await library.shownChapter(bookID: book.id, index: 1)
+        }
+        #expect(try await kept.value.content.text.contains("妈妈"))
+    }
+
+    /// A rule may take long, so what does not concern a book must not start its chapter
+    /// over: an import of another book, another book's rules, another book's caches
+    /// dropped. A change of its own rules still does (`aRuleChangeDuringAReplacementNever
+    /// KeepsStaleText`).
+    @Test func anotherBooksChangesDoNotStartAChapterOver() async throws {
+        let fixture = try LibraryFixture()
+        let book = try await Self.sampleBook(fixture)
+        let other = try await Self.otherBook(fixture)
+        let own = Self.textRule("母亲", "妈妈", bookID: book.id)
+        fixture.rules.set([own])
+        let library = fixture.library
+        let gate = ReplacementGate()
+        await library.holdReplacements(gate.hold)
+
+        let request = Task { try await library.chapter(bookID: book.id, index: 1) }
+        var started = gate.started.makeAsyncIterator()
+        await started.next()
+        // The other book gets a text rule, is re-imported, and its caches are dropped.
+        fixture.rules.set([own, Self.textRule("老槐树", "老柳树", bookID: other.id)])
+        await library.rulesChanged(bookID: nil)
+        let updated = SampleText.simplified.replacingOccurrences(of: "井早已干了", with: "井早已没了")
+        _ = try await library.reimport(bookID: other.id, from: try fixture.write(try SampleText.data(updated, .utf8), named: "d.txt"))
+        await library.dropCaches(ofBook: other.id)
+        #expect(await library.isApplyingReplacements(bookID: book.id, index: 1))
+        gate.open()
+
+        #expect(try await request.value.text.contains("妈妈"))
+        // Made once: nothing gave it up.
+        #expect(gate.replacements == 1)
+        #expect(try await library.shownChapter(bookID: other.id, index: 1).content.text.contains("老柳树"))
+    }
+
+    /// At most as many chapters are replaced at once as there are slots; the others wait
+    /// in order, without a thread.
+    @Test func replacementsWaitForAFreeSlot() async {
+        let slots = ReplacementSlots(1)
+        await slots.take()
+        let order = Locked<[Int]>([])
+        let second = Task {
+            await slots.take()
+            order.set(order.value + [2])
+            await slots.give()
+        }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(order.value.isEmpty)
+        order.set([1])
+        await slots.give()
+        await second.value
+        #expect(order.value == [1, 2])
+        // Free again, for one at a time.
+        await slots.take()
+        await slots.give()
+    }
+
+    /// A book directory may still hold the file an earlier build wrote for rules it left
+    /// out as too slow. Nothing reads it: the rule it names is applied.
+    @Test func aLeftoverFileOfRulesLeftOutIsIgnored() async throws {
+        let fixture = try LibraryFixture()
+        let book = try await Self.sampleBook(fixture)
+        let rule = Self.textRule("母亲", "妈妈", bookID: book.id)
+        fixture.rules.set([rule])
+        let leftover = """
+            {"stalled":["\(rule.id.uuidString)"],\
+            "textRules":[{"id":"\(rule.id.uuidString)","pattern":"母亲","replacement":"妈妈","isRegex":false}]}
+            """
+        try Data(leftover.utf8).write(to: fixture.directory(of: book.id).appendingPathComponent("stalled-rules.json"))
+        let library = fixture.relaunched()
+        #expect(try await library.chapter(bookID: book.id, index: 1).text.contains("妈妈"))
     }
 
     // MARK: - Rules lost and found
@@ -534,7 +589,7 @@ import TTSPlanning
     // MARK: - The editor's count
 
     @Test func aRuleIsCountedInTheTextItWouldSee() async throws {
-        let fixture = try LibraryFixture(replacementBudget: Self.shortBudget)
+        let fixture = try LibraryFixture()
         let book = try await Self.sampleBook(fixture, text: SampleText.simplified + Self.slowChapter)
         let first = Self.textRule("母亲", "妈妈", bookID: book.id)
         let second = Self.textRule("妈妈", "娘", bookID: book.id)
@@ -555,11 +610,8 @@ import TTSPlanning
         let spoken = ReplacementRule(pattern: "娘", replacement: "妈", bookID: book.id)
         #expect(await library.matchCount(of: spoken, bookID: book.id, chapterIndex: 1) == 1)
 
-        // Too slow to use: nil, and counting leaves nothing out of the book.
-        let slow = Self.textRule("娘|(a+)+$", "", bookID: book.id, isRegex: true)
-        #expect(await library.matchCount(of: slow, bookID: book.id, chapterIndex: 3) == nil)
-        #expect(await library.matchCount(of: slow, bookID: book.id, chapterIndex: 1) == 1)
-        #expect(await library.stalledRules(bookID: book.id).isEmpty)
+        let nested = Self.textRule("娘|(a+)+$", "", bookID: book.id, isRegex: true)
+        #expect(await library.matchCount(of: nested, bookID: book.id, chapterIndex: 1) == 1)
         // Nothing to count in: no such chapter, no such book.
         #expect(await library.matchCount(of: first, bookID: book.id, chapterIndex: 9) == 0)
         #expect(await library.matchCount(of: first, bookID: "another", chapterIndex: 1) == 0)
@@ -568,10 +620,10 @@ import TTSPlanning
     }
 
     /// Decision 121: the editor cancels its question whenever the user types on, and the
-    /// count stops with it. Without that a slow expression would go on matching, off the
-    /// actor, until its budget was spent, once for every pause in the typing.
+    /// count stops with it. A count has no time limit, so without that an expression that
+    /// does not end would go on matching, off the actor, once for every pause in the typing.
     @Test(.timeLimit(.minutes(1))) func aCountIsGivenUpWithItsTask() async throws {
-        let fixture = try LibraryFixture(replacementBudget: .seconds(20))
+        let fixture = try LibraryFixture()
         let book = try await Self.sampleBook(fixture, text: SampleText.simplified + Self.slowChapter)
         let library = fixture.library
         let slow = Self.textRule("娘|(a+)+$", "", bookID: book.id, isRegex: true)
@@ -583,20 +635,19 @@ import TTSPlanning
         let counting = Task { await library.matchCount(of: slow, bookID: book.id, chapterIndex: 3) }
         var started = gate.started.makeAsyncIterator()
         await started.next()
-        // The count is under way off the actor; its asker goes away.
-        counting.cancel()
         gate.open()
-        // Not nil, which would say "too slow to use" and is what twenty seconds of matching
-        // would end in.
+        // The count is under way off the actor, in an expression that does not end; its
+        // asker goes away.
+        try await Task.sleep(for: .milliseconds(100))
+        counting.cancel()
         #expect(await counting.value == 0)
         #expect(clock.now - start < .seconds(10))
         // A count that is canceled before it is asked does no work at all.
-        let late = Task { () -> Int? in
+        let late = Task { () -> Int in
             withUnsafeCurrentTask { $0?.cancel() }
             return await library.matchCount(of: slow, bookID: book.id, chapterIndex: 3)
         }
         #expect(await late.value == 0)
         #expect(gate.replacements == 1)
-        #expect(await library.stalledRules(bookID: book.id).isEmpty)
     }
 }

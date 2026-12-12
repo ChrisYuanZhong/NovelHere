@@ -24,20 +24,12 @@ extension NovelHereServices {
 
     /// How many times `rule`, as the editor holds it (saved or not), matches in one chapter
     /// of the book (`BookLibrary.matchCount`, decision 121): in the stored chapter with the
-    /// book's other text rules that come before it applied. Nil when it was still matching
-    /// after the library's time limit: the rule is too slow to use, and the editor does not
-    /// save it. 0 for a rule that does not pass `ReplacementRule.validate()`.
-    public func matchCount(of rule: ReplacementRule, bookID: String, chapterIndex: Int) async -> Int? {
+    /// book's other text rules that come before it applied. There is no time limit: the
+    /// answer comes when the matching is done, and the caller cancels its task to give the
+    /// question up (the answer is then 0). 0 for a rule that does not pass
+    /// `ReplacementRule.validate()`.
+    public func matchCount(of rule: ReplacementRule, bookID: String, chapterIndex: Int) async -> Int {
         await library.matchCount(of: rule, bookID: bookID, chapterIndex: chapterIndex)
-    }
-
-    /// The text rules the library has left out of the book because they were still matching
-    /// after its time limit in one of the book's chapters (`BookLibrary.stalledRules`,
-    /// decision 121); the Replacements page marks them. They come back with the next change
-    /// of the book's text rules. The library sends `BookTextChange.textChanged` for the book
-    /// when the set grows.
-    public func stalledRules(bookID: String) async -> Set<UUID> {
-        await library.stalledRules(bookID: bookID)
     }
 
     /// What `commitRuleChange(change, discardingInvalidatedAudio: true)` would remove of the
@@ -146,8 +138,7 @@ extension NovelHereServices {
     /// (`BookLibrary.storedContent`) under its own rules, text replacements first and then
     /// the pronunciations, as the library prepares it (decision 121): the library's shown
     /// chapter already has the text rules in effect applied, and applying them to it again
-    /// would price another text. The rules the library has left out of the book as too slow
-    /// are left out of both sides.
+    /// would price another text.
     private func changedChapters(
         from current: [ReplacementRule], to proposed: [ReplacementRule]
     ) async throws(RuleChangeFailure) -> [ChangedChapter] {
@@ -158,22 +149,14 @@ extension NovelHereServices {
             throw .audioStore(error)
         }
         var changed: [ChangedChapter] = []
-        var stalled: [String: Set<UUID>] = [:]
         for chapter in chapters {
             let bookID = chapter.bookID
             let rules = (current: Self.rules(current, of: bookID), proposed: Self.rules(proposed, of: bookID))
             guard rules.current != rules.proposed,
                   let content = try? await library.storedContent(bookID: bookID, index: chapter.chapterIndex)
             else { continue }
-            let skipped: Set<UUID>
-            if let known = stalled[bookID] {
-                skipped = known
-            } else {
-                skipped = await library.stalledRules(bookID: bookID)
-                stalled[bookID] = skipped
-            }
             guard let sentences = await Self.changedSentences(
-                of: content, bookID: bookID, from: rules.current, to: rules.proposed, skipping: skipped)
+                of: content, bookID: bookID, from: rules.current, to: rules.proposed)
             else { continue }
             changed.append(ChangedChapter(
                 key: ChapterKey(bookID: bookID, chapterIndex: chapter.chapterIndex), current: sentences.current,
@@ -190,27 +173,15 @@ extension NovelHereServices {
     /// The chapter's sentences under both lists of rules; nil when they are the same. Off
     /// the main actor: replacing, splitting a chapter and running the pipeline take
     /// milliseconds, and a library may have hundreds of chapters with audio. A text rule
-    /// gets the time the library gives it (`BookLibrary.defaultReplacementBudget`): one
-    /// still matching after it is left out of that side, as the library would leave it out.
+    /// has no time limit here either (decision 121): both sides are the text the library
+    /// would serve, with every rule applied in full.
     @concurrent
     private nonisolated static func changedSentences(
-        of content: ChapterContent, bookID: String, from current: [ReplacementRule], to proposed: [ReplacementRule],
-        skipping: Set<UUID>
+        of content: ChapterContent, bookID: String, from current: [ReplacementRule], to proposed: [ReplacementRule]
     ) async -> (current: [TTSSentence], proposed: [TTSSentence])? {
-        let before = sentences(of: content, bookID: bookID, rules: current, skipping: skipping)
-        let after = sentences(of: content, bookID: bookID, rules: proposed, skipping: skipping)
+        let before = PreparedChapter.preparedSentences(ofStored: content, rules: current, bookID: bookID)
+        let after = PreparedChapter.preparedSentences(ofStored: content, rules: proposed, bookID: bookID)
         return before == after ? nil : (before, after)
-    }
-
-    /// `PreparedChapter.preparedSentences(ofStored:rules:bookID:)` with the library's time
-    /// limit for a text rule and the rules it has left out.
-    private nonisolated static func sentences(
-        of content: ChapterContent, bookID: String, rules: [ReplacementRule], skipping: Set<UUID>
-    ) -> [TTSSentence] {
-        let shown = TextReplacer(rules: rules, bookID: bookID)
-            .apply(to: content, skipping: skipping, budget: BookLibrary.defaultReplacementBudget).chapter
-        return PreparedChapter.preparedSentences(
-            of: shown.content, pipeline: PreparedChapter.pipeline(rules: rules, bookID: bookID), offsets: shown.offsets)
     }
 
     /// `AudioStore.invalidationPreview` of every chapter, summed.
