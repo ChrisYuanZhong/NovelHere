@@ -13,6 +13,13 @@ enum AzureSetupText {
     /// the bundle runs in, not the device's region.
     static var appLanguage: String { Bundle.main.preferredLocalizations.first ?? "en" }
 
+    static var voiceLocale: String {
+        let language = appLanguage
+        guard Locale.Language(identifier: language).region == nil,
+              let region = Locale.current.region else { return language }
+        return language + "-" + region.identifier
+    }
+
     // MARK: Regions
 
     /// "East Asia" (东亚): the region's name in the app's language; a typed region's id.

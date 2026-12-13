@@ -182,7 +182,7 @@ final class VoiceEditorModel {
     }
 
     func sampleText(_ config: AzureVoiceConfig) -> String? {
-        SampleRequest.text(for: sampleVoice(config))
+        SampleRequest.text(for: sampleVoice(config), speakingLanguage: draft.options.speakingLanguage)
     }
 
     func sampleCharacters(_ config: AzureVoiceConfig, model: AppModel) -> Int? {

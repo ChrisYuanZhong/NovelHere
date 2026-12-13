@@ -48,7 +48,7 @@ import TTSControl
         rig.spaceOneOffCall()
         let catalog = try await services.fetchAzureVoices(region: region, key: Self.key)
         #expect(services.transientSecrets.transientCount == 0)
-        let voice = try #require(catalog.defaultVoice)
+        let voice = try #require(catalog.defaultVoice(appLocale: "zh-CN"))
         let config = AzureVoiceConfig(host: region.host, region: region.id, voice: voice.shortName)
         let request = SampleRequest(config: config, text: "你好，我会用这个声音为你朗读。", key: .unsaved(Self.key))
         descriptions += [String(describing: request), String(reflecting: request), "\(request.key)"]

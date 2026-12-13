@@ -142,19 +142,59 @@ public struct AzureVoiceInfo: Sendable, Hashable, Codable, Identifiable {
 
     // MARK: The default voice
 
-    /// The voice the setup starts with (design-2 §7.5).
-    public static let preferredDefault = "zh-CN-XiaoxiaoMultilingualNeural"
-
-    /// `zh-CN-XiaoxiaoMultilingualNeural` if the region lists it; else
-    /// `zh-CN-XiaoxiaoNeural`; else the first generally available zh-CN voice that is not
-    /// Fixed Speed; else the first voice that is not Fixed Speed. Never a Fixed Speed voice;
-    /// nil when there is none.
-    public static func defaultVoice(in voices: [AzureVoiceInfo]) -> AzureVoiceInfo? {
+    /// Prefer a multilingual reader in the app language. Keep Azure's list order
+    /// for ties and exclude Fixed Speed voices from automatic selection.
+    public static func defaultVoice(in voices: [AzureVoiceInfo], appLocale: String) -> AzureVoiceInfo? {
+        let preference = AzureVoicePreference(appLocale: appLocale)
         let usable = voices.filter { !$0.isFixedSpeed }
-        for name in [preferredDefault, "zh-CN-XiaoxiaoNeural"] {
-            if let voice = usable.first(where: { $0.shortName == name }) { return voice }
+        let matching = usable.filter { preference.matchesLanguage($0.locale) }
+        guard !matching.isEmpty else { return usable.first }
+
+        let multilingual = matching.filter(\.isMultilingual)
+        let candidates = multilingual.isEmpty ? matching : multilingual
+        let groups = Dictionary(grouping: candidates) { preference.rank($0.locale) }
+        guard let best = groups.keys.min(), let group = groups[best] else { return nil }
+        let available = group.filter(\.isGA)
+        let choices = available.isEmpty ? group : available
+
+        // If Azure lists a monolingual voice first, prefer its multilingual
+        // counterpart when present (for example, Xiaoxiao in zh-CN).
+        if let locale = choices.first?.locale,
+           let first = usable.first(where: { $0.locale == locale }),
+           !first.isMultilingual, first.shortName.hasSuffix("Neural") {
+            let name = first.shortName.dropLast("Neural".count) + "MultilingualNeural"
+            if let counterpart = choices.first(where: { $0.shortName == name }) { return counterpart }
         }
-        return usable.first { $0.locale.caseInsensitiveCompare("zh-CN") == .orderedSame && $0.isGA }
-            ?? usable.first
+        return choices.first
+    }
+}
+
+/// Shared by the picker and setup. The device region is independent of the Azure endpoint.
+public struct AzureVoicePreference {
+    private let language: String
+    private let preferred: String
+    private let fallback: String
+
+    public init(appLocale: String) {
+        let locale = Locale.Language(identifier: appLocale)
+        let code = locale.languageCode?.identifier ?? appLocale
+        language = code
+        let base = Locale.Language(languageCode: locale.languageCode, script: locale.script)
+        let typical = Locale.Language(identifier: base.maximalIdentifier).region?.identifier ?? ""
+        preferred = (code + "-" + (locale.region?.identifier ?? typical)).lowercased()
+        fallback = (code + "-" + typical).lowercased()
+    }
+
+    public func matchesLanguage(_ locale: String) -> Bool {
+        locale.lowercased().hasPrefix(language + "-")
+    }
+
+    public func rank(_ locale: String) -> Int {
+        let key = locale.lowercased()
+        if key == preferred { return 0 }
+        if key == fallback { return 1 }
+        if matchesLanguage(key) { return 2 }
+        if language == "zh", key.hasPrefix("yue-") || key.hasPrefix("wuu-") { return 3 }
+        return 4
     }
 }

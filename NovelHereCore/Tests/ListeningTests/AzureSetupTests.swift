@@ -51,7 +51,7 @@ import TTSControl
         let found = await rig.services.cachedAzureVoices(host: "eastasia.tts.speech.microsoft.com")
         let cached = try #require(found)
         #expect(cached.voices.map(\.shortName) == ScriptedOneOff.voices.map(\.shortName))
-        #expect(cached.defaultVoice?.shortName == "zh-CN-XiaoxiaoMultilingualNeural")
+        #expect(cached.defaultVoice(appLocale: "zh-CN")?.shortName == "zh-CN-XiaoxiaoMultilingualNeural")
         #expect(await rig.services.cachedAzureVoices(host: "westus.tts.speech.microsoft.com") == nil)
         #expect(rig.oneOff.sent.first?.kind == .voiceList(host: "eastasia.tts.speech.microsoft.com"))
     }
@@ -321,6 +321,28 @@ import TTSControl
     }
 
     // MARK: Play Sample (design-2 §7.5)
+
+    @Test func sampleFollowsVoiceAndSpeakingLanguage() throws {
+        let voice = AzureVoiceInfo(shortName: "it-IT-Test", locale: "it-IT", secondaryLocales: ["en-US", "zh-TW"])
+        #expect(SampleRequest.text(for: voice)?.hasPrefix("Ciao") == true)
+        #expect(SampleRequest.text(for: voice, speakingLanguage: "en-US") == SampleRequest.text(forLanguage: "en"))
+        #expect(SampleRequest.text(for: voice, speakingLanguage: "zh-TW")?.contains("聲音") == true)
+        #expect(SampleRequest.text(for: voice, speakingLanguage: "xx-XX") == nil)
+        #expect(SampleRequest.text(for: Self.xiaoxiao) == SampleRequest.text(forLanguage: "zh"))
+    }
+
+    @Test func samplesCoverTheSavedAzureCatalogWhenPresent() throws {
+        let url = URL(filePath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appending(path: "Spikes/azure-measure/out/C-voices-full.json")
+        guard let data = try? Data(contentsOf: url) else { return }
+        let voices = try AzureVoiceInfo.decodeList(data)
+        let locales = Set(voices.flatMap(\.speakingLanguages))
+        for locale in locales {
+            let voice = AzureVoiceInfo(shortName: "test", locale: locale)
+            #expect(SampleRequest.text(for: voice)?.isEmpty == false, "Missing sample for \(locale)")
+        }
+    }
 
     /// The sample is spoken at the request's speed: the voice editor's draft speed
     /// (requests-6 decision 49); 1× by default, as in the setup.

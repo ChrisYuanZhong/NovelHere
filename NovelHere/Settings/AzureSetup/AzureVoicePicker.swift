@@ -3,7 +3,7 @@ import SwiftUI
 import TTSConfig
 
 /// The voice picker of the setup and the editor (design-2 §7.5): the region's voices in
-/// sections by locale, Chinese and the app's language first, searchable by name, language
+/// sections by locale, the app language and region first, searchable by name, language
 /// or locale, with the scopes All, Chinese and Multilingual. A row shows the name, the
 /// gender and "Multilingual" / "Preview"; Fixed Speed voices come last in their section
 /// with a badge. The chosen voice has a checkmark and is scrolled to; choosing one goes
@@ -28,7 +28,7 @@ struct AzureVoicePicker: View {
 
     var body: some View {
         let sections = prepared.sections(
-            of: catalog, matching: searchedQuery, scope: scope, appLanguage: AzureSetupText.appLanguage)
+            of: catalog, matching: searchedQuery, scope: scope, appLanguage: AzureSetupText.voiceLocale)
         ScrollViewReader { proxy in
             List {
                 ForEach(sections, id: \.locale) { section in
@@ -150,9 +150,8 @@ enum AzureVoiceScope: CaseIterable, Hashable {
 }
 
 /// The picker's sections: the voices that match the search and the scope, grouped by
-/// locale. Chinese locales first (zh-CN, zh-TW, zh-HK, then the other Chinese ones), then
-/// the app language's, then the rest by name. In a section the voices go by name, Fixed
-/// Speed voices last.
+/// locale. The app language and region come first, then the rest by name.
+/// In a section the voices go by name, Fixed Speed voices last.
 ///
 /// Prepared once per catalog: the grouping, both sorts, each voice's name and its search
 /// text are worked out then, so a search or a scope only filters the prepared list, in its
@@ -181,6 +180,7 @@ struct AzureVoiceSections {
     private let prepared: [PreparedSection]
 
     init(voices: [AzureVoiceInfo], appLanguage: String) {
+        let preference = AzureVoicePreference(appLocale: appLanguage)
         var byLocale: [String: [AzureVoiceInfo]] = [:]
         for voice in voices { byLocale[voice.locale, default: []].append(voice) }
         prepared = byLocale.map { locale, voices in
@@ -197,7 +197,7 @@ struct AzureVoiceSections {
             }
             return PreparedSection(locale: locale, title: Self.title(of: locale, voices: sorted), entries: entries)
         }
-        .map { section in (section, Self.rank(section.locale, appLanguage: appLanguage)) }
+        .map { section in (section, preference.rank(section.locale)) }
         .sorted { lhs, rhs in
             if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
             return lhs.0.title.localizedStandardCompare(rhs.0.title) == .orderedAscending
@@ -219,16 +219,6 @@ struct AzureVoiceSections {
         of voices: [AzureVoiceInfo], matching query: String, scope: AzureVoiceScope, appLanguage: String
     ) -> [Section] {
         AzureVoiceSections(voices: voices, appLanguage: appLanguage).sections(matching: query, scope: scope)
-    }
-
-    /// 0–2 for zh-CN, zh-TW, zh-HK; 3 for another Chinese locale; 4 for the app language's;
-    /// 5 for the rest.
-    static func rank(_ locale: String, appLanguage: String) -> Int {
-        if let index = ["zh-cn", "zh-tw", "zh-hk"].firstIndex(of: locale.lowercased()) { return index }
-        let language = languageCode(locale)
-        if chineseLanguages.contains(language) { return 3 }
-        if language == languageCode(appLanguage) { return 4 }
-        return 5
     }
 
     /// Chinese: Mandarin, Cantonese and Wu.
