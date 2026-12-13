@@ -10,79 +10,185 @@
 /// givingWayAfter:)`): once it has lasted a while and urgent work (a command of the
 /// listener's) waits at the gate, the read is canceled, the work that awaited it treats
 /// the chapter as one it cannot have now, and the command is carried out.
+///
+/// A read the listener waits to hear something from (a play that waits for its chapter)
+/// gives way only to such work. Work that asks for less (`Urgency.overUnwaitedReads`: the
+/// reader's rest, a question about the place) would queue behind it without a bound, and
+/// whoever awaits that work with it (Siri's Where Am I, the reader's button that opens
+/// the player). So that work gives way instead: once the read has lasted its grace, the
+/// work leaves the queue without having run (`runUnlessListenerWaits`), and its caller
+/// goes by what is known.
 @MainActor
 final class CommandGate {
+    /// How much a piece of work that waits at the gate asks of a read awaited inside it.
+    enum Urgency: Comparable {
+        /// It waits for the read, however long that takes.
+        case none
+        /// Work nobody asked for by a command (the reader's rest, which puts the open book
+        /// where its next play starts; a question about the place): a read nobody waits to
+        /// hear anything from gives way to it, a read the listener waits for does not
+        /// (`readIsWaitedFor`). The listener's play is not given up because the text came
+        /// to rest. Behind such a read this work is turned away instead, so it never waits
+        /// without a bound; entered only through `runUnlessListenerWaits`.
+        case overUnwaitedReads
+        /// What must reach the audio now, or a change the listener made that is no command
+        /// about what plays (an interruption, a route that went away, a speed, a setting):
+        /// every read gives way to it.
+        case urgent
+        /// A command of the listener's that takes the place of what waits (Pause, Stop,
+        /// Close, an open, a play, a move): every read gives way to it, and the read says so
+        /// (`readGaveWayToListener`), so the command that waited for the read ends without
+        /// a failure to tell anybody about.
+        case listenerCommand
+    }
+
     /// A read awaited inside the gate: from `deadline` on it gives way to urgent work.
     private struct Yielding {
         var deadline: ContinuousClock.Instant
         var cancel: @MainActor () -> Void
     }
 
+    /// Work waiting to enter: what it asks of a read, and its continuation, resumed with
+    /// true at its turn and with false when it is turned away (`turnAway`).
+    private struct Waiter {
+        var urgency: Urgency
+        var continuation: CheckedContinuation<Bool, Never>
+    }
+
     private var isBusy = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-    /// Urgent work waiting to enter.
-    private var urgentWaiting = 0
+    private var waiters: [Waiter] = []
     private var yielding: Yielding?
-    private var givingWay: Task<Void, Never>?
+    /// Decides at the read's deadline who gives way: the read, or the work behind it that
+    /// asks for less than the read gives way to (`settleAtDeadline`).
+    private var atDeadline: Task<Void, Never>?
+    /// The listener waits to hear something because of the read awaited now
+    /// (`PlaybackCoordinator.showWaitForReadUnderWay`): it does not give way to
+    /// `Urgency.overUnwaitedReads`.
+    private var readIsWaitedFor = false
+    /// The read last awaited was canceled here while a command of the listener's
+    /// (`Urgency.listenerCommand`) waited to enter: it gave way to that command.
+    private(set) var readGaveWayToListener = false
 
     /// Urgent work waits to enter: a read inside the gate gives way to it, or just did.
-    var urgentWorkWaits: Bool { urgentWaiting > 0 }
+    var urgentWorkWaits: Bool { waits(atLeast: .urgent) }
 
     /// Nothing runs and nothing waits.
     var isIdle: Bool { !isBusy && waiters.isEmpty }
 
+    private func waits(atLeast urgency: Urgency) -> Bool {
+        waiters.contains { $0.urgency >= urgency }
+    }
+
+    /// Work waits behind a read the listener waits for that does not give way to it.
+    private var readTurnsWorkAway: Bool {
+        self.yielding != nil && readIsWaitedFor && waiters.contains { $0.urgency == .overUnwaitedReads }
+    }
+
+    /// Work waits that the read awaited now gives way to.
+    private var readMustGiveWay: Bool {
+        waits(atLeast: readIsWaitedFor ? .urgent : .overUnwaitedReads)
+    }
+
     /// Runs `work` once everything that entered before it has left, in arrival order.
-    /// `urgent`: a read awaited inside the gate gives way to it (`value(of:givingWayAfter:)`).
+    /// `urgency`: what a read awaited inside the gate does while this waits to enter
+    /// (`value(of:givingWayAfter:)`).
     func run<Value, Failure: Error>(
-        urgent: Bool = false, _ work: () async throws(Failure) -> Value
+        urgency: Urgency = .none, _ work: () async throws(Failure) -> Value
     ) async throws(Failure) -> Value {
-        await enter(urgent: urgent)
+        assert(urgency != .overUnwaitedReads, "enter through runUnlessListenerWaits")
+        _ = await enter(urgency)
         defer { leave() }
         return try await work()
+    }
+
+    /// `run` for work that overtakes only the reads nobody waits to hear anything from
+    /// (`Urgency.overUnwaitedReads`). Nil, with `work` not run, when it waited for its turn
+    /// behind a read the listener waits for, awaited now or begun meanwhile, for as long
+    /// as that read's grace (counted from the read's start): such a read has no time limit
+    /// (decision 121), and this work is not worth ending it, nor worth waiting that long.
+    func runUnlessListenerWaits<Value>(_ work: () async -> Value) async -> Value? {
+        guard await enter(.overUnwaitedReads) else { return nil }
+        defer { leave() }
+        return await work()
     }
 
     /// The value of `read` for work inside the gate. The work waits for it without a limit
     /// while nothing urgent waits at the gate. Once the read has lasted `grace` (a chapter
     /// comes in milliseconds unless its replacements take long; under the grace a command
-    /// that happens to arrive changes nothing) and urgent work waits, or arrives, the read
-    /// is canceled, and returns what a canceled read returns.
-    func value<Value: Sendable>(of read: Task<Value, Never>, givingWayAfter grace: Duration) async -> Value {
+    /// that happens to arrive changes nothing) and work it gives way to waits, or arrives,
+    /// the read is canceled, and returns what a canceled read returns.
+    ///
+    /// `isWaitedFor`: the listener waits to hear something because of the read
+    /// (`Urgency.overUnwaitedReads`); `readBecameWaitedFor` says so later.
+    func value<Value: Sendable>(
+        of read: Task<Value, Never>, givingWayAfter grace: Duration, isWaitedFor: Bool
+    ) async -> Value {
         yielding = Yielding(deadline: .now + grace) { read.cancel() }
-        if urgentWaiting > 0 { giveWay() }
+        readIsWaitedFor = isWaitedFor
+        readGaveWayToListener = false
+        settleAtDeadline()
         defer {
             yielding = nil
-            givingWay?.cancel()
-            givingWay = nil
+            atDeadline?.cancel()
+            atDeadline = nil
         }
         return await read.value
     }
 
-    private func giveWay() {
-        guard let yielding, givingWay == nil else { return }
-        givingWay = Task {
+    /// The listener began to wait for the read awaited now: it no longer gives way to
+    /// work that only overtakes reads nobody waits for, which is turned away instead.
+    func readBecameWaitedFor() {
+        guard yielding != nil, !readIsWaitedFor else { return }
+        readIsWaitedFor = true
+        // What the deadline does is decided when it comes (`settleAtDeadline`).
+        settleAtDeadline()
+    }
+
+    /// At the deadline of the read awaited now, if work waits that the read gives way to,
+    /// the read is canceled; else the work behind it that it does not give way to is
+    /// turned away. Decided when the deadline comes, by who waits then; work that arrives
+    /// after it is settled at once.
+    private func settleAtDeadline() {
+        guard let yielding, atDeadline == nil, readMustGiveWay || readTurnsWorkAway else { return }
+        atDeadline = Task { [weak self] in
             do { try await Task.sleep(until: yielding.deadline) } catch { return }
-            yielding.cancel()
+            guard !Task.isCancelled, let self else { return }
+            if self.readMustGiveWay {
+                self.readGaveWayToListener = self.waits(atLeast: .listenerCommand)
+                yielding.cancel()
+            } else {
+                // The read goes on: what arrives later is settled anew.
+                self.atDeadline = nil
+                if self.readTurnsWorkAway { self.turnAway() }
+            }
         }
     }
 
-    private func enter(urgent: Bool) async {
+    /// Takes the work that only overtakes unwaited reads out of the queue, not run.
+    private func turnAway() {
+        let leaving = waiters.filter { $0.urgency == .overUnwaitedReads }
+        waiters.removeAll { $0.urgency == .overUnwaitedReads }
+        for waiter in leaving { waiter.continuation.resume(returning: false) }
+    }
+
+    /// Waits for the turn. False when the work was turned away (`turnAway`): it did not
+    /// enter and must not run.
+    private func enter(_ urgency: Urgency) async -> Bool {
         guard isBusy else {
             isBusy = true
-            return
+            return true
         }
-        if urgent {
-            urgentWaiting += 1
-            giveWay()
+        return await withCheckedContinuation { continuation in
+            waiters.append(Waiter(urgency: urgency, continuation: continuation))
+            settleAtDeadline()
         }
-        await withCheckedContinuation { waiters.append($0) }
-        if urgent { urgentWaiting -= 1 }
     }
 
     private func leave() {
         if waiters.isEmpty {
             isBusy = false
         } else {
-            waiters.removeFirst().resume()
+            waiters.removeFirst().continuation.resume(returning: true)
         }
     }
 }
@@ -95,9 +201,6 @@ struct ChapterReadUnderWay {
     var sign: Task<Void, Never>?
     /// Who the read is for, which says what ends it besides the chapter and a command.
     var waiter = ChapterReadWaiter.work
-    /// The read ended because nobody waited for it past its grace (`ChapterReadWaiter
-    /// .nobody`): its chapter is not known not to come.
-    var wasLetGo = false
     /// Ends the read: the work that waits for it gets `.replacementsUnfinished`.
     var cancel: @MainActor () -> Void
 }

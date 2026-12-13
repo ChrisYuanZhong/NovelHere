@@ -32,18 +32,21 @@ struct GoToChapterIntent: AudioPlaybackIntent {
     func perform() async throws -> some IntentResult {
         let chapter = chapter.map { (bookID: $0.bookID, index: $0.index) }
         let number = number
-        let target = try await provider.perform(.goToChapter) { services throws(IntentFailure) -> ChapterTarget? in
-            // The titles are read only for a number: an entity names its chapter itself.
-            var titles: [String] = []
-            if chapter == nil, number != nil { titles = try await ChapterTarget.titles(ofOpenBookIn: services) }
-            guard let target = try ChapterTarget(
-                chapter: chapter, number: number, openBookID: services.coordinator.snapshot.book?.bookID,
-                openBookTitles: titles)
-            else { return nil }
-            try await target.go(services)
-            return target
+        // Nil when the move gave way to a later command of the listener's: done, nothing said.
+        let found = try await IntentFailure.quietlyIfGaveWay {
+            try await provider.perform(.goToChapter) { services throws(IntentFailure) -> ChapterTarget? in
+                // The titles are read only for a number: an entity names its chapter itself.
+                var titles: [String] = []
+                if chapter == nil, number != nil { titles = try await ChapterTarget.titles(ofOpenBookIn: services) }
+                guard let target = try ChapterTarget(
+                    chapter: chapter, number: number, openBookID: services.coordinator.snapshot.book?.bookID,
+                    openBookTitles: titles)
+                else { return nil }
+                try await target.go(services)
+                return target
+            }
         }
-        guard target != nil else { throw $chapter.needsValueError("Which chapter?") }
+        if case .some(.none) = found { throw $chapter.needsValueError("Which chapter?") }
         return .result()
     }
 }

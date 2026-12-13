@@ -95,9 +95,9 @@ struct LibrarySortTests {
         ("title", .title), ("continuous", .recentlyRead),
     ] as [(String?, LibrarySort)])
     func theStoredOrderOrTheDefault(stored: String?, shown: LibrarySort) throws {
-        let suite = "LibrarySortTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let made = TestDefaults.make("LibrarySortTests")
+        defer { TestDefaults.remove(made) }
+        let defaults = made.defaults
         if let stored { defaults.set(stored, forKey: LibrarySort.storageKey) }
         let sort = AppStorage(wrappedValue: LibrarySort.initial, LibrarySort.storageKey, store: defaults)
         #expect(sort.wrappedValue == shown)

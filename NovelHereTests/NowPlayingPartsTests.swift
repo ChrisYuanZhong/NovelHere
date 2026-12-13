@@ -46,6 +46,49 @@ import Testing
         #expect(parts.timing.elapsed(at: Self.start.addingTimeInterval(60)) == 14)
     }
 
+    /// The players' play button offers Pause while a play waits for its chapter (release
+    /// review: it offered Play, a tap joined the wait, and only Stop, which takes the
+    /// listening position, ended it), and Play again when the wait is over.
+    @Test func thePlayButtonOffersPauseWhileAPlayWaits() {
+        let parts = NowPlayingParts()
+        var snapshot = Self.snapshot(state: .paused)
+        snapshot.hasListeningPosition = true
+        parts.update(snapshot, now: Self.start)
+        #expect(!parts.offersPause)
+        // A move that waits plays nothing.
+        snapshot.chapterWait = ChapterWait(bookID: "b", chapterIndex: 1, isLong: true)
+        parts.update(snapshot, now: Self.start)
+        #expect(!parts.offersPause)
+        snapshot.isPlayWaiting = true
+        parts.update(snapshot, now: Self.start)
+        #expect(parts.isPlayWaiting)
+        #expect(parts.offersPause)
+        snapshot.chapterWait = nil
+        snapshot.isPlayWaiting = false
+        parts.update(snapshot, now: Self.start)
+        #expect(!parts.offersPause)
+        parts.update(Self.snapshot(state: .loading), now: Self.start)
+        #expect(parts.offersPause)
+    }
+
+    /// A play that waits for the chapter of a book it opens first (the reader's Play of a
+    /// book not open for listening) is not the open book's: the players, which show the
+    /// open book, keep Play, and the reader's button is told (`isAnyPlayWaiting`).
+    @Test func aPlayThatWaitsForAnotherBookIsNotThePlayersToPause() {
+        let parts = NowPlayingParts()
+        var snapshot = Self.snapshot(state: .paused)
+        snapshot.chapterWait = ChapterWait(bookID: "being opened", chapterIndex: 0, isLong: true)
+        snapshot.isPlayWaiting = true
+        parts.update(snapshot, now: Self.start)
+        #expect(!parts.isPlayWaiting)
+        #expect(!parts.offersPause)
+        #expect(parts.isAnyPlayWaiting)
+        snapshot.chapterWait = nil
+        snapshot.isPlayWaiting = false
+        parts.update(snapshot, now: Self.start)
+        #expect(!parts.isAnyPlayWaiting)
+    }
+
     /// A command's wait for a chapter (decision 121) is the players' to say only when the
     /// chapter is the open book's: a book being opened is not the one they show.
     @Test func aWaitIsThePlayersOnlyForTheOpenBook() {
@@ -117,6 +160,45 @@ import Testing
         parts.update(playing, now: Self.start)
         #expect(parts.waitWord == nil)
         #expect(parts.shownError == error)
+    }
+
+    /// The release check's case: the app's Stop, then a Play given in the reader, which
+    /// waits for its chapter; the reader closes. The book is stopped (no active listening
+    /// progress, no listening position, the state still paused), and before, the mini player
+    /// and 听书's card hid: a wait with no limit, a core busy, and nothing on screen to say so
+    /// or to end it. While a command waits for a chapter of the open book the players show,
+    /// with a Stop; they go when the wait does, and a wait of another book's shows nothing.
+    @Test func aPlayThatWaitsShowsThePlayersAndAStop() {
+        let parts = NowPlayingParts()
+        var stopped = Self.snapshot(state: .paused)
+        stopped.hasListeningPosition = false
+        stopped.activeBookID = nil
+        parts.update(stopped, now: Self.start)
+        #expect(parts.isListened == false)
+        #expect(PlayerStopButton.shows(for: parts) == false)
+
+        var waiting = stopped
+        waiting.chapterWait = ChapterWait(bookID: "b", chapterIndex: 0, isLong: false)
+        parts.update(waiting, now: Self.start)
+        #expect(parts.isListened)
+        #expect(PlayerStopButton.shows(for: parts))
+        #expect(parts.waitWord == PlayerStateText.word(for: .loading))
+        waiting.chapterWait?.isLong = true
+        parts.update(waiting, now: Self.start)
+        #expect(parts.isListened)
+        #expect(PlayerStopButton.shows(for: parts))
+        #expect(parts.waitWord == String(localized: "Applying replacements…"))
+
+        // The open of another book that waits is not this book's.
+        waiting.chapterWait = ChapterWait(bookID: "other", chapterIndex: 0, isLong: true)
+        parts.update(waiting, now: Self.start)
+        #expect(parts.isListened == false)
+        #expect(PlayerStopButton.shows(for: parts) == false)
+
+        // The Stop ended the wait: the players go again.
+        parts.update(stopped, now: Self.start)
+        #expect(parts.isListened == false)
+        #expect(PlayerStopButton.shows(for: parts) == false)
     }
 
     /// A view that reads the book and the state is not told of a buffer or clock snapshot,

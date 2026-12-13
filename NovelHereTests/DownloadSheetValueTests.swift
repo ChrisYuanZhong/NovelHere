@@ -44,10 +44,8 @@ struct DownloadSheetValueTests {
     }
 
     private func freshDefaults() -> UserDefaults {
-        let name = "DownloadSheetValueTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
+        // Not removed by the test: the next run's first domain removes its file (`TestDefaults`).
+        TestDefaults.make("DownloadSheetValueTests").defaults
     }
 
     private func model(

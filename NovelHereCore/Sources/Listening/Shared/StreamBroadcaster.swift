@@ -57,6 +57,13 @@ public final class StreamBroadcaster<Element: Sendable>: Sendable {
     }
 
     public func subscribe() -> AsyncStream<Element> {
+        subscribe(buffering: buffering)
+    }
+
+    /// `subscribe()` with a buffering of the subscriber's own: `.unbounded` for one that
+    /// must see every value in order (a test that checks what was shown in between), where
+    /// the broadcaster's own keeps only the newest.
+    public func subscribe(buffering: Buffering) -> AsyncStream<Element> {
         let policy: AsyncStream<Element>.Continuation.BufferingPolicy = switch buffering {
         case .unbounded: .unbounded
         case .newest: .bufferingNewest(1)

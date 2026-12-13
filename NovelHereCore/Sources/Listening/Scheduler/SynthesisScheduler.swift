@@ -186,6 +186,10 @@ public actor SynthesisScheduler: SynthesisScheduling {
     var chapterReads: [ChapterKey: ChapterRead] = [:]
     var readChapters: [ChapterKey: ChapterReadResult] = [:]
     var wantedChapters: [ChapterKey: ChapterUrgency] = [:]
+    /// The round's download step asked for no chapter only because the new path monitor has
+    /// not reported yet (`awaitsPathReport`): the download's chapters being read are kept
+    /// (`dropUnwantedChapterReads`), and the pass that follows the report decides.
+    var downloadAwaitsPathReport = false
     var lastChapterReadID: UInt64 = 0
     /// How long a caller waits for a chapter before it goes on without it.
     var chapterReadGrace = SchedulerTuning.chapterReadGrace

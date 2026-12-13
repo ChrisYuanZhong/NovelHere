@@ -33,8 +33,10 @@ struct NavigateIntent: AudioPlaybackIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let action = move.action
-        try await provider.perform(.navigate, option: move.diagnosticOption) { services throws(IntentFailure) in
-            try await IntentFailure.command { () async throws(PlaybackError) in try await services.navigate(action) }
+        _ = try await IntentFailure.quietlyIfGaveWay {
+            try await provider.perform(.navigate, option: move.diagnosticOption) { services throws(IntentFailure) in
+                try await IntentFailure.command { () async throws(PlaybackError) in try await services.navigate(action) }
+            }
         }
         return .result()
     }

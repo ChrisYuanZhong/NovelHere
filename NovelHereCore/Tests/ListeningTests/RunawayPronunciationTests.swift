@@ -59,7 +59,8 @@ import TTSPlanning
     }
 
     /// A command of the listener's does not wait with the chapter: the read gives way to
-    /// it after its grace, as it does for a text rule, and the open fails with the reason.
+    /// it after its grace, as it does for a text rule, and the open ends as one a later command
+    /// took the place of (`PlaybackError.gaveWay`): no failure to show.
     @Test func aCommandIsCarriedOutWhileTheChapterIsHeld() async throws {
         let rig = ServicesRig()
         defer { rig.removeFiles() }
@@ -82,7 +83,7 @@ import TTSPlanning
         let asked = clock.now
         await rig.services.coordinator.pause()
         #expect(clock.now - asked < .seconds(5))
-        #expect(await opening.value == .bookUnavailable(.replacementsUnfinished))
+        #expect(await opening.value == .gaveWay)
 
         // Removed: nothing is left running under it, and the book opens.
         try await rig.services.commitRuleChange(.remove(id: slow.id))

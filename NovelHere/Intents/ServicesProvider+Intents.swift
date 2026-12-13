@@ -97,6 +97,7 @@ extension IntentFailure {
         case .playback(.renderer(.graphUnavailable(let code))): (.graphUnavailable, code)
         case .playback(.renderer(.engineStartFailed(let code))): (.engineStartFailed, code)
         case .playback(.noVoiceAvailable): (.noVoiceAvailable, nil)
+        case .playback(.gaveWay): (.gaveWay, nil)
         }
     }
 }

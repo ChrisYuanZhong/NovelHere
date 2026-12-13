@@ -346,6 +346,17 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     /// own. Everything else in the snapshot is as it was before the read: a command has not
     /// been carried out yet. It goes with the snapshot that says the command's result.
     public var chapterWait: ChapterWait?
+    /// A play of the book `chapterWait` names is given and not yet carried out: the play
+    /// waits for that chapter (decision 121: with no time limit). The book is the open
+    /// one, or the one a play names and opens first (`PlaybackCoordinator.play(bookID:at:)`,
+    /// the reader's Play), which is not `book` until its chapter has come. The play
+    /// state is still the one of before, so by this the app's play buttons offer Pause,
+    /// which ends the wait and the read behind it and leaves the book where it was, its
+    /// listening position kept (`PlaybackCoordinator.pause`); Stop would end them too, and
+    /// take the position with it. False for the wait of a move or an open, which play
+    /// nothing by themselves. While audio is heard the state says Pause already (it is
+    /// also true then, for a play that goes on to read the next chapter for the queue).
+    public var isPlayWaiting = false
 
     public init(
         book: OpenBook? = nil, chapterIndex: Int? = nil, chapterTitle: String? = nil,

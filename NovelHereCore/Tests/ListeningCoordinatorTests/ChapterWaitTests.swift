@@ -33,8 +33,9 @@ import Testing
     }
 
     /// The open of a book whose chapter does not come holds the gate. A command that
-    /// arrives is carried out all the same: the read gives way, the open fails with the
-    /// reason and leaves playback as it was, and nothing waits for the chapter any more.
+    /// arrives is carried out all the same: the read gives way, the open ends having given
+    /// way to the listener's later command (`PlaybackError.gaveWay`: no failure to show)
+    /// and leaves playback as it was, and nothing waits for the chapter any more.
     @Test(.timeLimit(.minutes(1))) func aCommandIsNotHeldByAChapterThatWaitsForItsReplacements() async throws {
         let harness = heldBook(grace: .milliseconds(20))
         await harness.start()
@@ -42,7 +43,7 @@ import Testing
         #expect(harness.text.heldChapterCalls == 1)
 
         await harness.coordinator.pause()
-        #expect(await opening.value == .bookUnavailable(.replacementsUnfinished))
+        #expect(await opening.value == .gaveWay)
         #expect(harness.coordinator.book == nil)
         #expect(harness.text.heldChapterCalls == 0)
         // The command ran after the open, and its success is the last word.
@@ -61,7 +62,9 @@ import Testing
         await harness.start()
         let opening = await opening(harness)
         await harness.coordinator.handle(.remoteCommand(.pause))
-        #expect(await opening.value == .bookUnavailable(.replacementsUnfinished))
+        #expect(await opening.value == .gaveWay)
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.lastError == nil)
     }
 
     /// While the listener asks for nothing else, the chapter is waited for however long it
@@ -162,8 +165,8 @@ import Testing
         #expect(await seen.value == false)
     }
 
-    /// The read that gives way to a command takes its sign with it: the failed open leaves
-    /// no wait in the snapshot.
+    /// The read that gives way to a command takes its sign with it: the open that gave
+    /// way leaves no wait in the snapshot.
     @Test(.timeLimit(.minutes(1))) func aWaitGivenUpIsNoLongerPublished() async throws {
         let harness = heldBook(grace: .milliseconds(60))
         harness.coordinator.chapterWaitShownAfter = .milliseconds(10)
@@ -174,7 +177,7 @@ import Testing
         #expect(harness.coordinator.snapshot.chapterWait?.isLong == true)
 
         await harness.coordinator.pause()
-        #expect(await opening.value == .bookUnavailable(.replacementsUnfinished))
+        #expect(await opening.value == .gaveWay)
         #expect(harness.coordinator.snapshot.chapterWait == nil)
     }
 }

@@ -289,4 +289,31 @@ import Testing
         #expect(recorder.lastWait == nil)
         #expect(harness.text.leftChapterUrgencies.isEmpty)
     }
+
+    /// A download's chapter that takes long is not given up while the scheduler only waits
+    /// for its new path monitor's first report (a Play, the foreground, the end of a
+    /// suspension make one): the download's step asks for nothing in that moment, and the
+    /// pass's last round used to end the read for that, so a rule that is slow but ends
+    /// started the chapter over at each of them. The pass that follows the report decides.
+    @Test(.timeLimit(.minutes(1))) func aDownloadsChapterIsKeptWhileThePathReportIsAwaited() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        let recorder = DownloadEventRecorder()
+        await harness.scheduler.setChapterReadGrace(Self.grace)
+        await harness.start()
+        await recorder.start(harness.scheduler)
+        let end = try await harness.position(after: 40)
+        harness.text.holdChapters(ofBook: TestBook.id)
+        await harness.setDownload(harness.downloadDemand(end: end))
+        await Self.waitUntil { recorder.lastWait == .replacements }
+        #expect(harness.text.heldChapterUrgencies == [.background])
+
+        await harness.scheduler.trigger(.enteredForeground)
+        for _ in 0..<3 { await harness.scheduler.runPass() }
+        #expect(harness.text.heldChapterUrgencies == [.background])
+        #expect(harness.text.leftChapterUrgencies.isEmpty)
+
+        harness.text.releaseChapters(ofBook: TestBook.id)
+        await harness.settle()
+    }
 }

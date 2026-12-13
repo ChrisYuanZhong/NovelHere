@@ -14,8 +14,18 @@ struct BookSession {
     var audio: [Int: ChapterAudio] = [:] {
         didSet { contentRevision &+= 1 }
     }
-    /// Raised at every change of `chapters` or `audio`: what the coordinator made from them
-    /// under an older one is made again.
+    /// The chapters let go at a change of the book's pronunciations (`letGoForNewPronunciations`)
+    /// and not read again yet, as they were prepared under the rules before: their text,
+    /// their sentences and the places of those are the chapter's own still (a pronunciation
+    /// changes only what is said), so the screens' sentence and times and the listening
+    /// position are read from them (`shown(_:)`) while the audio queued plays on and the
+    /// playhead moves with it. Nothing is ever said from one: assembly, and everything that
+    /// asks whether a chapter is held, read `chapters` only.
+    private(set) var shownOnly: [Int: PreparedChapter] = [:] {
+        didSet { contentRevision &+= 1 }
+    }
+    /// Raised at every change of `chapters`, `shownOnly` or `audio`: what the coordinator
+    /// made from them under an older one is made again.
     private(set) var contentRevision: UInt64 = 0
     /// The playhead chapter's listening times (`PlaybackCoordinator.chapterTiming`).
     var timeline: ChapterTimeline?
@@ -48,6 +58,7 @@ struct BookSession {
     /// use, or arrives with the scheduler's next event.
     mutating func hold(_ chapter: PreparedChapter) {
         chapters[chapter.index] = chapter
+        if shownOnly[chapter.index] != nil { shownOnly[chapter.index] = nil }
         if let known = audio[chapter.index], !Self.isOfSplit(known, chapter) { audio[chapter.index] = nil }
     }
 
@@ -63,8 +74,31 @@ struct BookSession {
             && zip(audio.sentences, chapter.sentences).allSatisfy { $0.storedRange == $1.storedRange }
     }
 
+    /// The chapter as the screens and the listening position read it: held, or let go at
+    /// a change of pronunciations and not read again yet (`shownOnly`).
+    func shown(_ index: Int) -> PreparedChapter? {
+        chapters[index] ?? shownOnly[index]
+    }
+
+    /// The book's pronunciations changed: the chapters prepared under the old ones are let
+    /// go, so that nothing of them is ever said, and kept for what is shown of them
+    /// (`shownOnly`) until each is read again.
+    mutating func letGoForNewPronunciations() {
+        guard !chapters.isEmpty else { return }
+        shownOnly.merge(chapters) { _, held in held }
+        chapters = [:]
+    }
+
+    /// The book's shown text changed, or may have: nothing prepared before says anything
+    /// about it, the copies kept for the screens included.
+    mutating func letGoOfEveryChapter() {
+        chapters = [:]
+        if !shownOnly.isEmpty { shownOnly = [:] }
+    }
+
     mutating func keep(only kept: Set<Int>) {
         chapters = chapters.filter { kept.contains($0.key) }
+        if !shownOnly.isEmpty { shownOnly = shownOnly.filter { kept.contains($0.key) } }
         audio = audio.filter { kept.contains($0.key) }
     }
 
@@ -73,7 +107,7 @@ struct BookSession {
     /// (PLAN 4.1), and what every position handed out of the coordinator is. Nil when the
     /// chapter is not loaded.
     func storedPosition(of sentence: SentencePosition) -> StoredListeningPosition? {
-        guard let chapter = chapters[sentence.chapterIndex] else { return nil }
+        guard let chapter = shown(sentence.chapterIndex) else { return nil }
         let offset = chapter.storedOffset(ofSentence: sentence.sentenceIndex)
             ?? (chapter.sentences.last?.storedRange.upperBound ?? 0)
         return StoredListeningPosition(

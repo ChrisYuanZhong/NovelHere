@@ -31,8 +31,10 @@ struct SeekIntent: AudioPlaybackIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let request = SeekRequest(amount: max(amount, 0), unit: unit.unit, direction: direction.direction)
-        try await provider.perform(.seek) { services throws(IntentFailure) in
-            try await IntentFailure.command { () async throws(PlaybackError) in try await services.coordinator.seek(request) }
+        _ = try await IntentFailure.quietlyIfGaveWay {
+            try await provider.perform(.seek) { services throws(IntentFailure) in
+                try await IntentFailure.command { () async throws(PlaybackError) in try await services.coordinator.seek(request) }
+            }
         }
         return .result()
     }

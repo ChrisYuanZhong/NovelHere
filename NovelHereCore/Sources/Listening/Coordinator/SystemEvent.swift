@@ -166,4 +166,14 @@ extension RemoteCommand {
         case .pause, .stop, .changePlaybackRate: false
         }
     }
+
+    /// Whether the command takes the place of a command that waits for a chapter
+    /// (`CommandGate.Urgency.listenerCommand`), which then ends without an error: all but a
+    /// speed, which is no command about what plays.
+    var takesOverWhatWaits: Bool {
+        switch self {
+        case .play, .pause, .togglePlayPause, .stop, .nextTrack, .previousTrack, .seekForward, .seekBackward: true
+        case .changePlaybackRate: false
+        }
+    }
 }

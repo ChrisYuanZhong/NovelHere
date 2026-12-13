@@ -309,11 +309,14 @@ import TTSPlanning
         #expect(harness.coordinator.snapshot.chapterWait == nil)
         let coordinator = harness.coordinator!
         // Whether a snapshot without the sign came between the first sign and playing.
+        // Every snapshot is looked at (`everySnapshot`): `snapshots()` keeps only the
+        // newest for a reader that is behind, and a brief one would be merged away.
+        let every = coordinator.everySnapshot()
         let watch = Task { () -> Bool in
             var signed = false
-            for await snapshot in coordinator.snapshots() {
+            for await snapshot in every {
                 if snapshot.chapterWait != nil { signed = true }
-                if signed, snapshot.chapterWait == nil { return snapshot.state == .paused }
+                if signed, snapshot.chapterWait == nil, snapshot.state == .paused { return true }
             }
             return false
         }
@@ -336,9 +339,9 @@ import TTSPlanning
         #expect(await watch.value == false)
     }
 
-    /// A command that fails while its chapter is waited for leaves no sign either: the
+    /// A command that gives way while its chapter is waited for leaves no sign either: the
     /// Stop that takes the gate from the Play's read ends the wait with the Play.
-    @Test func aCommandThatFailsLeavesNoSign() async throws {
+    @Test func aCommandThatGaveWayLeavesNoSign() async throws {
         let harness = twoChapters(grace: .milliseconds(20))
         await harness.store(chapter: 0, [0..<6])
         await harness.start()
@@ -363,10 +366,11 @@ import TTSPlanning
         #expect(try await longSign(harness) != nil)
         await harness.coordinator.stop()
         await changed.value
-        #expect(await playing.value == .bookUnavailable(.replacementsUnfinished))
+        #expect(await playing.value == .gaveWay)
         #expect(harness.coordinator.snapshot.chapterWait == nil)
         #expect(harness.coordinator.chapterWait == nil)
         #expect(harness.coordinator.listenerCommands.isEmpty)
+        #expect(harness.coordinator.listenerCommandsEnded.isEmpty)
     }
 
     /// A Pause given during such a read is no wait to hear anything: no sign for it.

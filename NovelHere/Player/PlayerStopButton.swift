@@ -16,9 +16,12 @@ struct PlayerStopButton: View {
 
     /// Whether Stop shows for `playing`: while it has a listening position, and also for the
     /// book that ended, which has none left (the end counts as a Stop, decision 91): its Stop
-    /// puts the finished players away.
+    /// puts the finished players away. Also while a command waits for a chapter of the book
+    /// (`NowPlayingParts.openBookWait`, decision 121), whatever position it has: the play of
+    /// a stopped book has none yet, and Stop ends the wait and the read behind it, as the
+    /// play button's Pause does (`PlayPauseOffer`), and puts the players away.
     static func shows(for playing: NowPlayingParts) -> Bool {
-        playing.hasListeningPosition || playing.state == .ended
+        playing.hasListeningPosition || playing.state == .ended || playing.openBookWait != nil
     }
 
     var body: some View {

@@ -18,6 +18,9 @@ extension AppIntent {
     /// cannot come forward (a locked phone in the car), the retries are the only chance, and
     /// they go on even past the deadline (`IntentFailure.overdue` says so). The foreground's
     /// own play waits them out: it has a deadline of its own and nothing to wait for first.
+    ///
+    /// A play that waited for its chapter and gave way to a later command of the
+    /// listener's (`PlaybackError.gaveWay`) ends the intent as done, with nothing said.
     @MainActor
     func startingAudio<Value: Sendable>(
         _ provider: ServicesProvider, intent: IntentDiagnostic.Intent,
@@ -28,10 +31,14 @@ extension AppIntent {
             _ = try await provider.perform(intent) { services throws(IntentFailure) in
                 try await start(services, retryingRefusal)
             }
+        } catch .playback(.gaveWay) {
+            return
         } catch .playback(.sessionActivationFailed) where systemContext.currentMode.canContinueInForeground {
             try await continueInForeground(nil, alwaysConfirm: false)
-            _ = try await provider.perform(intent, inForeground: true) { services throws(IntentFailure) in
-                try await IntentFailure.command { () async throws(PlaybackError) in try await services.coordinator.play() }
+            _ = try await IntentFailure.quietlyIfGaveWay {
+                try await provider.perform(intent, inForeground: true) { services throws(IntentFailure) in
+                    try await IntentFailure.command { () async throws(PlaybackError) in try await services.coordinator.play() }
+                }
             }
         }
     }

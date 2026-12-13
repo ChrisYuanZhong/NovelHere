@@ -21,6 +21,8 @@ public final class InMemoryBookText: BookTextSource {
     /// The books whose chapters are held (`holdChapters`), and the `chapter` calls waiting.
     private struct Holds {
         var books: Set<String> = []
+        /// For a held book, the first chapter held (`holdChapters(ofBook:from:)`).
+        var firstHeld: [String: Int] = [:]
         var waiting: [Int: (bookID: String, urgency: ChapterUrgency, resume: CheckedContinuation<Bool, Never>)] = [:]
         /// Calls canceled before they were listed.
         var canceled: Set<Int> = []
@@ -78,14 +80,21 @@ public final class InMemoryBookText: BookTextSource {
     /// text replacements are being applied (decision 121: without a time limit), until
     /// `releaseChapters`; a call whose task is canceled meanwhile throws
     /// `.replacementsUnfinished` at once.
-    public func holdChapters(ofBook bookID: String) {
-        holds.withLock { _ = $0.books.insert(bookID) }
+    ///
+    /// `first`: only the chapters from this one on wait (a rule that is slow on a later
+    /// chapter and not on the ones before it).
+    public func holdChapters(ofBook bookID: String, from first: Int = 0) {
+        holds.withLock {
+            $0.books.insert(bookID)
+            $0.firstHeld[bookID] = first
+        }
     }
 
     /// Ends `holdChapters`: the calls waiting return their chapters.
     public func releaseChapters(ofBook bookID: String) {
         let waiting = holds.withLock { holds in
             holds.books.remove(bookID)
+            holds.firstHeld[bookID] = nil
             let waiting = holds.waiting.filter { $0.value.bookID == bookID }
             for call in waiting.keys { holds.waiting[call] = nil }
             return waiting
@@ -105,7 +114,7 @@ public final class InMemoryBookText: BookTextSource {
     public var leftChapterUrgencies: [ChapterUrgency] { holds.withLock { $0.left } }
 
     /// Waits while the book's chapters are held; false when the caller's task was canceled.
-    private func waitWhileHeld(bookID: String, urgency: ChapterUrgency) async -> Bool {
+    private func waitWhileHeld(bookID: String, index: Int, urgency: ChapterUrgency) async -> Bool {
         let call = holds.withLock { holds in
             holds.lastCall += 1
             return holds.lastCall
@@ -114,7 +123,7 @@ public final class InMemoryBookText: BookTextSource {
             await withCheckedContinuation { continuation in
                 let answer: Bool? = holds.withLock { holds in
                     if holds.canceled.remove(call) != nil { return false }
-                    guard holds.books.contains(bookID) else { return true }
+                    guard holds.books.contains(bookID), index >= holds.firstHeld[bookID] ?? 0 else { return true }
                     holds.waiting[call] = (bookID, urgency, continuation)
                     return nil
                 }
@@ -146,7 +155,7 @@ public final class InMemoryBookText: BookTextSource {
     }
 
     public func chapter(bookID: String, index: Int, urgency: ChapterUrgency) async throws(BookTextError) -> PreparedChapter {
-        guard await waitWhileHeld(bookID: bookID, urgency: urgency) else { throw .replacementsUnfinished }
+        guard await waitWhileHeld(bookID: bookID, index: index, urgency: urgency) else { throw .replacementsUnfinished }
         guard let book = books.withLock({ $0[bookID] }) else { throw .unknownBook }
         guard book.chapters.indices.contains(index) else { throw .chapterOutOfRange(index) }
         return PreparedChapter(

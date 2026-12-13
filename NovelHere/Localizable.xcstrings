@@ -748,6 +748,22 @@
         }
       }
     },
+    "A later command took this one's place." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A later command took this one's place."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后来的操作已取代这一次操作。"
+          }
+        }
+      }
+    },
     "A Server on Your Own Network" : {
       "comment" : "Server guide: the header of the section about a server on the local network.",
       "localizations" : {

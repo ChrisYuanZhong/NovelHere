@@ -60,6 +60,11 @@ public enum PlaybackError: Error, Equatable, Sendable {
     case renderer(RendererError)
     /// No cloud audio can come and no on-device voice is installed.
     case noVoiceAvailable
+    /// The command waited for a chapter (decision 121: a chapter has no time limit), and a
+    /// later command of the listener's took its place: Pause, Stop, Close, another play,
+    /// open or move. Nothing failed, so nobody is told: no alert, no error text, no spoken
+    /// failure. Only ever thrown to the command's caller; never a snapshot's `lastError`.
+    case gaveWay
 }
 
 /// The options of PLAN 8's `Navigate` shortcut ("Audiobook go back", "听书上一章"): short

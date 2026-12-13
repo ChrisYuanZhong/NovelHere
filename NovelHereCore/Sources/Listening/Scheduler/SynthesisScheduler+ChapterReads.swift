@@ -30,7 +30,8 @@ import ListeningShared
 // that does not end, a read nobody planned with kept a core busy while paused and after
 // Stop). What counts is the last round of a pass (`wantedChapters`): a chapter asked for
 // before the listener paused or stopped, in a round of the same pass, is not wanted by the
-// round that follows the new demand. A chapter asked for outside planning (the
+// round that follows the new demand. One round says nothing about it: the download's step
+// while the path monitor's first report is awaited (`dropUnwantedChapterReads`). A chapter asked for outside planning (the
 // coordinator's `chapterAudio(for:)`, the buffer level measured while playback wants no
 // audio) is waited for a grace and not wanted beyond it (`ChapterAsk.isPlanned`); and a read
 // that outlasts its grace while no pass runs is looked at by a pass at once
@@ -158,9 +159,19 @@ extension SynthesisScheduler {
     /// A chapter the pass asked for less urgently than the source was told (listening moved
     /// to another book, and only the download still wants it) is a download's again: the
     /// request that made it more ends, and the read goes on with what was made so far.
+    ///
+    /// One round asks for no chapter without having stopped wanting any: the download's
+    /// step while the new path monitor has not reported yet (`downloadAwaitsPathReport`; a
+    /// Play, the foreground and the end of a suspension each make a monitor). That wait
+    /// lasts a moment and a pass follows it, so the download's chapters being read are
+    /// kept through it; ended there, a chapter under a rule that is slow but ends was
+    /// started over at every Play. The download's other waits (no network it may use, no
+    /// room, a locked phone) can last, and nothing reads for them.
     func dropUnwantedChapterReads() {
+        let keptBookID = downloadAwaitsPathReport ? download?.bookID : nil
         for (key, read) in chapterReads where read.isOverdue {
             guard let wanted = wantedChapters[key] else {
+                if let keptBookID, key.bookID == keptBookID { continue }
                 read.task.cancel()
                 read.grace.cancel()
                 read.boost?.cancel()
@@ -174,7 +185,8 @@ extension SynthesisScheduler {
                 chapterReads[key]?.urgency = .background
             }
         }
-        readChapters = readChapters.filter { wantedChapters[$0.key] != nil }
+        readChapters = readChapters.filter { wantedChapters[$0.key] != nil || $0.key.bookID == keptBookID }
         wantedChapters = [:]
+        downloadAwaitsPathReport = false
     }
 }

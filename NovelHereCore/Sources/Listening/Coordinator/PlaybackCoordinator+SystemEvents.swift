@@ -150,8 +150,10 @@ extension PlaybackCoordinator {
             }
             lastError = nil
         } catch {
-            lastError = error
-            record(.remoteCommandFailed, code: remote.diagnosticCode)
+            // A play or a step whose chapter read gave way to a later command of the
+            // listener's did not fail (`keepError`).
+            keepError(error)
+            if !gaveWayToListener(error) { record(.remoteCommandFailed, code: remote.diagnosticCode) }
         }
     }
 
@@ -206,8 +208,15 @@ extension PlaybackCoordinator {
             // Sentence indices stay; the TTS text may not: the chapters prepared under the
             // old rules are let go, so that nothing of them is ever said, and a sentence the
             // on-device voice had nothing to say for is asked again.
+            //
+            // What is shown of them stays (`BookSession.shownOnly`): the text and its
+            // sentences are the same, so while what is queued plays on behind the read
+            // below, and after a Pause or Stop that ends that read, the players' sentence
+            // and times and the listening position written follow the playhead as before.
+            // Release check: the playhead moved into the chapter no longer held, and the
+            // players went blank (no sentence, 0:00, no length) and nothing was written.
             let anchor = storedPosition(at: playhead)
-            book?.chapters = [:]
+            book?.letGoForNewPronunciations()
             speech.rendered = [:]
             speech.nothingToSay = []
             // While the listener waits to hear something (`listenerWaitsForChapters`:
@@ -245,13 +254,13 @@ extension PlaybackCoordinator {
             } catch {
                 // The new text can't be served: nothing of the old text plays on. Paused
                 // with the reason, as when a chapter can't be read while playing.
-                lastError = error
+                keepError(error)
                 switch lifecycle.phase {
                 case .playing, .interrupted: await enterPausePath()
                 case .idle, .stopped, .pausedReady, .pausedCold: break
                 }
                 await dropQueue()
-                book?.chapters = [:]
+                book?.letGoOfEveryChapter()
                 // A place in the text that was replaced is no place in the new one.
                 heldTextAnchor = nil
                 shownPlace = nil
@@ -290,9 +299,11 @@ extension PlaybackCoordinator {
     private func shownTextChanged() async {
         guard book != nil else { return }
         let anchor = storedPosition(at: playhead)
-        let before = self.book?.chapters ?? [:]
+        // Also the chapters let go at a change of pronunciations: their sentences are the
+        // ones the indices held count in.
+        let before = (self.book?.shownOnly ?? [:]).merging(self.book?.chapters ?? [:]) { _, held in held }
         let inUse = chaptersInUse
-        self.book?.chapters = [:]
+        self.book?.letGoOfEveryChapter()
         speech.rendered = [:]
         speech.nothingToSay = []
         // The chapters a sentence index is held in: the playhead's, those of what is queued,
@@ -312,7 +323,7 @@ extension PlaybackCoordinator {
             } catch {
                 // A chapter only read ahead is asked for again when playback reaches it.
                 guard indexed.contains(index) else { continue }
-                lastError = error
+                keepError(error)
                 let wasAudible: Bool
                 switch lifecycle.phase {
                 case .playing, .interrupted: wasAudible = true
@@ -323,7 +334,7 @@ extension PlaybackCoordinator {
                 // far are no longer split into. With nothing queued it saves the playhead's
                 // place as it was (`storedPosition(at:)`).
                 await dropQueue()
-                self.book?.chapters = [:]
+                self.book?.letGoOfEveryChapter()
                 // The players go on showing the place (`ShownPlace`), but not the sentence's
                 // ranges: they were places in the text shown before the change.
                 shownPlace?.sentence = nil

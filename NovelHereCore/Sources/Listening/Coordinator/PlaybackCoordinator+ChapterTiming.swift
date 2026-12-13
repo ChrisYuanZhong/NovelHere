@@ -33,9 +33,11 @@ extension PlaybackCoordinator {
     /// Listening seconds of the playhead's chapter at the current speed: heard so far and in
     /// all (design-2 §1.7: the audio is made at the speed, so nothing divides by it). Stored
     /// audio of the current voices says how long a sentence is where there is some;
-    /// elsewhere its characters at the default pace at the speed. While the playhead's
-    /// chapter is not held (let go at a change of the book's rules and not read again yet),
-    /// the times last shown of this place (`ShownPlace`): the listener is where they were.
+    /// elsewhere its characters at the default pace at the speed. A chapter let go at a
+    /// change of pronunciations is timed from its copy (`BookSession.shown`), wherever the
+    /// playhead is in it. While nothing is known of the playhead's chapter (the text
+    /// changed and it could not be read again), the times last shown of this place
+    /// (`ShownPlace`): the listener is where they were.
     /// Those are kept in book time, so they are listening time at the speed heard now, not
     /// at the speed they were shown at.
     func chapterTiming() -> ChapterTime {
@@ -63,9 +65,9 @@ extension PlaybackCoordinator {
     }
 
     /// The playhead chapter's timeline, made now when the one kept is for other text, audio
-    /// or settings; nil when the chapter is not loaded.
+    /// or settings; nil when nothing is known of the chapter (`BookSession.shown`).
     private func playheadTimeline() -> ChapterTimeline? {
-        guard let book, let chapter = book.chapters[playhead.chapterIndex] else { return nil }
+        guard let book, let chapter = book.shown(playhead.chapterIndex) else { return nil }
         let key = ChapterTimeline.Key(
             contentRevision: book.contentRevision, chapterIndex: chapter.index,
             speaksTitles: preferences.speaksChapterTitles, pace: defaultPace)
@@ -84,7 +86,7 @@ extension PlaybackCoordinator {
 
     /// Listening seconds of a sentence as far as it is known.
     func sentenceDuration(at position: SentencePosition) -> TimeInterval {
-        guard let chapter = book?.chapters[position.chapterIndex],
+        guard let chapter = book?.shown(position.chapterIndex),
               chapter.sentences.indices.contains(position.sentenceIndex) else { return 0 }
         return Self.duration(
             ofSentence: position.sentenceIndex, in: chapter, audio: book?.audio[position.chapterIndex],
@@ -95,7 +97,7 @@ extension PlaybackCoordinator {
     /// stored audio of the current voices, which is made at the speed
     /// (`SeekUnits.secondsPerCharacter`); without any, the default pace at the speed.
     func audioSecondsPerCharacter() -> Double {
-        guard let chapter = book?.chapters[playhead.chapterIndex], let audio = book?.audio[playhead.chapterIndex] else {
+        guard let chapter = book?.shown(playhead.chapterIndex), let audio = book?.audio[playhead.chapterIndex] else {
             return defaultPace
         }
         var seconds: TimeInterval = 0

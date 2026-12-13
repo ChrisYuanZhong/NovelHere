@@ -164,7 +164,9 @@ extension PlaybackCoordinator {
         case .missing:
             await beginWaiting()
         case .textUnavailable(let error):
-            lastError = error
+            // Not an error when the chapter's read gave way to the listener's own command
+            // (`keepError`): that command says what happens next.
+            keepError(error)
             await enterPausePath()
         case .bookEnd:
             await beginEndOfBook()

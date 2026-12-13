@@ -42,16 +42,17 @@ extension PlaybackCoordinator {
     }
 
     /// Where listening is in the open book; nil when no book is open. Read inside the gate,
-    /// so a command halfway through does not show.
+    /// so a command halfway through does not show; while a play waits for its chapter, as
+    /// it stands (`known`): a question does not end what the listener asked for.
     public func listeningProgress() async -> ListeningProgress? {
-        await shielded { self.makeProgress() }
+        await known { self.makeProgress() }
     }
 
     /// The text of the sentence being read, or that play will start at: the highlighted
     /// unit (PLAN 6.4 rule 3) of the display text, as the players show it
-    /// (`shownPlayheadText`). Nil when no book is open.
+    /// (`shownPlayheadText`). Nil when no book is open. Read as `listeningProgress` is.
     public func currentSentenceText() async -> String? {
-        await shielded { self.shownPlayheadText() }
+        await known { self.shownPlayheadText() }
     }
 
     // MARK: - Inside the gate
@@ -78,7 +79,7 @@ extension PlaybackCoordinator {
         // playhead's chapter is: a rule that takes an ad block out of every chapter then does
         // not leave its length in the time left. A chapter emptied says nothing about the rest.
         var shownShare = 1.0
-        if let offsets = book.chapters[playhead.chapterIndex]?.offsets, !offsets.isIdentity,
+        if let offsets = book.shown(playhead.chapterIndex)?.offsets, !offsets.isIdentity,
            offsets.shownLength > 0, offsets.storedLength > 0 {
             shownShare = Double(offsets.shownLength) / Double(offsets.storedLength)
         }
@@ -89,7 +90,7 @@ extension PlaybackCoordinator {
     }
 
     func playheadText() -> String? {
-        guard let chapter = book?.chapters[playhead.chapterIndex],
+        guard let chapter = book?.shown(playhead.chapterIndex),
               chapter.sentences.indices.contains(playhead.sentenceIndex) else { return nil }
         let last = min(max(unitLastSentence, playhead.sentenceIndex), chapter.sentences.count - 1)
         let range = chapter.sentences[playhead.sentenceIndex].sentence.range.lowerBound

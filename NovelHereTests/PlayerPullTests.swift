@@ -23,9 +23,9 @@ struct PlayerPullTests {
     private func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.01 }
 
     @Test func theSystemsDimmingIsKeptForEachAppearance() throws {
-        let suite = "PlayerPullTests.dimming.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let made = TestDefaults.make("PlayerPullTests.dimming")
+        defer { TestDefaults.remove(made) }
+        let defaults = made.defaults
         let darkAppearance = SheetDimming.Appearance(isDark: true)
         // Before this device's has been seen, the measured one: the first open is dimmed too.
         #expect(SheetDimming.remembered(for: darkAppearance, in: defaults) == nil)

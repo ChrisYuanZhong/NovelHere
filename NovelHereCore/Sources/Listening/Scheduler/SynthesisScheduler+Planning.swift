@@ -51,6 +51,7 @@ extension SynthesisScheduler {
             passRequested = false
             // What this round asks for is what planning wants now (`dropUnwantedChapterReads`).
             wantedChapters = [:]
+            downloadAwaitsPathReport = false
             // A pass plans, whoever asked for it: also the task of a chapter read that was
             // started for an ask outside planning, which carries that ask's `isPlanned`.
             await ChapterAsk.$isPlanned.withValue(true) { await planRound() }

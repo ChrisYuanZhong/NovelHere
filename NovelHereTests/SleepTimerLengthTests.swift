@@ -8,10 +8,9 @@ import Testing
 struct SleepTimerLengthTests {
     /// A defaults domain of the test's own, removed afterward.
     private func withDefaults(_ body: (UserDefaults) throws -> Void) rethrows {
-        let name = "SleepTimerLengthTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
-        try body(defaults)
+        let made = TestDefaults.make("SleepTimerLengthTests")
+        defer { TestDefaults.remove(made) }
+        try body(made.defaults)
     }
 
     @Test func theDefaultIsFifteenMinutes() {

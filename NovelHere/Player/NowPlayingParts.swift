@@ -94,9 +94,15 @@ final class NowPlayingParts {
     /// shows (decision 68).
     private(set) var hasListeningPosition = false
     /// The open book is being listened to: its listening is the active listening progress
-    /// (decision 91), audio for it is heard or on its way, or it has just ended (the players
-    /// show it finished). The mini player and 听书's card show only then (decision 68): not
+    /// (decision 91), audio for it is heard or on its way, it has just ended (the players
+    /// show it finished), or a command of the listener's waits for a chapter of it
+    /// (`openBookWait`). The mini player and 听书's card show only then (decision 68): not
     /// for a book stopped, or only opened to read.
+    ///
+    /// The wait counts because it has no time limit (decision 121): a Play of a stopped book
+    /// given in the reader, which was then closed, waited with a core busy and nothing on
+    /// screen to say so or to end it (release check). While it waits the players are there,
+    /// with the wait's words and a Stop (`PlayerStopButton.shows`).
     private(set) var isListened = false
     /// The book whose listening is the active listening progress (decision 91): what the
     /// reader's Play, Pause and Stop act on in any book. Nil when none is.
@@ -112,6 +118,20 @@ final class NowPlayingParts {
     var openBookWait: ChapterWait? {
         guard let chapterWait, chapterWait.bookID == book?.bookID else { return nil }
         return chapterWait
+    }
+    /// A play of the open book waits for its chapter (`NowPlayingSnapshot.isPlayWaiting`,
+    /// decision 121: with no time limit), the play state still the one of before. Not the
+    /// play of a book that is being opened for it: the players show the open book, and
+    /// their button acts on it.
+    private(set) var isPlayWaiting = false
+    /// A play waits for its chapter, of the open book or of the one it opens first
+    /// (`NowPlayingSnapshot.isPlayWaiting` as it comes): what the reader's play button,
+    /// which acts on whatever is listened to, offers Pause for (`ReaderPlay.offersPause`).
+    private(set) var isAnyPlayWaiting = false
+    /// The play buttons offer Pause (`PlayPauseOffer`): audio is heard or on its way, or a
+    /// play waits for its chapter. Pause then ends the wait and keeps the listening position.
+    var offersPause: Bool {
+        PlayPauseOffer.isPause(state: state, isPlayWaiting: isPlayWaiting)
     }
     /// What the players say of the wait now (`PlayerStateText.waitWord`); nil with no wait
     /// of the open book's, and for a short one while audio is heard.
@@ -181,10 +201,18 @@ final class NowPlayingParts {
         set(\.expiredNoticeID, snapshot.expiredNoticeID)
         let hasPosition = snapshot.book != nil && snapshot.hasListeningPosition
         set(\.hasListeningPosition, hasPosition)
-        let isActive = snapshot.book != nil && snapshot.book?.bookID == snapshot.activeBookID
-        set(\.isListened, isActive || (snapshot.book != nil && (AppModel.isAudible(snapshot.state) || snapshot.state == .ended)))
+        set(\.isListened, Self.isListened(snapshot))
         set(\.activeBookID, snapshot.activeBookID)
         set(\.chapterWait, snapshot.chapterWait)
+        set(\.isPlayWaiting, snapshot.isPlayWaiting && snapshot.chapterWait?.bookID == snapshot.book?.bookID)
+        set(\.isAnyPlayWaiting, snapshot.isPlayWaiting)
+    }
+
+    /// `isListened` for a snapshot.
+    static func isListened(_ snapshot: NowPlayingSnapshot) -> Bool {
+        guard let book = snapshot.book else { return false }
+        return book.bookID == snapshot.activeBookID || AppModel.isAudible(snapshot.state) || snapshot.state == .ended
+            || snapshot.chapterWait?.bookID == book.bookID
     }
 
     /// Assigns only a new value, so observers of an unchanged part are not told.

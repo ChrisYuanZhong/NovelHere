@@ -19,27 +19,46 @@ extension ReaderModel {
         app.playing.book?.bookID == bookID && AppModel.isAudible(app.playing.state)
     }
 
-    /// A book is being read aloud, this one or another (or audio for it is on its way): the
-    /// bar's play button shows Pause (decision 91), and is not drawn again as the buffer
-    /// moves.
-    var isListeningAudible: Bool {
-        app.playing.book != nil && AppModel.isAudible(app.playing.state)
+    /// The bar's play button shows Pause (decision 91): a book is being read aloud, this one
+    /// or another (or audio for it is on its way), or a play waits for its chapter, of the
+    /// open book or of the book the play opens first (`ReaderPlay.offersPause`;
+    /// `ReaderPlay.choice` then pauses). Not drawn again as the buffer moves.
+    var offersPause: Bool {
+        let playing = app.playing
+        return ReaderPlay.offersPause(
+            hasOpenBook: playing.book != nil, state: playing.state, isPlayWaiting: playing.isAnyPlayWaiting)
     }
 
-    /// What the page says while a play started here waits for its chapter (decision 121: the
-    /// chapter's replacements and pronunciations have no time limit, and until it comes the
-    /// play state does not change, so the tap would look like it did nothing): Loading, then
-    /// what it waits for. Only for a play from this reader: the book opened for listening as
-    /// the reader opens may wait as long, and the person reading did not ask for it.
+    /// What the page says while a play waits for its chapter (decision 121: the chapter's
+    /// replacements and pronunciations have no time limit, and until it comes the play state
+    /// does not change, so the tap would look like it did nothing): Loading, then what it
+    /// waits for. For a play from this reader, and for a play of its book given elsewhere or
+    /// before this reader was opened (`playWait`); not for the book opened for listening as
+    /// the reader opens, which may wait as long: the person reading did not ask for it.
     var playWaitWord: String? {
-        guard playsStarting > 0, let wait = app.playing.chapterWait else { return nil }
+        guard let wait = playWait, ReaderPlayWait.isWorded(wait, playsStarting: playsStarting, bookID: bookID) else {
+            return nil
+        }
         return PlayerStateText.waitWord(wait)
     }
 
     /// A book's listening is the active listening progress, this one's or another's (decision
-    /// 91, `ListeningProgress`): the bar's Stop shows, and stops it.
+    /// 91, `ListeningProgress`), or a play waits for its chapter (`playWait`): the bar's
+    /// Stop shows, and stops it.
     var hasListeningProgress: Bool {
-        ListeningProgress.isShown(activeBookID: app.playing.activeBookID)
+        ListeningProgress.isShown(activeBookID: app.playing.activeBookID, waitingFor: playWait)
+    }
+
+    /// The chapter a play waits for (`ReaderPlayWait.shown`): one started from this reader,
+    /// or one of the open book given anywhere, also before this reader was made (each reader
+    /// has a model of its own, so `playsStarting` alone left a reader opened during the wait
+    /// with no Stop). Not the wait of the open for listening that the reader makes by itself
+    /// as it opens: the person reading did not ask to listen, and is shown no Stop for it.
+    var playWait: ChapterWait? {
+        let playing = app.playing
+        return ReaderPlayWait.shown(
+            playing.chapterWait, playsStarting: playsStarting, openBookID: playing.book?.bookID,
+            isAudible: AppModel.isAudible(playing.state), isPlayWaiting: playing.isAnyPlayWaiting)
     }
 
     /// The title of the book the bar's Play, Pause and Stop act on when it is not this one
@@ -47,7 +66,7 @@ extension ReaderModel {
     var otherListenedTitle: String? {
         let playing = app.playing
         let target = playing.book.flatMap { AppModel.isAudible(playing.state) ? $0 : nil }?.bookID
-            ?? playing.activeBookID
+            ?? ListeningProgress.stopTarget(activeBookID: playing.activeBookID, waitingFor: playWait)
         guard let target, target != bookID else { return nil }
         if playing.book?.bookID == target { return playing.book?.title }
         return app.books.first { $0.id == target }?.metadata.title
@@ -62,7 +81,13 @@ extension ReaderModel {
     /// that starts on the page), which the coordinator asks for at the play, as for every play
     /// of the book while this reader shows it (decision 118, `coordinatorPlayStart`), and has
     /// one once audio starts: nothing is written for a play that fails. When another book, or
-    /// none, is open for listening, this one is opened first, at its own listening position.
+    /// none, is open for listening, this one is opened first, at its own listening position,
+    /// by the play itself (`PlaybackCoordinator.play(bookID:at:)`): the chapter that open
+    /// reads has no time limit (decision 121), and as one command the wait for it is a
+    /// play's, so this button offers Pause, which ends it with the book's stored listening
+    /// position kept, and a second tap joins it (release review: as an open and then a
+    /// play, the button stayed Play, a second tap started the wait over, and only Stop,
+    /// which deletes that position, ended it).
     func playOrPause() async {
         // A change of the book's text being laid out comes first: the place Play starts at
         // is found in the text the reader shows.
@@ -79,10 +104,7 @@ extension ReaderModel {
         }
         let bookID = bookID
         await play { coordinator async throws(PlaybackError) in
-            if coordinator.snapshot.book?.bookID != bookID {
-                try await coordinator.open(bookID: bookID, at: .resume)
-            }
-            try await coordinator.play()
+            try await coordinator.play(bookID: bookID)
         }
     }
 
@@ -191,28 +213,44 @@ extension ReaderModel {
     /// Another book's listening, the active progress, plays on where it stopped (decision
     /// 91): opened first in the rare case it is not the open book (a launch that could not
     /// open it, a play of another book that failed). Nothing in this reader moves. A failure
-    /// is shown with the shared wording (`PlaybackError.message`).
+    /// is shown with the shared wording (`PlaybackError.message`); a play that gave way to
+    /// the listener's later command is none (`showPlaybackFailure`).
     private func playActive() async {
         let coordinator = app.services.coordinator
         guard let active = coordinator.snapshot.activeBookID else { return }
         playsStarting += 1
         defer { playsStarting -= 1 }
         do throws(PlaybackError) {
-            if coordinator.snapshot.book?.bookID != active {
-                try await coordinator.open(bookID: active, at: .resume)
-            }
-            try await coordinator.play()
+            try await coordinator.play(bookID: active)
         } catch {
-            playbackError = error
+            showPlaybackFailure(error)
         }
+    }
+
+    /// Shows why a play from this reader did not start ("Couldn't Start Listening"). Not
+    /// for one that waited for its chapter and gave way to a later command of the
+    /// listener's (`PlaybackError.gaveWay`: the bar's Stop or Pause, Read from Here in
+    /// another book, a second play): that command is what the listener asked for, and
+    /// nothing failed (release check: the alert came up a second after Stop).
+    func showPlaybackFailure(_ error: PlaybackError) {
+        guard ReaderPlayFailure.isShown(error) else { return }
+        playbackError = error
     }
 
     /// The reader's Stop (decisions 68, 91): stops the active listening progress, this book's
     /// or another's. Its listening position goes; the reading progress written is the
     /// reader's kept one (`ReadingProgressKeeper.placeNow`: also mid-fling) only for this
-    /// book, never this reader's place as another book's.
+    /// book, never this reader's place as another book's. With no active progress, the book
+    /// a play waits for a chapter of (`ReaderPlayWait.shown`, `ListeningProgress.stopTarget`):
+    /// the Stop ends the wait, and the sentence kept from the Stop before stays for the next
+    /// Play (`StoppedSentence.atReaderStop`).
     func stopListening() async {
-        guard let active = app.services.coordinator.snapshot.activeBookID else { return }
+        let snapshot = app.services.coordinator.snapshot
+        let wait = ReaderPlayWait.shown(
+            snapshot.chapterWait, playsStarting: playsStarting, openBookID: snapshot.book?.bookID,
+            isAudible: AppModel.isAudible(snapshot.state), isPlayWaiting: snapshot.isPlayWaiting)
+        guard let active = ListeningProgress.stopTarget(activeBookID: snapshot.activeBookID, waitingFor: wait)
+        else { return }
         guard active == bookID else {
             await app.stopListening(bookID: active, readerPlace: nil, from: .reader)
             return
@@ -222,7 +260,8 @@ extension ReaderModel {
         let readerPlace = progress?.placeNow(live: live) ?? live ?? TextPosition(chapterIndex: 0)
         // The sentence on screen now, for Play, by its stored start; the coordinator tells the
         // one it stopped at (`coordinatorPlayStart`).
-        stoppedSentence = listening?.storedStart
+        stoppedSentence = StoppedSentence.atReaderStop(
+            endsOnlyAWait: snapshot.activeBookID != bookID, listening: listening?.storedStart, kept: stoppedSentence)
         await app.stopListening(bookID: bookID, readerPlace: readerPlace, from: .reader)
     }
 
@@ -237,10 +276,11 @@ extension ReaderModel {
         await play { coordinator async throws(PlaybackError) in
             if coordinator.snapshot.book?.bookID == bookID {
                 try await coordinator.seek(to: position)
+                try await coordinator.play()
             } else {
-                try await coordinator.open(bookID: bookID, at: .text(position))
+                // Opened at the place by the play itself: one command, a play that waits.
+                try await coordinator.play(bookID: bookID, at: .text(position))
             }
-            try await coordinator.play()
         }
     }
 
@@ -249,7 +289,8 @@ extension ReaderModel {
     /// glides there), from the coordinator's own snapshot: the reader's `listening` comes a
     /// moment later through the app's stream, whose reveal of the same sentence leaves the
     /// glide alone (`RevealPlan`). The text follows it from then on (decision 64). A failure
-    /// is shown with the shared wording (`PlaybackError.message`).
+    /// is shown with the shared wording (`PlaybackError.message`), unless the commands only
+    /// gave way to a later one (`showPlaybackFailure`).
     private func play(_ commands: (PlaybackCoordinator) async throws(PlaybackError) -> Void) async {
         let coordinator = app.services.coordinator
         playsStarting += 1
@@ -268,7 +309,7 @@ extension ReaderModel {
                 if playing.isActive, let live = liveStoredPlace { progress?.rested(at: live, isAudible: true) }
             }
         } catch {
-            playbackError = error
+            showPlaybackFailure(error)
         }
     }
 

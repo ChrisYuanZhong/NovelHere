@@ -740,6 +740,9 @@ public struct IntentDiagnostic: Sendable, Equatable, Codable {
         case noVoiceAvailable
         /// The chapter asked for is not in the book.
         case chapterNotFound
+        /// The command waited for a chapter and a later command of the listener's took its
+        /// place (`PlaybackError.gaveWay`): nothing was said about it.
+        case gaveWay
     }
 
     public var intent: Intent

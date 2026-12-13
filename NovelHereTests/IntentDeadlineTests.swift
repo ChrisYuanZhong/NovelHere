@@ -112,6 +112,7 @@ struct IntentDiagnosticLineTests {
             (.playback(.renderer(.graphUnavailable(code: 8))), .graphUnavailable, 8),
             (.playback(.renderer(.engineStartFailed(code: 9))), .engineStartFailed, 9),
             (.playback(.noVoiceAvailable), .noVoiceAvailable, nil),
+            (.playback(.gaveWay), .gaveWay, nil),
         ]
         for (failure, name, code) in failures {
             let reason = failure.diagnosticReason
@@ -120,5 +121,25 @@ struct IntentDiagnosticLineTests {
         }
         #expect(IntentFailure.overdue.diagnosticReason == nil)
         #expect(Set(failures.map(\.1)) == Set(IntentDiagnostic.Failure.allCases))
+    }
+
+    /// A command that waited for its chapter and gave way to a later command of the
+    /// listener's (a Stop tapped in the app while Siri's play still waited) is no failure:
+    /// the intent ends as done and says nothing. Every other failure is still thrown.
+    @Test func anIntentWhoseCommandGaveWayEndsQuietly() async throws {
+        let gaveWay = try await IntentFailure.quietlyIfGaveWay { () async throws -> Int in
+            throw IntentFailure.playback(.gaveWay)
+        }
+        #expect(gaveWay == nil)
+        let done = try await IntentFailure.quietlyIfGaveWay { 7 }
+        #expect(done == 7)
+        await #expect(throws: IntentFailure.playback(.bookUnavailable(.replacementsUnfinished))) {
+            _ = try await IntentFailure.quietlyIfGaveWay { () async throws -> Int in
+                throw IntentFailure.playback(.bookUnavailable(.replacementsUnfinished))
+            }
+        }
+        await #expect(throws: IntentFailure.overdue) {
+            _ = try await IntentFailure.quietlyIfGaveWay { () async throws -> Int in throw IntentFailure.overdue }
+        }
     }
 }

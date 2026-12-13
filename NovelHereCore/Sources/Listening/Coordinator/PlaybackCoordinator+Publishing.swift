@@ -246,6 +246,7 @@ extension PlaybackCoordinator {
            listenerCommands.contains(where: { ($0 ?? book?.bookID) == shown.bookID }) {
             snapshot.chapterWait = shown
         }
+        snapshot.isPlayWaiting = playWaits(for: snapshot.chapterWait)
         guard snapshot != currentSnapshot else { return }
         currentSnapshot = snapshot
         snapshotBroadcaster.yield(snapshot)
@@ -257,8 +258,34 @@ extension PlaybackCoordinator {
     /// changed so far is not shown before it is done.
     func publishChapterWait(_ wait: ChapterWait?) {
         chapterWait = wait
-        guard currentSnapshot.chapterWait != wait else { return }
+        let playWaits = playWaits(for: wait)
+        guard currentSnapshot.chapterWait != wait || currentSnapshot.isPlayWaiting != playWaits else { return }
         currentSnapshot.chapterWait = wait
+        currentSnapshot.isPlayWaiting = playWaits
+        snapshotBroadcaster.yield(currentSnapshot)
+    }
+
+    /// Whether the wait shown as `wait` is a play's (`NowPlayingSnapshot.isPlayWaiting`): a
+    /// play is given and not yet carried out (`playsGiven`), and it is of the book whose
+    /// chapter is waited for: the open book, or the book a play names and opens first
+    /// (`playsOfBooksGiven`, `play(bookID:at:)`), which is not the open one yet.
+    func playWaits(for wait: ChapterWait?) -> Bool {
+        guard let wait else { return false }
+        if playsOfBooksGiven.contains(wait.bookID) { return true }
+        return playsGiven > playsOfBooksGiven.count && wait.bookID == book?.bookID
+    }
+
+    /// A play given is no longer (`playsGiven`): it was carried out, failed or gave way.
+    /// Its last snapshot was made while it still counted; when that one keeps the sign of
+    /// the wait for the command that took the play's place (a move in the same book), it
+    /// must not go on saying that a play waits.
+    ///
+    /// `bookID`: the book the play named (`playsOfBooksGiven`), nil for one of the open book.
+    func playGivenEnded(about bookID: String? = nil) {
+        playsGiven -= 1
+        if let bookID, let index = playsOfBooksGiven.firstIndex(of: bookID) { playsOfBooksGiven.remove(at: index) }
+        guard currentSnapshot.isPlayWaiting, !playWaits(for: currentSnapshot.chapterWait) else { return }
+        currentSnapshot.isPlayWaiting = false
         snapshotBroadcaster.yield(currentSnapshot)
     }
 
@@ -268,7 +295,8 @@ extension PlaybackCoordinator {
                 rate: currentRate, speedVoice: speedVoice, speeds: preferences.speeds, speedSupport: speedSupport,
                 audibleSpeed: audibleSpeed, buffer: buffer, link: link, lastError: lastError, activeBookID: activeBookID)
         }
-        let chapter = book.chapters[playhead.chapterIndex]
+        // Held, or let go at a change of pronunciations: the sentences are the same.
+        let chapter = book.shown(playhead.chapterIndex)
         var highlight = chapter.flatMap { chapter -> HighlightedSentence? in
             guard chapter.sentences.indices.contains(playhead.sentenceIndex) else { return nil }
             let last = min(max(unitLastSentence, playhead.sentenceIndex), chapter.sentences.count - 1)
@@ -280,7 +308,8 @@ extension PlaybackCoordinator {
         }
         let timing = timing ?? bookTiming()
         if chapter != nil {
-            // What the next snapshots show of this place while its chapter is not held.
+            // What the next snapshots show of this place while nothing is known of its
+            // chapter.
             let shown = bookTiming()
             shownPlace = ShownPlace(
                 bookID: book.bookID, playhead: playhead, sentence: highlight, text: playheadText(),
@@ -308,11 +337,11 @@ extension PlaybackCoordinator {
             activeBookID: activeBookID)
     }
 
-    /// `shownPlace` while it counts: the playhead is the one it was shown for, and its
-    /// chapter is not held.
+    /// `shownPlace` while it counts: the playhead is the one it was shown for, and nothing
+    /// is known of its chapter (not held, and no copy kept of it: `BookSession.shown`).
     var heldShownPlace: ShownPlace? {
         guard let shown = shownPlace, let book, shown.bookID == book.bookID, shown.playhead == playhead,
-              book.chapters[playhead.chapterIndex] == nil else { return nil }
+              book.shown(playhead.chapterIndex) == nil else { return nil }
         return shown
     }
 

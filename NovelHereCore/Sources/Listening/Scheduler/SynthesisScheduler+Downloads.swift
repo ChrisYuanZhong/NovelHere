@@ -197,7 +197,12 @@ extension SynthesisScheduler {
             return .waiting(.voiceRemoved, wakeAt: nil)
         }
         if heldForSecrets.contains(config.id) { return .waiting(.locked, wakeAt: nil) }
-        if awaitsPathReport { return .idle }
+        if awaitsPathReport {
+            // A wait of a moment that ends by itself, with a pass after it: not a round in
+            // which the download no longer wants its chapter (`dropUnwantedChapterReads`).
+            downloadAwaitsPathReport = true
+            return .idle
+        }
         if let wait = pathWait(for: job) { return .waiting(wait, wakeAt: nil) }
         if let free = freeBytes(), free < DownloadTuning.minimumFreeBytes {
             let recheck = (freeSpaceReading?.at ?? now) + DownloadTuning.freeSpaceRecheckSeconds

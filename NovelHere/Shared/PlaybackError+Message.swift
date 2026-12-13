@@ -16,6 +16,11 @@ extension PlaybackError {
             String(localized: "Audio couldn't start on this output.")
         case .noVoiceAvailable:
             String(localized: "No voice is available. Set up a server voice, or install a voice in the Settings app.")
+        case .gaveWay:
+            // Not a failure, and nothing in the app shows it: the coordinator never keeps
+            // it as `lastError`, and the reader and the intents end quietly on it. Worded
+            // all the same, so that a caller that shows every error says something true.
+            String(localized: "A later command took this one's place.")
         }
     }
 }

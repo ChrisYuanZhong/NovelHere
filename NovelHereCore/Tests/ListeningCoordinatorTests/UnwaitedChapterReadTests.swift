@@ -129,6 +129,25 @@ import TTSPlanning
         case stop, remoteStop, stopListening, closeBook
     }
 
+    /// A change of the book's text whose chapter does not come: the re-read (made while
+    /// paused or stopped too, with no limit) gives way to a Pause, and nothing is known of
+    /// the chapter any more, not even a copy for the screens (`BookSession.shownOnly`),
+    /// since the text shown is another. What the players show then is what they were last
+    /// shown (`ShownPlace`).
+    private func theTextChangesAndItsChapterDoesNotCome(_ harness: Harness) async throws {
+        harness.text.holdChapters(ofBook: Fixture.bookID)
+        let coordinator = harness.coordinator!
+        let changed = Task { await coordinator.handleTextChange(.textChanged(bookID: Fixture.bookID)) }
+        try await waitFor { harness.text.heldChapterCalls == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        await coordinator.pause()
+        await changed.value
+        await harness.settle()
+        #expect(harness.text.heldChapterCalls == 0)
+        #expect(harness.coordinator.book?.chapters.isEmpty == true)
+        #expect(harness.coordinator.book?.shownOnly.isEmpty == true)
+    }
+
     // MARK: - The players keep the place (finding 1)
 
     /// The release check's case. Paused in a chapter, a pronunciation rule that does not end
@@ -314,12 +333,27 @@ import TTSPlanning
             #expect(harness.coordinator.lifecycle.phase == .stopped)
         }
         try await expectNothingReads(harness)
-        // The reader's rest on the stopped book does not ask for the chapter that did not
-        // come (the place is known, or the chapter is known not to come).
-        if stop != .closeBook, afterAPlay {
+        // The reader's rest on the book the app stopped, in a chapter that is not held and
+        // is not where the playhead is: the chapter that did not come for the Play is not
+        // asked for again (`booksHeldUp`). Only after the app's Stop following a Play: the
+        // other stops keep the listening position, so the book does not follow the reader
+        // at all, and with no Play nothing has said that the chapter does not come.
+        if stop == .stopListening, afterAPlay {
+            #expect(harness.coordinator.snapshot.hasListeningPosition == false)
+            #expect(harness.coordinator.booksHeldUp == [Fixture.bookID])
             harness.coordinator.setReaderBook(Fixture.bookID)
-            harness.coordinator.setReadingPlace(TextPosition(chapterIndex: 0, utf16Offset: 0), bookID: Fixture.bookID)
+            harness.coordinator.setReadingPlace(TextPosition(chapterIndex: 1, utf16Offset: 0), bookID: Fixture.bookID)
             guard try await readsNothing(harness, { await coordinator.placeAtReadingPlace() }) else { return }
+            #expect(harness.coordinator.playhead.chapterIndex == 0)
+            harness.coordinator.setReaderBook(nil)
+        } else if stop == .stop || stop == .remoteStop {
+            // These keep the listening position: the reader's rest moves nothing and reads
+            // nothing, wherever the reader is.
+            #expect(harness.coordinator.snapshot.hasListeningPosition == true)
+            harness.coordinator.setReaderBook(Fixture.bookID)
+            harness.coordinator.setReadingPlace(TextPosition(chapterIndex: 1, utf16Offset: 0), bookID: Fixture.bookID)
+            guard try await readsNothing(harness, { await coordinator.placeAtReadingPlace() }) else { return }
+            #expect(harness.text.leftChapterUrgencies.count == (afterAPlay ? 1 : 0))
             harness.coordinator.setReaderBook(nil)
         }
         // A change of pronunciations saved after the Stop reads nothing either.
@@ -332,8 +366,9 @@ import TTSPlanning
     /// The open book with no listening position sits where its next play starts (decision
     /// 68), which may need a chapter that is not held. While the reader shows the book the
     /// place is the reader's: the read is made with no sign and ends when the reader goes.
-    /// A chapter that did not come is not asked for again for this until the book's rules
-    /// change; then the place is taken.
+    /// A read that ended that way says nothing about the chapter (it may be merely slow):
+    /// the reader that comes back is read for again, and the place is taken once the
+    /// chapter comes.
     @Test func theReadForTheReadersPlaceEndsWhenTheReaderGoes() async throws {
         let harness = twoChapters(grace: .seconds(600))
         await harness.start()
@@ -357,36 +392,45 @@ import TTSPlanning
         #expect(harness.coordinator.playhead.chapterIndex == 0)
         #expect(harness.coordinator.snapshot.lastError == nil)
 
-        // The reader comes back and rests again: the chapter that did not come is not
-        // asked for again.
+        #expect(harness.coordinator.booksHeldUp.isEmpty)
+
+        // The reader comes back and rests again: its chapter is read for it again, and
+        // that read ends with the reader too.
         harness.coordinator.setReaderBook(Fixture.bookID)
-        guard try await readsNothing(harness, { await coordinator.placeAtReadingPlace() }) else { return }
-        #expect(harness.text.leftChapterUrgencies.count == 1)
+        let again = Task { await coordinator.placeAtReadingPlace() }
+        try await waitFor { harness.text.heldChapterCalls == 1 }
+        #expect(harness.text.heldChapterCalls == 1)
+        harness.coordinator.setReaderBook(nil)
+        await again.value
+        #expect(harness.text.heldChapterCalls == 0)
+        #expect(harness.text.leftChapterUrgencies.count == 2)
         #expect(harness.coordinator.playhead.chapterIndex == 0)
 
-        // The rules change and the chapter comes: the place is taken.
-        guard try await pronunciationsChange(harness) else { return }
+        // The chapter comes: the place is taken.
         harness.text.releaseChapters(ofBook: Fixture.bookID)
+        harness.coordinator.setReaderBook(Fixture.bookID)
         await harness.coordinator.placeAtReadingPlace()
         #expect(harness.coordinator.playhead == SentencePosition(chapterIndex: 1, sentenceIndex: 0))
     }
 
-    /// With no reader on the book the place is read all the same (decision 68: the stopped
-    /// book sits at its reading progress), until a command takes the gate; after that it
-    /// is not asked for again while the rules stay, and a play starts there by itself.
-    @Test func aPlaceThatDidNotComeIsNotReadAgainUntilAPlay() async throws {
+    /// A chapter that did not come for a Play (the Play gave way to a Pause) is not asked
+    /// for again by the reader's rest while the rules stay: that is what tells a rule that
+    /// does not end from a chapter that is merely not held. A play starts there by itself.
+    @Test func aPlaceThatDidNotComeForAPlayIsNotReadAgainUntilAPlay() async throws {
         let harness = twoChapters()
         await harness.start()
         try await harness.coordinator.open(bookID: Fixture.bookID, at: .resume)
         await harness.settle()
+        harness.coordinator.setReaderBook(Fixture.bookID)
         harness.coordinator.setReadingPlace(TextPosition(chapterIndex: 1, utf16Offset: 0), bookID: Fixture.bookID)
         harness.text.holdChapters(ofBook: Fixture.bookID)
         let coordinator = harness.coordinator!
-        let placing = Task { await coordinator.placeAtReadingPlace() }
+        // The play starts at the reader's place, in the chapter that does not come.
+        let playing = Task { _ = try? await coordinator.play() }
         try await waitFor { harness.text.heldChapterCalls == 1 }
         try await Task.sleep(for: .milliseconds(50))
         await harness.coordinator.pause()
-        await placing.value
+        await playing.value
         #expect(harness.text.heldChapterCalls == 0)
         #expect(harness.coordinator.booksHeldUp == [Fixture.bookID])
 
@@ -518,10 +562,11 @@ import TTSPlanning
 
     // MARK: - The place shown while its chapter is not held (second review of the fix)
 
-    /// The times kept of the place are book time: a speed set while the chapter is not held
-    /// and nothing plays leaves the chapter as long as it was shown and the place where it
-    /// was, and the listening time left is the one at the new speed. (Kept in the listening
-    /// seconds of the old speed, a chapter of 40:00 showed 80:00 at 2x.)
+    /// The times kept of the place are book time: a speed set while nothing is known of the
+    /// chapter (the text changed and it did not come) and nothing plays leaves the chapter
+    /// as long as it was shown and the place where it was, and the listening time left is
+    /// the one at the new speed. (Kept in the listening seconds of the old speed, a chapter
+    /// of 40:00 showed 80:00 at 2x.)
     @Test func aSpeedSetWhileTheChapterIsNotHeldKeepsTheTimesShown() async throws {
         let harness = twoChapters()
         try await pausedInChapter0(harness)
@@ -534,9 +579,7 @@ import TTSPlanning
         #expect((before.chapterDurationSeconds ?? 0) > before.chapterElapsedSeconds)
         #expect(leftBefore > 0)
 
-        guard try await pronunciationsChange(harness) else { return }
-        await harness.settle()
-        #expect(harness.coordinator.book?.chapters.isEmpty == true)
+        try await theTextChangesAndItsChapterDoesNotCome(harness)
 
         await harness.coordinator.setRate(before.audibleSpeed * 2)
         await harness.settle()
@@ -550,8 +593,8 @@ import TTSPlanning
         #expect(abs(leftAfter - leftBefore / 2) < 1e-6)
     }
 
-    /// The lyric line shown is kept too: with the chapter let go the unit's length is not
-    /// known, and the line went back to the sentence's first while the time stayed.
+    /// The lyric line shown is kept too: with nothing known of the chapter the unit's length
+    /// is not known, and the line went back to the sentence's first while the time stayed.
     @Test func theLyricLineShownIsKeptWhileItsChapterIsNotHeld() async throws {
         let long = "春天来了，河边的柳树发出新芽，孩子们在田野里奔跑，老人们坐在门口晒太阳。"
         let lines = LyricLines.split(long)
@@ -577,9 +620,8 @@ import TTSPlanning
         let before = harness.coordinator.snapshot
         #expect(before.sentenceLine == lines[1])
 
-        guard try await pronunciationsChange(harness) else { return }
-        await harness.settle()
-        #expect(harness.coordinator.book?.chapters.isEmpty == true)
+        harness.coordinator.chapterReadGrace = .milliseconds(20)
+        try await theTextChangesAndItsChapterDoesNotCome(harness)
         let after = harness.coordinator.snapshot
         #expect(after.sentenceLine == lines[1])
         #expect(after.sentenceText == before.sentenceText)

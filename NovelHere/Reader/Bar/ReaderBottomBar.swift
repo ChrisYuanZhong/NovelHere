@@ -237,10 +237,11 @@ struct ReaderBottomBar: View {
 
     /// One button whose title and symbol follow the play state, so inside the capsule's
     /// animation only its position moves (the owner: "the play button still flips between a
-    /// triangle and a pause icon"). Pause while any book is read aloud (decision 91); acting
+    /// triangle and a pause icon"). Pause while any book is read aloud (decision 91) or a play
+    /// waits for its chapter (`ReaderModel.offersPause`); acting
     /// on another book, VoiceOver names it (`other`).
     private func playPause(width: CGFloat, other: String?) -> some View {
-        let isPlaying = reader.isListeningAudible
+        let isPlaying = reader.offersPause
         return Button {
             togglePlayback()
         } label: {
@@ -272,8 +273,8 @@ struct ReaderBottomBar: View {
             comment: "Reader bar: VoiceOver hint of Stop when it stops another book than the one shown, the active listening (decision 91); the book's title.")
     }
 
-    /// Stop shows while a book's listening is the active progress (decisions 68, 91), hidden
-    /// otherwise.
+    /// Stop shows while a book's listening is the active progress (decisions 68, 91), or a
+    /// play waits for its chapter (`ListeningProgress`); hidden otherwise.
     private var showsStop: Bool { reader.hasListeningProgress }
 
     /// Each capsule item's width for the bar's width now (`CapsuleLayout`).
@@ -393,7 +394,7 @@ struct ReaderBottomBar: View {
             rightToLeft: layoutDirection == .rightToLeft)
         switch hit {
         case .playPause:
-            guard reader.isListeningAudible || isReading else { return }
+            guard reader.offersPause || isReading else { return }
             Task { await reader.playOrPause() }
         case .stop:
             guard isReading else { return }
@@ -454,7 +455,7 @@ struct ReaderBottomBar: View {
     /// layout direction, as the capsule's).
     private var capsuleSource: PlayerPullSource {
         let width = itemWidth
-        let symbols = [reader.isListeningAudible ? "pause.fill" : "play.fill"] + (showsStop ? ["stop.fill"] : []) + ["headphones"]
+        let symbols = [reader.offersPause ? "pause.fill" : "play.fill"] + (showsStop ? ["stop.fill"] : []) + ["headphones"]
         let capsuleWidth = width * CGFloat(symbols.count)
         let capsule = CGRect(
             x: barFrame.midX - capsuleWidth / 2, y: barFrame.minY, width: capsuleWidth, height: Self.capsuleItem.height)

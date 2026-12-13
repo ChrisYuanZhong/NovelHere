@@ -37,6 +37,60 @@ import UIKit
         }
     }
 
+    /// Release review: a paused book with a listening position, and its Play waits for its
+    /// chapter with no time limit. The play state is still paused, so the button offered
+    /// Play, whose tap only joined the wait, and the one control that ended the wait was
+    /// Stop, which takes the listening position. While a play waits the button is Pause
+    /// (it ends the wait and keeps the position), in this book's reader and in another's;
+    /// a move that waits is no play, and the button stays Play.
+    @Test func playPausesAPlayThatWaits() {
+        var waiting = snapshot(active: bookID)
+        waiting.chapterWait = ChapterWait(bookID: bookID, chapterIndex: 2, isLong: true)
+        #expect(ReaderPlay.choice(snapshot: waiting, bookID: bookID) == .resume)
+        waiting.isPlayWaiting = true
+        #expect(ReaderPlay.choice(snapshot: waiting, bookID: bookID) == .pause)
+        #expect(ReaderPlay.choice(snapshot: waiting, bookID: "another") == .pause)
+        // A stopped book's play that waits is paused the same way.
+        var stopped = snapshot(hasListeningPosition: false)
+        stopped.isPlayWaiting = true
+        #expect(ReaderPlay.choice(snapshot: stopped, bookID: bookID) == .pause)
+        for state in [PlayState.idle, .paused, .ended] {
+            #expect(!PlayPauseOffer.isPause(state: state, isPlayWaiting: false))
+            #expect(PlayPauseOffer.isPause(state: state, isPlayWaiting: true))
+        }
+        #expect(PlayPauseOffer.isPause(state: .playing, isPlayWaiting: false))
+    }
+
+    /// Release review: the reader's Play of a book that is not open for listening yet
+    /// (none is open, or another book that is not listened to) opens it first, and waits
+    /// for the chapter that open reads. The coordinator says that a play waits though the
+    /// book is not the open one; the button pauses then, in a reader made anew as well,
+    /// which also shows the Stop and the wait's words. Before, the button stayed Play (a
+    /// tap started the wait over), and the only control that ended the wait was Stop.
+    @Test func playPausesAPlayThatWaitsForTheBookItOpens() {
+        let wait = ChapterWait(bookID: bookID, chapterIndex: 2, isLong: true)
+        var nothingOpen = NowPlayingSnapshot()
+        nothingOpen.chapterWait = wait
+        #expect(ReaderPlay.choice(snapshot: nothingOpen, bookID: bookID) == .fromReadingPlace)
+        nothingOpen.isPlayWaiting = true
+        #expect(ReaderPlay.choice(snapshot: nothingOpen, bookID: bookID) == .pause)
+        var otherOpen = snapshot(book: "other", hasListeningPosition: false)
+        otherOpen.chapterWait = wait
+        otherOpen.isPlayWaiting = true
+        #expect(ReaderPlay.choice(snapshot: otherOpen, bookID: bookID) == .pause)
+        #expect(ReaderPlay.offersPause(hasOpenBook: false, state: .idle, isPlayWaiting: true))
+        #expect(!ReaderPlay.offersPause(hasOpenBook: false, state: .idle, isPlayWaiting: false))
+        // No book open: a state left audible means nothing.
+        #expect(!ReaderPlay.offersPause(hasOpenBook: false, state: .playing, isPlayWaiting: false))
+        #expect(ReaderPlay.offersPause(hasOpenBook: true, state: .loading, isPlayWaiting: false))
+        // A reader made anew (no play of its own) shows the Stop and the words for it.
+        #expect(
+            ReaderPlayWait.shown(wait, playsStarting: 0, openBookID: "other", isAudible: false, isPlayWaiting: true) == wait)
+        #expect(ReaderPlayWait.shown(wait, playsStarting: 0, openBookID: nil, isAudible: false, isPlayWaiting: true) == wait)
+        // Not the open a reader makes by itself, which is no play.
+        #expect(ReaderPlayWait.shown(wait, playsStarting: 0, openBookID: "other", isAudible: false, isPlayWaiting: false) == nil)
+    }
+
     /// With a listening position, play resumes it wherever the reader is, paused or stopped
     /// from the lock screen: the active progress, or the book's own when none is.
     @Test func aListeningPositionIsResumed() {
@@ -73,6 +127,19 @@ import UIKit
         #expect(
             ReaderPlay.choice(snapshot: snapshot(book: "other", hasListeningPosition: false), bookID: bookID)
                 == .fromReadingPlace)
+    }
+
+    /// The release check's case: Play in the reader's bar waits for its chapter, and the
+    /// bar's Stop (or Pause, or Read from Here in another book) follows. The play ended
+    /// because of the listener's own later command (`PlaybackError.gaveWay`): the reader
+    /// raises no "Couldn't Start Listening" for it. Every real failure is still told.
+    @Test func aPlayThatGaveWayToALaterCommandRaisesNoAlert() {
+        #expect(ReaderPlayFailure.isShown(.gaveWay) == false)
+        let failures: [PlaybackError] = [
+            .noBookOpen, .bookUnavailable(.replacementsUnfinished), .bookUnavailable(.textUnavailable),
+            .sessionActivationFailed(code: 1), .noVoiceAvailable,
+        ]
+        for failure in failures { #expect(ReaderPlayFailure.isShown(failure)) }
     }
 
     // MARK: - The sentence marked (decision 40)
@@ -216,6 +283,66 @@ import UIKit
         #expect(ListeningProgress.isShown(activeBookID: bookID))
         #expect(ListeningProgress.isShown(activeBookID: "other"))
         #expect(!ListeningProgress.isShown(activeBookID: nil))
+    }
+
+    /// The release check's case: the app's Stop, then Play in the reader's bar, which waits
+    /// for its chapter with no time limit. No listening is active: the bar's Stop shows for
+    /// the book that waits, and ends the wait (as the play button's Pause does). The active
+    /// progress comes first when there is one.
+    @Test func theReadersStopShowsWhileAPlayWaitsForItsChapter() {
+        let wait = ChapterWait(bookID: bookID, chapterIndex: 2, isLong: true)
+        #expect(ListeningProgress.isShown(activeBookID: nil, waitingFor: wait))
+        #expect(ListeningProgress.stopTarget(activeBookID: nil, waitingFor: wait) == bookID)
+        #expect(ListeningProgress.stopTarget(activeBookID: "other", waitingFor: wait) == "other")
+        #expect(ListeningProgress.stopTarget(activeBookID: nil, waitingFor: nil) == nil)
+        #expect(!ListeningProgress.isShown(activeBookID: nil, waitingFor: nil))
+    }
+
+    /// Release review: the bar's Stop and the page's words went by the plays this reader's
+    /// own model had started, so a reader opened again while the play still waited (each
+    /// reader has a new model), or a play given by Siri or the players, had neither. The
+    /// wait of the open book, with nothing heard, is a play's or a move's whoever gave it.
+    @Test func aReaderOpenedDuringAWaitShowsItsStop() {
+        let wait = ChapterWait(bookID: bookID, chapterIndex: 2, isLong: true)
+        func shown(_ plays: Int, open: String?, audible: Bool = false) -> ChapterWait? {
+            ReaderPlayWait.shown(wait, playsStarting: plays, openBookID: open, isAudible: audible)
+        }
+        // A reader made anew: no play of its own, the book that waits is the open book.
+        #expect(shown(0, open: bookID) == wait)
+        #expect(ListeningProgress.isShown(activeBookID: nil, waitingFor: shown(0, open: bookID)))
+        #expect(ListeningProgress.stopTarget(activeBookID: nil, waitingFor: shown(0, open: bookID)) == bookID)
+        #expect(ReaderPlayWait.isWorded(wait, playsStarting: 0, bookID: bookID))
+        // The open for listening this reader makes as it opens: the book is not open yet.
+        #expect(shown(0, open: nil) == nil)
+        #expect(shown(0, open: "other") == nil)
+        // The reader's own play, also while it still opens the book.
+        #expect(shown(1, open: "other") == wait)
+        // The next chapter behind audio that is heard is no play that waits.
+        #expect(shown(0, open: bookID, audible: true) == nil)
+        // Another open book's play, given elsewhere: its Stop shows, the page says nothing.
+        let other = ChapterWait(bookID: "other", chapterIndex: 0, isLong: false)
+        #expect(ReaderPlayWait.shown(other, playsStarting: 0, openBookID: "other", isAudible: false) == other)
+        #expect(!ReaderPlayWait.isWorded(other, playsStarting: 0, bookID: bookID))
+        #expect(ReaderPlayWait.isWorded(other, playsStarting: 1, bookID: bookID))
+        #expect(ReaderPlayWait.shown(nil, playsStarting: 1, openBookID: bookID, isAudible: false) == nil)
+    }
+
+    /// Release review: Stop at a sentence, Play (it waits for its chapter), Stop to end the
+    /// wait, Play again without moving the text. The second Stop stops no listening (the
+    /// book has none, so no mark), and it replaced the sentence kept by the first with none:
+    /// Play then started at the follow line's sentence. A Stop that only ends a wait keeps
+    /// the sentence; one that stops listening takes the sentence on screen now, as before.
+    @Test func aStopThatOnlyEndsAWaitKeepsTheStoppedSentence() {
+        let kept = TextPosition(chapterIndex: 1, utf16Offset: 40)
+        let listening = TextPosition(chapterIndex: 1, utf16Offset: 90)
+        #expect(StoppedSentence.atReaderStop(endsOnlyAWait: true, listening: nil, kept: kept) == kept)
+        #expect(StoppedSentence.atReaderStop(endsOnlyAWait: true, listening: nil, kept: nil) == nil)
+        #expect(StoppedSentence.atReaderStop(endsOnlyAWait: false, listening: listening, kept: kept) == listening)
+        #expect(StoppedSentence.atReaderStop(endsOnlyAWait: false, listening: nil, kept: kept) == nil)
+        // The Stop carried out then keeps it as well (`listeningStopped`).
+        let stop = ListeningStop(bookID: bookID, id: 2, isEnd: false)
+        let atStop = StoppedSentence.atReaderStop(endsOnlyAWait: true, listening: nil, kept: kept)
+        #expect(StoppedSentence.after(stop, listening: nil, kept: atStop) == kept)
     }
 
     /// With no listening progress there is no mark, so no Back to Listening Position.

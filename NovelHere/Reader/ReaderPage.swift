@@ -411,8 +411,8 @@ struct ReaderPage: View {
 
     /// Over the text while a chapter asked for waits for the book's replacements (decision
     /// 121: a rule has no time limit, so the text of before, or none, may stay a while):
-    /// small, at the top, and it takes no touch. Also while a play started here waits for
-    /// its chapter as listening has it (`ReaderModel.playWaitWord`).
+    /// small, at the top, and it takes no touch. Also while a play waits for its chapter
+    /// as listening has it (`ReaderModel.playWaitWord`).
     private func waitNotice(_ words: String) -> some View {
         HStack(spacing: 8) {
             ProgressView()

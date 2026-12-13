@@ -31,7 +31,7 @@ struct ReaderKeyboardShortcuts: View {
                 .keyboardShortcut(.escape, modifiers: [])
                 .disabled(isCovered)
             Group {
-                Button(reader.isListeningAudible ? LocalizedStringKey("Pause") : LocalizedStringKey("Play")) {
+                Button(reader.offersPause ? LocalizedStringKey("Pause") : LocalizedStringKey("Play")) {
                     Task { await reader.playOrPause() }
                 }
                 .keyboardShortcut(.space, modifiers: [])

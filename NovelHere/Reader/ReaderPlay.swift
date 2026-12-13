@@ -6,7 +6,9 @@ import ListeningCoordinator
 /// from the coordinator's snapshot. It acts on the one active listening progress, in
 /// whichever book the reader shows; only with none does it start the reader's own book.
 enum ReaderPlay: Equatable {
-    /// A book is read aloud, this one or another: pause it.
+    /// A book is read aloud, this one or another: pause it. Also while a play waits for
+    /// its chapter (`offersPause`): the Pause ends the wait and leaves the book where it
+    /// was, its listening position kept.
     case pause
     /// Another book's listening is the active progress, paused: resume it where it stopped.
     /// The reader's text stays where it is.
@@ -23,13 +25,77 @@ enum ReaderPlay: Equatable {
     case fromReadingPlace
 
     static func choice(snapshot: NowPlayingSnapshot, bookID: String) -> ReaderPlay {
-        if snapshot.book != nil, AppModel.isAudible(snapshot.state) { return .pause }
+        if offersPause(hasOpenBook: snapshot.book != nil, state: snapshot.state, isPlayWaiting: snapshot.isPlayWaiting) {
+            return .pause
+        }
         if let active = snapshot.activeBookID, active != bookID { return .resumeActive }
         let isOpenHere = snapshot.book?.bookID == bookID
         return isOpenHere && snapshot.hasListeningPosition ? .resume : .fromReadingPlace
     }
 }
 
+
+extension ReaderPlay {
+    /// Whether the reader's play button offers Pause, and its tap pauses (`choice`): the
+    /// open book is heard or its audio is on its way, or a play waits for its chapter
+    /// (`NowPlayingSnapshot.isPlayWaiting`). That play may be of a book that is not open
+    /// for listening yet (`hasOpenBook` false, or another book open): the reader's own
+    /// Play opens its book first, and the chapter that open reads has no time limit
+    /// (decision 121). Unlike the players, which show the open book and offer Pause only
+    /// for its own play (`NowPlayingParts.isPlayWaiting`), the reader's button acts on
+    /// whatever is listened to, so it pauses any play that waits (release review: during
+    /// that open the button stayed Play, and only Stop, which deletes the book's stored
+    /// listening position, ended the wait).
+    static func offersPause(hasOpenBook: Bool, state: PlayState, isPlayWaiting: Bool) -> Bool {
+        isPlayWaiting || (hasOpenBook && AppModel.isAudible(state))
+    }
+}
+
+/// Whether the reader tells of a play that did not start (its "Couldn't Start Listening"
+/// alert). Pure.
+enum ReaderPlayFailure {
+    /// Every failure but `PlaybackError.gaveWay`: the play waited for its chapter and a later
+    /// command of the listener's took its place, which is what they asked for.
+    static func isShown(_ error: PlaybackError) -> Bool {
+        error != .gaveWay
+    }
+}
+
+/// The wait for a chapter that the reader shows as a play's (its Stop, and the words on the
+/// page, `ReaderModel.playWait`). Pure.
+enum ReaderPlayWait {
+    /// `wait` (the snapshot's `chapterWait`) when the listener asked for what waits:
+    /// - a play started from this reader is being carried out (`playsStarting`: its open of
+    ///   the book, or its play), or
+    /// - the wait is the open book's while nothing is heard (`openBookID`, `isAudible`): a
+    ///   play or a move of it, whoever gave it (this reader before it was closed and opened
+    ///   again, the players, Siri, the lock screen). A reader made anew has started no play
+    ///   of its own, and showed neither the Stop nor the words for a play still waiting
+    ///   (release review), or
+    /// - the wait is a play's while nothing is heard (`isPlayWaiting`,
+    ///   `NowPlayingSnapshot.isPlayWaiting`): also the play of a book that is not open yet,
+    ///   which opens it first (the reader's Play, given before this reader was made anew).
+    ///
+    /// Not the open for listening that a reader makes by itself as it opens: until it is
+    /// done the book it opens is not the open book, the person reading did not ask to
+    /// listen, and is shown no Stop for it. Not the next chapter made behind audio that is
+    /// heard: the players say that, and the active listening has its Stop already.
+    static func shown(
+        _ wait: ChapterWait?, playsStarting: Int, openBookID: String?, isAudible: Bool, isPlayWaiting: Bool = false
+    ) -> ChapterWait? {
+        guard let wait, playsStarting > 0 || ((wait.bookID == openBookID || isPlayWaiting) && !isAudible) else {
+            return nil
+        }
+        return wait
+    }
+
+    /// Whether the page of the reader showing `bookID` words the wait (`shown`'s result):
+    /// one of this reader's own plays, or one of its book. Another book's wait, given
+    /// elsewhere, is not this page's to tell; its Stop still shows in the bar.
+    static func isWorded(_ wait: ChapterWait, playsStarting: Int, bookID: String) -> Bool {
+        playsStarting > 0 || wait.bookID == bookID
+    }
+}
 
 /// When 回到朗读位置 / Back to Listening Position shows (requests-5 decision 41, requests-6
 /// decisions 47, 54, requests-10).
@@ -53,9 +119,20 @@ enum ReturnToListening {
 /// stored listening position that is not the active one (left when another book was started
 /// with 从这里朗读, or at the end of the book) shows no Stop: Play resumes it, and 从这里朗读
 /// moves it. Pure.
+///
+/// Also while a play waits for a chapter (`ReaderModel.playWait`, `ReaderPlayWait`,
+/// decision 121), with no active progress: the play of a stopped book waits with no time
+/// limit, and Stop ends the wait and the read behind it, as the play button's Pause does
+/// (`PlayPauseOffer`; for a book with a listening position only Pause keeps it).
 enum ListeningProgress {
-    static func isShown(activeBookID: String?) -> Bool {
-        activeBookID != nil
+    static func isShown(activeBookID: String?, waitingFor wait: ChapterWait? = nil) -> Bool {
+        stopTarget(activeBookID: activeBookID, waitingFor: wait) != nil
+    }
+
+    /// The book the reader's Stop stops: the active listening progress's, else the one a
+    /// command waits for a chapter of; nil when there is nothing to stop.
+    static func stopTarget(activeBookID: String?, waitingFor wait: ChapterWait?) -> String? {
+        activeBookID ?? wait?.bookID
     }
 }
 
@@ -191,6 +268,17 @@ enum StoppedSentence {
     /// marks.
     static func after(_ stop: ListeningStop, listening: TextPosition?, kept: TextPosition?) -> TextPosition? {
         stop.isEnd ? nil : (kept ?? listening)
+    }
+
+    /// At the reader's own Stop of its book, before it is carried out: the sentence on
+    /// screen now (`listening`, the mark's stored start), for the next Play. When the Stop
+    /// only ends a play that waits for its chapter (`endsOnlyAWait`: the book has no active
+    /// listening, so no mark, and the coordinator names no sentence it stopped at), the
+    /// sentence kept from the Stop before stays: Stop, Play, Stop, Play without moving the
+    /// text still starts on it (release review: it was replaced by none, and Play started
+    /// at the follow line's sentence).
+    static func atReaderStop(endsOnlyAWait: Bool, listening: TextPosition?, kept: TextPosition?) -> TextPosition? {
+        endsOnlyAWait ? kept : listening
     }
 }
 

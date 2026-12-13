@@ -89,9 +89,19 @@ extension PlaybackCoordinator {
         // position comes once audio starts (`resumeAudio`, decision 68). A place that cannot
         // be read (its chapter gone) leaves the playhead where it is. Either start is in the
         // stored text (decision 121).
-        if let start = await unheardStart(), let target = try? await sentence(atStored: start) {
-            previousSentenceRequested = false
-            await move(to: target, forward: false, submits: false)
+        //
+        // A start whose chapter did not come (its read gave way to another command) is
+        // another matter: the play ends there, as when the playhead's own chapter does not
+        // come. Going on would start the book at the place it happens to sit, and make
+        // that its listening position, which the listener did not ask for.
+        if let start = await unheardStart() {
+            do throws(PlaybackError) {
+                let target = try await sentence(atStored: start)
+                previousSentenceRequested = false
+                await move(to: target, forward: false, submits: false)
+            } catch {
+                if error == .bookUnavailable(.replacementsUnfinished) { throw error }
+            }
         }
         openTrace(.start)
         if hasEnded {
@@ -360,7 +370,7 @@ extension PlaybackCoordinator {
             // reads a chapter (`placeUnheard`), which the reader waits for and the Stop
             // does not (with no reader on the book, the chapter's grace at most).
             if book?.chapters[start.chapterIndex] == nil { await refreshOutputs() }
-            await placeUnheard(at: start, playheadPlace: playheadPlace, forNobody: true)
+            await placeUnheard(at: start, playheadPlace: playheadPlace)
         }
         armTimer()
         await sendDemand(force: true)
@@ -446,15 +456,18 @@ extension PlaybackCoordinator {
     ///   the rules still in effect (`booksHeldUp`): the playhead stays where it is until the
     ///   next play.
     /// - Otherwise it is read, silently. While the reader shows the book the place is the
-    ///   reader's, and the read ends when the reader goes (`setReaderBook`).
-    /// - `forNobody` (the app's Stop) with no reader on the book: nobody waits for the
-    ///   place, so the chapter is waited for only for `chapterReadGrace`, as the scheduler
-    ///   waits for a chapter nothing plans with. A chapter comes in milliseconds unless its
-    ///   replacements take long; one that takes longer leaves the playhead where it is,
-    ///   and after Stop nothing of playback keeps a read running. Not a limit on anything
-    ///   the listener asked for: the next play reads the chapter for as long as it takes
-    ///   and starts there.
-    func placeUnheard(at position: TextPosition, playheadPlace: TextPosition? = nil, forNobody: Bool = false) async {
+    ///   reader's, and the read ends when the reader goes (`setReaderBook`) or comes to
+    ///   rest again (`placeAtReadingPlace`); such a read says nothing about the book being
+    ///   held up, so the next rest reads its own chapter.
+    /// - With no reader on the book (the app's Stop, Siri's Where Am I and Get Current
+    ///   Sentence) nobody waits for the place, so the chapter is waited for only for
+    ///   `chapterReadGrace`, as the scheduler waits for a chapter nothing plans with. A
+    ///   chapter comes in milliseconds unless its replacements take long; one that takes
+    ///   longer leaves the playhead where it is, and nothing of playback keeps a read
+    ///   running that nobody listens or looks for. Not a limit on anything the listener
+    ///   asked for: the next play reads the chapter for as long as it takes and starts
+    ///   there, and Siri answers with the place that is known.
+    func placeUnheard(at position: TextPosition, playheadPlace: TextPosition? = nil) async {
         guard let book else { return }
         let target: SentencePosition
         if book.chapters[position.chapterIndex] != nil || listenerWaitsForChapters {
@@ -466,7 +479,7 @@ extension PlaybackCoordinator {
                   book.outline.chapters.indices.contains(position.chapterIndex),
                   let chapter = try? await readChapter(
                     bookID: book.bookID, index: position.chapterIndex,
-                    for: readerBookID == book.bookID ? .reader : forNobody ? .nobody : .work)
+                    for: readerBookID == book.bookID ? .reader : .nobody)
             else { return }
             self.book?.hold(chapter)
             placeTextAnchor(in: chapter)

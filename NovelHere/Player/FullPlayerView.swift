@@ -173,7 +173,7 @@ struct FullPlayerView: View {
             // Space on a hardware keyboard plays or pauses, as the player's Play does: only on
             // the player's own page (the pages pushed over it have fields), never in a preview.
             .background {
-                Button(AppModel.isAudible(model.playing.state) ? LocalizedStringKey("Pause") : LocalizedStringKey("Play")) {
+                Button(model.playing.offersPause ? LocalizedStringKey("Pause") : LocalizedStringKey("Play")) {
                     Task { await model.togglePlayPause() }
                 }
                 .keyboardShortcut(.space, modifiers: [])

@@ -54,6 +54,23 @@ nonisolated enum IntentFailure: Error, Equatable, CustomLocalizedStringResourceC
             "Audio couldn't start on this output."
         case .noVoiceAvailable:
             "No voice is available. Set up a server voice, or install a voice in the Settings app."
+        case .gaveWay:
+            // Not said by any intent of the app's (`quietlyIfGaveWay`); the words of
+            // `PlaybackError.message`, should the system ever be handed it.
+            "A later command took this one's place."
+        }
+    }
+
+    /// Runs an intent's command. When the command waited for a chapter and a later command
+    /// of the listener's took its place (`PlaybackError.gaveWay`: a Stop tapped in the app
+    /// while Siri's play still waited), nothing failed: the intent ends as done, with
+    /// nothing said, and nil is returned. The diagnostics log has it (`diagnosticReason`).
+    @MainActor
+    static func quietlyIfGaveWay<Value>(_ body: @MainActor () async throws -> Value) async throws -> Value? {
+        do {
+            return try await body()
+        } catch IntentFailure.playback(.gaveWay) {
+            return nil
         }
     }
 }
