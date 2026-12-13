@@ -33,12 +33,25 @@ public struct SkipStep: Sendable, Hashable, Codable {
         case skip
         /// 跳回 / 跳过 ("Jump Back", "Jump Forward"; "Big Step" before requests-9).
         case bigSkip
+        /// Siri's 后退 / 前进 ("Audiobook Go Back"), with defaults of its own (decision 123).
+        case siriSkip
+        /// Siri's 跳回 / 跳过 ("Audiobook Jump Back"), with defaults of its own.
+        case siriBigSkip
 
-        /// The unit a step of this kind starts in.
+        /// The unit a step of this kind starts in: Go Back / Go Forward moves by sentences,
+        /// Jump Back / Jump Forward by minutes (decision 123).
         public var defaultUnit: SkipUnit {
             switch self {
-            case .skip: .second
-            case .bigSkip: .minute
+            case .skip, .siriSkip: .sentence
+            case .bigSkip, .siriBigSkip: .minute
+            }
+        }
+
+        /// The buttons' kind of step this is, or this Siri kind's counterpart.
+        public var buttonsKind: Kind {
+            switch self {
+            case .skip, .siriSkip: .skip
+            case .bigSkip, .siriBigSkip: .bigSkip
             }
         }
     }
@@ -72,21 +85,32 @@ public struct SkipStep: Sendable, Hashable, Codable {
         self.init(kind, unit: unit, amounts: [unit: amount])
     }
 
+    /// This step as a step of `kind` that moves exactly as this one does: every unit's
+    /// amount, set or default, is set in the copy, so the other kind's defaults don't show.
+    public func copied(as kind: Kind) -> SkipStep {
+        SkipStep(kind, unit: unit, amounts: Dictionary(uniqueKeysWithValues: SkipUnit.allCases.map { ($0, amount(in: $0)) }))
+    }
+
     /// The amount the step has in `unit`, set or default.
     public func amount(in unit: SkipUnit) -> Int {
         amounts[unit] ?? Self.defaultAmount(unit, kind)
     }
 
-    /// A unit's amount until the user sets one (design-2 §3).
+    /// A unit's amount until the user sets one (design-2 §3). Siri's steps are twice the
+    /// buttons' in their default units, 2 sentences and 2 minutes, since each move is a
+    /// spoken request; their other units match the buttons' (decision 123).
     public static func defaultAmount(_ unit: SkipUnit, _ kind: Kind) -> Int {
         switch (kind, unit) {
+        case (.siriSkip, .sentence): 2
+        case (.siriBigSkip, .minute): 2
+        case (.siriSkip, _), (.siriBigSkip, _): defaultAmount(unit, kind.buttonsKind)
         case (.skip, .second): 30
         case (.skip, .minute): 1
         case (.skip, .sentence): 1
         case (.skip, .paragraph): 1
         case (.skip, .character): 100
         case (.bigSkip, .second): 120
-        case (.bigSkip, .minute): 5
+        case (.bigSkip, .minute): 1
         case (.bigSkip, .sentence): 10
         case (.bigSkip, .paragraph): 3
         case (.bigSkip, .character): 1000
@@ -155,9 +179,10 @@ public enum StepSource: Sendable, Hashable, CaseIterable {
 }
 
 /// The step settings of PLAN 8 (设置 → 朗读 → 跳转步长), with the plan's defaults: the
-/// buttons and Siri each have a 后退 / 前进 (Go Back / Go Forward) step, 30 seconds by
-/// default, and a 跳回 / 跳过 (Jump Back / Jump Forward) step, 5 minutes by default
-/// (requests-9). Previous / Next always moves by the buttons' Go Back / Go Forward step.
+/// buttons and Siri each have a 后退 / 前进 (Go Back / Go Forward) step and a 跳回 / 跳过
+/// (Jump Back / Jump Forward) step (requests-9): the buttons' 1 sentence and 1 minute,
+/// Siri's 2 sentences and 2 minutes (decision 123). Previous / Next always moves by the
+/// buttons' Go Back / Go Forward step.
 public struct StepSettings: Sendable, Hashable, Codable {
     /// The buttons' 后退 / 前进 (Go Back / Go Forward): a tap on the full player's go-back
     /// and go-forward buttons, and Previous / Next (the lock screen, Control Center, CarPlay,
@@ -171,15 +196,18 @@ public struct StepSettings: Sendable, Hashable, Codable {
     /// Siri's Jump Back / Jump Forward ("Audiobook Jump Back").
     public var siriBigSkip: SkipStep
 
-    /// 30 seconds, and each other unit at its default (design-2 §3).
+    /// 1 sentence, and each other unit at its default (design-2 §3, decision 123).
     public static let defaultSkip = SkipStep(.skip)
-    /// 5 minutes, and each other unit at its default (design-2 §3).
+    /// 1 minute, and each other unit at its default (design-2 §3, decision 123).
     public static let defaultBigSkip = SkipStep(.bigSkip)
+    /// Siri's: 2 sentences, and each other unit at its default (decision 123).
+    public static let defaultSiriSkip = SkipStep(.siriSkip)
+    /// Siri's: 2 minutes, and each other unit at its default (decision 123).
+    public static let defaultSiriBigSkip = SkipStep(.siriBigSkip)
 
-    /// Siri's steps start as the buttons' defaults: the same per-unit amounts.
     public init(
         skip: SkipStep = defaultSkip, bigSkip: SkipStep = defaultBigSkip,
-        siriSkip: SkipStep = defaultSkip, siriBigSkip: SkipStep = defaultBigSkip
+        siriSkip: SkipStep = defaultSiriSkip, siriBigSkip: SkipStep = defaultSiriBigSkip
     ) {
         self.skip = skip
         self.bigSkip = bigSkip

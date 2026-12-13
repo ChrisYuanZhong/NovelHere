@@ -95,7 +95,7 @@ import TTSPlanning
     @Test func aTapInFrontMatterPlaysThere() async throws {
         let harness = Harness(chapters: [
             Fixture.chapter(0, paragraphs: [3], frontMatter: true), Fixture.chapter(1, paragraphs: [3]),
-        ])
+        ], preferences: ListeningPreferences(skipsFrontMatter: true))
         await harness.store(chapter: 0, [0..<3])
         await harness.store(chapter: 1, [0..<3])
         await harness.start()
@@ -115,7 +115,7 @@ import TTSPlanning
         let harness = Harness(chapters: [
             Fixture.chapter(0, paragraphs: [2]), Fixture.chapter(1, paragraphs: [2], frontMatter: true),
             Fixture.chapter(2, paragraphs: [2]),
-        ])
+        ], preferences: ListeningPreferences(skipsFrontMatter: true))
         await harness.start()
         try await harness.coordinator.open(bookID: Fixture.bookID, at: .chapter(0))
         try await harness.coordinator.seek(SeekRequest(amount: 1, unit: .chapter, direction: .forward))

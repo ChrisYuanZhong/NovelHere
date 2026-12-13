@@ -86,7 +86,7 @@ public enum ListeningSettings {
     public static let sleepTimerCountsListeningOnly = SettingKey("listening.sleepTimerCountsListeningOnly", default: false)
 
     /// "Front matter is skipped when listening from the start" (PLAN 6.11).
-    public static let skipsFrontMatter = SettingKey("listening.skipsFrontMatter", default: true)
+    public static let skipsFrontMatter = SettingKey("listening.skipsFrontMatter", default: false)
 
     /// The usage reminder (PLAN 6.6): the percentage of the monthly allowance at which
     /// the user is told, nil for none, "off by default".
@@ -215,9 +215,9 @@ struct StoredStepSettings: Codable, Equatable {
 
         /// Build 1's single default of each step, whatever the unit.
         static func buildOneDefault(_ kind: SkipStep.Kind) -> (amount: Int, unit: SkipUnit) {
-            switch kind {
-            case .skip: (30, .second)
-            case .bigSkip: (5, .minute)
+            switch kind.buttonsKind {
+            case .skip, .siriSkip: (30, .second)
+            case .bigSkip, .siriBigSkip: (5, .minute)
             }
         }
     }
@@ -266,12 +266,17 @@ struct StoredStepSettings: Codable, Equatable {
     }
 
     var settings: StepSettings {
-        let skip = skip?.step(.skip) ?? StepSettings.defaultSkip
-        let bigSkip = bigSkip?.step(.bigSkip) ?? StepSettings.defaultBigSkip
+        let storedSkip = skip?.step(.skip)
+        let storedBigSkip = bigSkip?.step(.bigSkip)
+        // A row from before requests-9 has the buttons' steps only: Siri moved by them, so
+        // Siri keeps an exact copy of them. With no buttons' step stored, Siri's step is
+        // Siri's default (decision 123).
         return StepSettings(
-            skip: skip, bigSkip: bigSkip,
-            siriSkip: siriSkip?.step(.skip) ?? skip,
-            siriBigSkip: siriBigSkip?.step(.bigSkip) ?? bigSkip)
+            skip: storedSkip ?? StepSettings.defaultSkip,
+            bigSkip: storedBigSkip ?? StepSettings.defaultBigSkip,
+            siriSkip: siriSkip?.step(.siriSkip) ?? storedSkip?.copied(as: .siriSkip) ?? StepSettings.defaultSiriSkip,
+            siriBigSkip: siriBigSkip?.step(.siriBigSkip) ?? storedBigSkip?.copied(as: .siriBigSkip)
+                ?? StepSettings.defaultSiriBigSkip)
     }
 }
 
