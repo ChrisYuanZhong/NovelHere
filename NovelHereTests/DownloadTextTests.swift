@@ -85,6 +85,7 @@ struct DownloadTextTests {
         (.locked, "Waiting for the iPhone to be unlocked"),
         (.storage, "Not enough storage"),
         (.satellite, "Waiting for a better connection"),
+        (.replacements, "Applying replacements…"),
     ])
     func eachWaitHasItsLine(wait: DownloadWait, line: String) {
         #expect(DownloadText.stateLine(Self.record(activity: .waiting(wait)), locale: Self.english) == line)

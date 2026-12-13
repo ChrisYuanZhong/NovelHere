@@ -166,5 +166,7 @@ import TTSPlanning
         "Slow Expressions": "很慢的表达式",
         "Some expressions take a very long time on a long chapter. They are still applied in full, so the page and the voice wait for them, and the reader says that it is applying replacements. If the wait is too long, turn the rule off, or say more exactly what to find: fixed words at the start and the end help most.": "有些表达式在很长的章节里要运行很久。它们仍会完整生效，所以页面和朗读都会等它们运行完，阅读页会提示正在应用替换。如果等得太久，可以关闭这条规则，或者把要查找的内容写得更精确：在开头和结尾写上固定的文字最有效。",
         "Applying replacements…": "正在应用替换…",
+        "This chapter's replacements are still being applied. A slow rule may be the cause, in this book or in one that is downloading. You can turn a rule off in the last tab of its book's Contents.":
+            "这一章的替换还没有应用完。可能是某条规则运行很慢，它可能在这本书里，也可能在正在下载的书里。可以打开那本书的目录，在最后一个标签页里关闭这条规则。",
     ]
 }

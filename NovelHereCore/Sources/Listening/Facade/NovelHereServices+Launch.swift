@@ -76,9 +76,12 @@ extension NovelHereServices {
                 holds: downloads.map(\.hold), reconciled: reconciliation.stored)
         }
 
+        let slots = environment.chapterSlots
+            ?? (BookLibrary.defaultConcurrentReplacements, BookLibrary.defaultConcurrentPreparations)
         let library = BookLibrary(
             root: layout.books, catalog: database.books, rules: StoredRuleSource(rules: database.replacementRules),
-            audio: StoreAudioRemover(store: audioStore), dates: environment.dates)
+            audio: StoreAudioRemover(store: audioStore), dates: environment.dates,
+            concurrentReplacements: slots.replacements, concurrentPreparations: slots.preparations)
         await library.removeOrphanedDirectories()
 
         let scheduler = makeScheduler(environment, database: database, audioStore: audioStore, library: library)

@@ -10,10 +10,32 @@ import ListeningShared
 /// its book's chapters are made from now (the rules, the stored text): when that changes it
 /// is given up (`ChapterFlights.giveUp`), and so it is when the last request leaves (its
 /// task canceled). Either way its task is canceled, which stops the matching.
+///
+/// It is as urgent as the most urgent request waiting for it, and its slots are told so
+/// whenever that changes (`ReplacementSlots`): a download's chapter that the reader comes to
+/// wait for is the reader's from then on, and a download's again when the reader has left.
 struct ChapterFlight<Value: Sendable> {
+    struct Waiter {
+        var continuation: CheckedContinuation<FlightEnd<Value>, Never>
+        var urgency: ChapterUrgency
+    }
+
     let id: Int
     let task: Task<Void, Never>
-    var waiters: [Int: CheckedContinuation<FlightEnd<Value>, Never>] = [:]
+    /// Where the flight takes its turn, and under which number.
+    let slots: ReplacementSlots
+    let claim: Int
+    /// What the slots were last told.
+    var urgency: ChapterUrgency
+    var waiters: [Int: Waiter] = [:]
+
+    /// Tells the slots when the most urgent of the requests waiting is no longer what it
+    /// was. A flight without any is about to get one, or to be given up.
+    mutating func noteUrgency() {
+        guard let most = waiters.values.map(\.urgency).max(), most != urgency else { return }
+        urgency = most
+        slots.setUrgency(most, of: claim)
+    }
 }
 
 /// How the wait for a `ChapterFlight` ended for one request.
@@ -42,8 +64,12 @@ struct ChapterFlights<Value: Sendable> {
         return lastFlightID
     }
 
-    mutating func start(_ flightID: Int, key: ChapterKey, task: Task<Void, Never>) {
-        flights[key] = ChapterFlight(id: flightID, task: task)
+    /// `claim`: the flight's in `slots`, made with `urgency`, the starting request's.
+    mutating func start(
+        _ flightID: Int, key: ChapterKey, task: Task<Void, Never>, slots: ReplacementSlots, claim: Int,
+        urgency: ChapterUrgency
+    ) {
+        flights[key] = ChapterFlight(id: flightID, task: task, slots: slots, claim: claim, urgency: urgency)
     }
 
     mutating func nextWaiterID() -> Int {
@@ -54,13 +80,15 @@ struct ChapterFlights<Value: Sendable> {
     /// Lists a request as waiting for the flight; one that was given up meanwhile is
     /// answered so at once.
     mutating func wait(
-        _ continuation: CheckedContinuation<FlightEnd<Value>, Never>, waiter: Int, flight flightID: Int, key: ChapterKey
+        _ continuation: CheckedContinuation<FlightEnd<Value>, Never>, waiter: Int, urgency: ChapterUrgency,
+        flight flightID: Int, key: ChapterKey
     ) {
         guard flights[key]?.id == flightID else {
             continuation.resume(returning: .givenUp)
             return
         }
-        flights[key]?.waiters[waiter] = continuation
+        flights[key]?.waiters[waiter] = ChapterFlight.Waiter(continuation: continuation, urgency: urgency)
+        flights[key]?.noteUrgency()
     }
 
     /// The flight's task ended: its chapter goes to everyone waiting (nil: the work was
@@ -69,20 +97,21 @@ struct ChapterFlights<Value: Sendable> {
     mutating func land(_ value: Value?, flight flightID: Int, key: ChapterKey) {
         guard let flight = flights[key], flight.id == flightID else { return }
         flights[key] = nil
-        for waiter in flight.waiters.values { waiter.resume(returning: value.map { .made($0) } ?? .givenUp) }
+        for waiter in flight.waiters.values { waiter.continuation.resume(returning: value.map { .made($0) } ?? .givenUp) }
     }
 
     /// A waiter's task was canceled. The flight of a chapter nobody waits for any more is
     /// given up: canceled, which stops its matching and gives its slot back.
     mutating func leave(flight flightID: Int, key: ChapterKey, waiter: Int) {
         guard var flight = flights[key], flight.id == flightID,
-              let continuation = flight.waiters.removeValue(forKey: waiter)
+              let left = flight.waiters.removeValue(forKey: waiter)
         else { return }
-        continuation.resume(returning: .left)
+        left.continuation.resume(returning: .left)
         if flight.waiters.isEmpty {
             flight.task.cancel()
             flights[key] = nil
         } else {
+            flight.noteUrgency()
             flights[key] = flight
         }
     }
@@ -94,7 +123,7 @@ struct ChapterFlights<Value: Sendable> {
         for (key, flight) in flights where concerns(key) {
             flight.task.cancel()
             flights[key] = nil
-            for waiter in flight.waiters.values { waiter.resume(returning: .givenUp) }
+            for waiter in flight.waiters.values { waiter.continuation.resume(returning: .givenUp) }
         }
     }
 }
@@ -126,11 +155,15 @@ extension BookLibrary {
     /// Waits for the flight to land, to be given up, or for the caller's task to be
     /// canceled, whichever comes first. A waiter that leaves does not wait for the matching
     /// to stop; the last one to leave stops it.
-    func flightEnd<Value: FlightProduct>(_ flightID: Int, key: ChapterKey, of _: Value.Type) async -> FlightEnd<Value> {
+    func flightEnd<Value: FlightProduct>(
+        _ flightID: Int, key: ChapterKey, urgency: ChapterUrgency, of _: Value.Type
+    ) async -> FlightEnd<Value> {
         let waiter = Value.withFlights(of: self) { $0.nextWaiterID() }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                Value.withFlights(of: self) { $0.wait(continuation, waiter: waiter, flight: flightID, key: key) }
+                Value.withFlights(of: self) {
+                    $0.wait(continuation, waiter: waiter, urgency: urgency, flight: flightID, key: key)
+                }
             }
         } onCancel: {
             // After the waiter is listed: the handler's turn on the actor comes after the

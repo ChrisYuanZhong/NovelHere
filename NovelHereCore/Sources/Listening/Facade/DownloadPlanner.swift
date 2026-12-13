@@ -261,7 +261,7 @@ extension NovelHereServices {
         var prepared: [Int: PreparedChapter] = [:]
         func chapter(_ index: Int) async -> PreparedChapter? {
             if let known = prepared[index] { return known }
-            let loaded = try? await library.chapter(bookID: bookID, index: index)
+            let loaded = try? await library.chapter(bookID: bookID, index: index, urgency: .background)
             prepared[index] = loaded
             return loaded
         }
@@ -355,7 +355,7 @@ extension NovelHereServices {
         var holes = range.ttsCharacters
         var already: TimeInterval = 0
         if exact {
-            if let endChapter = try? await library.chapter(bookID: plan.bookID, index: range.end.chapterIndex) {
+            if let endChapter = try? await library.chapter(bookID: plan.bookID, index: range.end.chapterIndex, urgency: .background) {
                 range = DownloadPlanner.exactRange(range, endChapter: endChapter, book: plan.book)
             }
             let hold = DownloadHold(bookID: plan.bookID, fingerprints: [plan.voice.fingerprint], start: range.start, end: range.end)
@@ -389,7 +389,7 @@ extension NovelHereServices {
         guard let chosen = plan.start(start) ?? plan.starts.first,
               var range = DownloadRange.walk(from: chosen.position, hours: hours, book: plan.book, pace: plan.pace)
         else { return nil }
-        if let endChapter = try? await library.chapter(bookID: plan.bookID, index: range.end.chapterIndex) {
+        if let endChapter = try? await library.chapter(bookID: plan.bookID, index: range.end.chapterIndex, urgency: .background) {
             range = DownloadPlanner.exactRange(range, endChapter: endChapter, book: plan.book)
         }
         if let cap = capCharacters, cap < range.ttsCharacters,
@@ -398,7 +398,7 @@ extension NovelHereServices {
             range = DownloadRange(start: range.start, end: capped.end, ttsCharacters: capped.characters, reachesEndOfBook: false)
         }
         guard range.start < range.end, range.ttsCharacters > 0 else { return nil }
-        let hash = (try? await library.chapter(bookID: plan.bookID, index: range.start.chapterIndex))?.textHash
+        let hash = (try? await library.chapter(bookID: plan.bookID, index: range.start.chapterIndex, urgency: .background))?.textHash
         return (range, hash, await chapterTitle(range.end.chapterIndex, of: plan))
     }
 
@@ -430,7 +430,7 @@ extension NovelHereServices {
         var counted = 0
         var last: TextPosition?
         while let chapterIndex = index {
-            guard let chapter = try? await library.chapter(bookID: bookID, index: chapterIndex) else { return nil }
+            guard let chapter = try? await library.chapter(bookID: bookID, index: chapterIndex, urgency: .background) else { return nil }
             let sentences = DownloadPlanner.exactSentences(chapter, speaksTitles: book.speaksChapterTitles)
             let (endOffset, inChapter) = DownloadRange.exactEnd(
                 sentences: sentences, entryOffset: entry, wantedInChapter: wanted - counted)

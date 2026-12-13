@@ -184,7 +184,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// them, and the ones asked for since the last pass ended (`chapterForPlanning`).
     var chapterReads: [ChapterKey: ChapterRead] = [:]
     var readChapters: [ChapterKey: ChapterReadResult] = [:]
-    var wantedChapters: Set<ChapterKey> = []
+    var wantedChapters: [ChapterKey: ChapterUrgency] = [:]
     var lastChapterReadID: UInt64 = 0
     /// How long a caller waits for a chapter before it goes on without it.
     var chapterReadGrace = SchedulerTuning.chapterReadGrace

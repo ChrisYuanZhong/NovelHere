@@ -708,7 +708,7 @@ struct FullPlayerView: View {
             // own, at the larger text sizes, closes with it.
             let showsWord = lyrics || PlayerCollapse.showsBarHeader(progress)
             PlayerChapterProgress(
-                stateWord: showsWord ? PlayerStateText.word(for: playing.state) : nil,
+                stateWord: showsWord ? PlayerStateText.word(for: playing.state, waitingFor: playing.openBookWait) : nil,
                 stateWordOpacity: lyrics ? 1 : PlayerCollapse.barOpacity(progress),
                 stateWordRoom: lyrics ? 1 : PlayerCollapse.barRoom(progress))
 
@@ -761,7 +761,8 @@ struct FullPlayerView: View {
                 Text(verbatim: author)
                     .foregroundStyle(.secondary)
             }
-            if let subtitle = PlayerStateText.subtitle(state: playing.state, chapterTitle: playing.chapterTitle) {
+            if let subtitle = PlayerStateText.subtitle(
+                state: playing.state, chapterTitle: playing.chapterTitle, waitingFor: playing.openBookWait) {
                 Text(verbatim: subtitle)
                     .foregroundStyle(.secondary)
             }

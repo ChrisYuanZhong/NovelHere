@@ -11,6 +11,20 @@ import ListeningShared
 // other book either, the one being listened to included. A chapter is therefore read in a
 // task of its own; a pass waits for it for `chapterReadGrace` and then goes on without it,
 // and the read that ends later asks for a pass, which finds the chapter here.
+//
+// Each read says who waits for it (`ChapterUrgency`): the book being listened to is read
+// ahead of what a download reads, so a download's chapter that a rule holds for good, and
+// that every pass asks for again, gives its place among the chapters being made to the one
+// listening needs.
+//
+// The read itself always asks as a download does, and what is more urgent about it is a
+// second request beside it (`ChapterRead.boost`), for as long as that holds. The source
+// counts a chapter as its most urgent request, and gives up the making of one whose last
+// request left: so a chapter listening no longer needs but a download still does becomes
+// the download's by the second request ending, and what was made of it so far is kept. (A
+// read that asked as listening could only be made less urgent by ending it and asking
+// again, and the source, left without a request in between, started the chapter over:
+// with a rule that takes a minute, at every such change.)
 extension SynthesisScheduler {
     typealias ChapterReadResult = Result<PreparedChapter, BookTextError>
 
@@ -19,8 +33,15 @@ extension SynthesisScheduler {
         let id: UInt64
         /// `textGeneration` when it started: a chapter read across a change is not kept.
         let generation: UInt64
+        /// Reads the chapter, asking as `.background`.
         let task: Task<Void, Never>
         let grace: Task<Void, Never>
+        /// The most urgent it is asked for, which the source was told.
+        var urgency: ChapterUrgency
+        /// A second request for the same chapter while it is asked for more urgently than
+        /// `.background`: the source counts the chapter as that urgent while this one
+        /// waits. What it reads is left to `task`.
+        var boost: Task<Void, Never>?
         /// The callers waiting, until the read ends or `chapterReadGrace` has passed.
         var waiters: [CheckedContinuation<ChapterReadResult?, Never>] = []
         /// `chapterReadGrace` has passed: nobody waits here any more.
@@ -30,10 +51,13 @@ extension SynthesisScheduler {
     /// The chapter, or why it cannot be read; nil while it is still being made (its book's
     /// replacements take long): the caller plans without it, and a pass follows when it is
     /// there. Never waits longer than `chapterReadGrace`.
-    func chapterForPlanning(_ key: ChapterKey) async -> ChapterReadResult? {
-        wantedChapters.insert(key)
+    ///
+    /// `urgency`: `.readAhead` for the book being listened to, `.background` for a download.
+    func chapterForPlanning(_ key: ChapterKey, urgency: ChapterUrgency) async -> ChapterReadResult? {
+        wantedChapters[key] = max(urgency, wantedChapters[key] ?? urgency)
         if let read = readChapters.removeValue(forKey: key) { return read }
         if chapterReads[key] == nil { startChapterRead(key) }
+        raiseChapterRead(key, to: urgency)
         guard let read = chapterReads[key], !read.isOverdue else { return nil }
         return await withCheckedContinuation { chapterReads[key]?.waiters.append($0) }
     }
@@ -41,6 +65,18 @@ extension SynthesisScheduler {
     /// For tests: a shorter wait than `SchedulerTuning.chapterReadGrace`.
     func setChapterReadGrace(_ grace: Duration) {
         chapterReadGrace = grace
+    }
+
+    /// The chapter being read is asked for more urgently than the source was told: by
+    /// listening, when a download was reading it or when its read has just started.
+    private func raiseChapterRead(_ key: ChapterKey, to urgency: ChapterUrgency) {
+        guard let read = chapterReads[key], read.urgency < urgency else { return }
+        read.boost?.cancel()
+        let source = dependencies.bookText
+        chapterReads[key]?.urgency = urgency
+        chapterReads[key]?.boost = Task {
+            _ = try? await source.chapter(bookID: key.bookID, index: key.chapterIndex, urgency: urgency)
+        }
     }
 
     private func startChapterRead(_ key: ChapterKey) {
@@ -51,7 +87,8 @@ extension SynthesisScheduler {
         let task = Task {
             let result: ChapterReadResult
             do throws(BookTextError) {
-                result = .success(try await source.chapter(bookID: key.bookID, index: key.chapterIndex))
+                result = .success(
+                    try await source.chapter(bookID: key.bookID, index: key.chapterIndex, urgency: .background))
             } catch {
                 result = .failure(error)
             }
@@ -61,7 +98,8 @@ extension SynthesisScheduler {
             do { try await Task.sleep(for: patience) } catch { return }
             self.chapterReadIsOverdue(id, of: key)
         }
-        chapterReads[key] = ChapterRead(id: id, generation: textGeneration, task: task, grace: grace)
+        chapterReads[key] = ChapterRead(
+            id: id, generation: textGeneration, task: task, grace: grace, urgency: .background)
     }
 
     private func chapterRead(_ id: UInt64, of key: ChapterKey, ended result: ChapterReadResult) async {
@@ -69,6 +107,7 @@ extension SynthesisScheduler {
         guard let read = chapterReads[key], read.id == id else { return }
         chapterReads[key] = nil
         read.grace.cancel()
+        read.boost?.cancel()
         guard read.isOverdue else {
             for waiter in read.waiters { waiter.resume(returning: result) }
             return
@@ -93,13 +132,27 @@ extension SynthesisScheduler {
     /// canceled. That lets `BookTextSource` stop the matching for it (`BookTextError
     /// .replacementsUnfinished`): a rule that does not end would else keep its thread for a
     /// chapter nobody wants.
+    ///
+    /// A chapter the pass asked for less urgently than the source was told (listening moved
+    /// to another book, and only the download still wants it) is a download's again: the
+    /// request that made it more ends, and the read goes on with what was made so far.
     func dropUnwantedChapterReads() {
-        for (key, read) in chapterReads where read.isOverdue && !wantedChapters.contains(key) {
-            read.task.cancel()
-            read.grace.cancel()
-            chapterReads[key] = nil
+        for (key, read) in chapterReads where read.isOverdue {
+            guard let wanted = wantedChapters[key] else {
+                read.task.cancel()
+                read.grace.cancel()
+                read.boost?.cancel()
+                chapterReads[key] = nil
+                continue
+            }
+            if wanted < read.urgency {
+                // Only `.background` is less than what a second request is made for.
+                read.boost?.cancel()
+                chapterReads[key]?.boost = nil
+                chapterReads[key]?.urgency = .background
+            }
         }
-        readChapters = readChapters.filter { wantedChapters.contains($0.key) }
-        wantedChapters = []
+        readChapters = readChapters.filter { wantedChapters[$0.key] != nil }
+        wantedChapters = [:]
     }
 }

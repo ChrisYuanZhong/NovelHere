@@ -114,6 +114,9 @@ public final class NovelHereServices {
         /// One per process: raised by every ordered stop and by the background task's
         /// expiration handler; the scheduler starts no download request while it is up.
         public var stopFlag: DownloadStopFlag
+        /// For tests: how many chapters the library replaces and prepares at once
+        /// (`BookLibrary.init`); nil is what the device's cores give.
+        var chapterSlots: (replacements: Int, preparations: Int?)?
 
         public init(
             applicationSupport: URL, secrets: any SecretStore, pathMonitor: any NetworkPathMonitoring,

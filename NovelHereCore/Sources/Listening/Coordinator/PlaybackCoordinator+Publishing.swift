@@ -229,10 +229,22 @@ extension PlaybackCoordinator {
     // MARK: - Snapshot
 
     func publishSnapshot(timing: ChapterTime? = nil) {
-        let snapshot = makeSnapshot(timing: timing)
+        var snapshot = makeSnapshot(timing: timing)
+        snapshot.chapterWait = chapterWait
         guard snapshot != currentSnapshot else { return }
         currentSnapshot = snapshot
         snapshotBroadcaster.yield(snapshot)
+    }
+
+    /// Tells the screens that a command waits for a chapter, or no longer does
+    /// (`readChapter`). Only that part of the snapshot changes: the command is halfway
+    /// through its work, and the rest of what it changed so far is not shown before it is
+    /// done.
+    func publishChapterWait(_ wait: ChapterWait?) {
+        chapterWait = wait
+        guard currentSnapshot.chapterWait != wait else { return }
+        currentSnapshot.chapterWait = wait
+        snapshotBroadcaster.yield(currentSnapshot)
     }
 
     private func makeSnapshot(timing: ChapterTime?) -> NowPlayingSnapshot {

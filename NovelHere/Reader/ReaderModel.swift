@@ -85,6 +85,10 @@ final class ReaderModel {
     /// 121: a rule has no time limit). The page says so, and while the book cannot open for
     /// it the bars show, so the rule can be reached and turned off.
     private(set) var isApplyingReplacements = false
+    /// The plays started from this reader that are being carried out (`playOrPause`, Read
+    /// from Here; a second tap starts a second one): while one waits for its chapter, the
+    /// page says so (`playWaitWord`).
+    var playsStarting = 0
 
     @ObservationIgnored let app: AppModel
     /// The chapters set for the surface.

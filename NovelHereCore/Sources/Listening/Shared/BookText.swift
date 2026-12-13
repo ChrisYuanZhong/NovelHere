@@ -422,8 +422,39 @@ public struct PreparedChapter: Sendable {
 ///   the call then throws `.replacementsUnfinished` at once, and the work stops when nobody
 ///   else waits for that chapter. A caller that must not be held (the coordinator's gate,
 ///   the scheduler's planning) reads in a task of its own and stops waiting for it.
+/// - `chapter(bookID:index:urgency:)` says who waits (`ChapterUrgency`). The chapters that a
+///   rule holds up are made a few at a time, and the less urgent give way to the more
+///   urgent: a caller says `.interactive` only for what a person waits for now.
+///   `chapter(bookID:index:)` is `.interactive`.
 public protocol BookTextSource: Sendable {
     func outline(bookID: String) async throws(BookTextError) -> BookOutline
     func chapter(bookID: String, index: Int) async throws(BookTextError) -> PreparedChapter
+    func chapter(bookID: String, index: Int, urgency: ChapterUrgency) async throws(BookTextError) -> PreparedChapter
     func changes() async -> AsyncStream<BookTextChange>
+}
+
+extension BookTextSource {
+    /// A source whose chapters are made at once has no use for the urgency.
+    public func chapter(bookID: String, index: Int, urgency: ChapterUrgency) async throws(BookTextError) -> PreparedChapter {
+        try await chapter(bookID: bookID, index: index)
+    }
+}
+
+/// Who waits for a chapter (decision 121). A rule has no time limit, so a chapter may be
+/// made for as long as its book's rules take, and only a few are made at once
+/// (`BookLibrary`): while a more urgent chapter waits for its turn, a less urgent one that
+/// is being made gives way, is made again afterwards, and its request goes on waiting. A
+/// chapter several requests wait for is as urgent as the most urgent of them.
+public enum ChapterUrgency: Int, Sendable, Hashable, Comparable, CaseIterable {
+    /// Nobody waits for this chapter in particular: a download, its plan and its estimate.
+    case background
+    /// Listening will need it: the scheduler's planning for the book being listened to.
+    case readAhead
+    /// A person waits for it now: the reader's page, a search, a bookmark's line, what
+    /// playback opens or moves to.
+    case interactive
+
+    public static func < (first: ChapterUrgency, second: ChapterUrgency) -> Bool {
+        first.rawValue < second.rawValue
+    }
 }

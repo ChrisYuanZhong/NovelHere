@@ -1263,6 +1263,17 @@
         }
       }
     },
+    "Applying replacements" : {
+      "comment" : "Short reason a download paused, on the background task card: its next chapter was still waiting for the book's replacements (rules have no time limit).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在应用替换"
+          }
+        }
+      }
+    },
     "Applying replacements…" : {
       "comment" : "Reader: shown with a spinner while a chapter's text waits for the book's text replacements for more than about a second (rules have no time limit).",
       "localizations" : {
@@ -12508,13 +12519,13 @@
         }
       }
     },
-    "This chapter's replacements are still being applied. If it takes too long, turn off the slow rule in the last tab of the book's Contents." : {
-      "comment" : "Playback error and Siri's answer: a chapter read for listening was given up while the book's replacements (text replacements or pronunciations) were still being applied to it (rules have no time limit, and another command was waiting). The Replacements page is the Contents sheet's fourth and last segment, shown as a symbol with no word, so the words say where it is.",
+    "This chapter's replacements are still being applied. A slow rule may be the cause, in this book or in one that is downloading. You can turn a rule off in the last tab of its book's Contents." : {
+      "comment" : "Playback error and Siri's answer: a chapter read for listening was given up while the book's replacements (text replacements or pronunciations) were still being applied to it (rules have no time limit, and another command was waiting). The slow rule need not be this book's: the slots that apply rules are shared by all books, so a download of another book can hold one. The Replacements page is the Contents sheet's fourth and last segment, shown as a symbol with no word, so the words say where it is.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这一章的替换还没有应用完。如果等得太久，可以打开本书的目录，在最后一个标签页里关闭运行很慢的规则。"
+            "value" : "这一章的替换还没有应用完。可能是某条规则运行很慢，它可能在这本书里，也可能在正在下载的书里。可以打开那本书的目录，在最后一个标签页里关闭这条规则。"
           }
         }
       }

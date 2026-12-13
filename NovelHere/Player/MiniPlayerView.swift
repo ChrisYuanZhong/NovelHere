@@ -48,7 +48,14 @@ struct MiniPlayerView: View {
                         if !isInline {
                             // A failed play (its Play button is here) says why in place of
                             // the chapter, as the full player says it under its controls.
-                            if let error = playing.lastError {
+                            // A play that waits for its chapter comes first: the failure
+                            // of the play before it stays until this one succeeds.
+                            if let wait = playing.openBookWait, let subtitle = PlayerStateText.subtitle(
+                                state: playing.state, chapterTitle: playing.chapterTitle, waitingFor: wait) {
+                                Text(verbatim: subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else if let error = playing.lastError {
                                 Label(error.message, systemImage: "exclamationmark.triangle")
                                     .font(.caption)
                                     .foregroundStyle(.red)

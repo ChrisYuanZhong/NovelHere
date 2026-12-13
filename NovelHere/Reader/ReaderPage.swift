@@ -401,18 +401,23 @@ struct ReaderPage: View {
             ContentUnavailableView("Can't Open the Book", systemImage: "exclamationmark.triangle", description: Text(message))
                 .background(.background)
         case .reading:
-            if reader.isApplyingReplacements { replacementNotice }
+            if reader.isApplyingReplacements {
+                waitNotice(String(localized: "Applying replacements…"))
+            } else if let word = reader.playWaitWord {
+                waitNotice(word)
+            }
         }
     }
 
     /// Over the text while a chapter asked for waits for the book's replacements (decision
     /// 121: a rule has no time limit, so the text of before, or none, may stay a while):
-    /// small, at the top, and it takes no touch.
-    private var replacementNotice: some View {
+    /// small, at the top, and it takes no touch. Also while a play started here waits for
+    /// its chapter as listening has it (`ReaderModel.playWaitWord`).
+    private func waitNotice(_ words: String) -> some View {
         HStack(spacing: 8) {
             ProgressView()
                 .controlSize(.small)
-            Text("Applying replacements…")
+            Text(verbatim: words)
                 .font(.footnote)
         }
         .padding(.horizontal, 12)

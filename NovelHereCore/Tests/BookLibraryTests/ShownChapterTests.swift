@@ -472,22 +472,26 @@ import TTSPlanning
     /// in order, without a thread.
     @Test func replacementsWaitForAFreeSlot() async {
         let slots = ReplacementSlots(1)
-        await slots.take()
+        let first = slots.claim(bookID: "a", urgency: .interactive)
+        #expect(await slots.take(first))
         let order = Locked<[Int]>([])
         let second = Task {
-            await slots.take()
+            // As urgent, and there is one slot: it waits (`ReplacementSlotsTests`).
+            let claim = slots.claim(bookID: "b", urgency: .interactive)
+            #expect(await slots.take(claim))
             order.set(order.value + [2])
-            await slots.give()
+            slots.give(claim)
         }
         for _ in 0..<50 { await Task.yield() }
         #expect(order.value.isEmpty)
         order.set([1])
-        await slots.give()
+        #expect(!slots.give(first))
         await second.value
         #expect(order.value == [1, 2])
         // Free again, for one at a time.
-        await slots.take()
-        await slots.give()
+        #expect(await slots.take(first))
+        slots.give(first)
+        #expect(slots.load == (0, 0))
     }
 
     /// A book directory may still hold the file an earlier build wrote for rules it left

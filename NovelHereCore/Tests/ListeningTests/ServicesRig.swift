@@ -84,15 +84,20 @@ final class ServicesRig {
         continued = FakeContinuedProcessing(log: effects)
     }
 
+    /// Set before `launch`: how many chapters the library replaces and prepares at once.
+    var chapterSlots: (replacements: Int, preparations: Int?)?
+
     var environment: NovelHereServices.Environment {
         let renderer = renderer
         let oneOff = oneOff
-        return NovelHereServices.Environment(
+        var environment = NovelHereServices.Environment(
             applicationSupport: directory, secrets: secrets, pathMonitor: monitor, makeRenderer: { renderer },
             localVoices: voices, session: session, nowPlaying: nowPlaying, remoteCommands: RecordingRemoteCommands(),
             backgroundTasks: backgroundTasks, clock: clock, dates: dates, cloud: cloud,
             makeOneOffClient: { secrets in oneOff.bound(to: secrets) }, continuedProcessing: continued,
             freeSpace: freeSpace, notifier: notifier, stopFlag: stopFlag)
+        environment.chapterSlots = chapterSlots
+        return environment
     }
 
     /// Launches the facade. With `consenting` (what the tests written before the consent gate

@@ -69,6 +69,7 @@ public struct PlainDownloadWording: DownloadWording {
         case .weakConnection: "Weak connection"
         case .voiceUnavailable: "Voice unavailable"
         case .waitingForUnlock: "Waiting for unlock"
+        case .applyingReplacements: "Applying replacements"
         case nil: ""
         }
     }

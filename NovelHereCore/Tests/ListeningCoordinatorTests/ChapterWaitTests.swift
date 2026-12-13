@@ -118,4 +118,63 @@ import Testing
         #expect(harness.text.heldChapterCalls == 0)
         #expect(harness.coordinator.snapshot.state != .playing)
     }
+
+    /// A command that waits for a chapter says so in the snapshot (the play state does not
+    /// change until the chapter comes): first that it waits, then that the wait is long,
+    /// with everything else as it was; and nothing of it once the chapter has come.
+    @Test(.timeLimit(.minutes(1))) func aWaitForAChapterIsPublished() async throws {
+        let harness = heldBook(grace: .seconds(600))
+        harness.coordinator.chapterWaitShownAfter = .milliseconds(20)
+        harness.coordinator.chapterWaitLongAfter = .milliseconds(150)
+        await harness.start()
+        let before = harness.coordinator.snapshot
+        #expect(before.chapterWait == nil)
+        var snapshots = harness.coordinator.snapshots().makeAsyncIterator()
+        _ = await snapshots.next()
+
+        let opening = await opening(harness)
+        var expected = before
+        expected.chapterWait = ChapterWait(bookID: Fixture.bookID, chapterIndex: 0, isLong: false)
+        #expect(await snapshots.next() == expected)
+        expected.chapterWait?.isLong = true
+        #expect(await snapshots.next() == expected)
+
+        harness.text.releaseChapters(ofBook: Fixture.bookID)
+        #expect(await opening.value == nil)
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+        #expect(harness.coordinator.snapshot.book?.bookID == Fixture.bookID)
+    }
+
+    /// A chapter that comes at once is not worth a word: no snapshot says it was waited for.
+    @Test(.timeLimit(.minutes(1))) func aChapterThatComesAtOnceIsNotPublishedAsAWait() async throws {
+        let harness = Harness()
+        harness.coordinator.chapterWaitShownAfter = .seconds(600)
+        harness.coordinator.chapterWaitLongAfter = .seconds(1200)
+        await harness.start()
+        let seen = Task { () -> Bool in
+            for await snapshot in harness.coordinator.snapshots() {
+                if snapshot.chapterWait != nil { return true }
+                if snapshot.book != nil { return false }
+            }
+            return false
+        }
+        try await harness.coordinator.open(bookID: Fixture.bookID, at: .bookStart)
+        #expect(await seen.value == false)
+    }
+
+    /// The read that gives way to a command takes its sign with it: the failed open leaves
+    /// no wait in the snapshot.
+    @Test(.timeLimit(.minutes(1))) func aWaitGivenUpIsNoLongerPublished() async throws {
+        let harness = heldBook(grace: .milliseconds(60))
+        harness.coordinator.chapterWaitShownAfter = .milliseconds(10)
+        harness.coordinator.chapterWaitLongAfter = .milliseconds(20)
+        await harness.start()
+        let opening = await opening(harness)
+        await harness.waitUntil { harness.coordinator.snapshot.chapterWait?.isLong == true }
+        #expect(harness.coordinator.snapshot.chapterWait?.isLong == true)
+
+        await harness.coordinator.pause()
+        #expect(await opening.value == .bookUnavailable(.replacementsUnfinished))
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+    }
 }

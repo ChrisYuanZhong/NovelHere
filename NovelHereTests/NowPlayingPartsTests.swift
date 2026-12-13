@@ -46,6 +46,42 @@ import Testing
         #expect(parts.timing.elapsed(at: Self.start.addingTimeInterval(60)) == 14)
     }
 
+    /// A command's wait for a chapter (decision 121) is the players' to say only when the
+    /// chapter is the open book's: a book being opened is not the one they show.
+    @Test func aWaitIsThePlayersOnlyForTheOpenBook() {
+        let parts = NowPlayingParts()
+        var snapshot = Self.snapshot(state: .paused)
+        snapshot.chapterWait = ChapterWait(bookID: "b", chapterIndex: 1, isLong: false)
+        parts.update(snapshot, now: Self.start)
+        #expect(parts.openBookWait == snapshot.chapterWait)
+        snapshot.chapterWait = ChapterWait(bookID: "other", chapterIndex: 0, isLong: true)
+        parts.update(snapshot, now: Self.start)
+        #expect(parts.chapterWait == snapshot.chapterWait)
+        #expect(parts.openBookWait == nil)
+        snapshot.chapterWait = nil
+        parts.update(snapshot, now: Self.start)
+        #expect(parts.chapterWait == nil)
+    }
+
+    /// A play that waits for its chapter says Loading in place of the unchanged play state,
+    /// and once the wait is long, what it waits for; behind audio that is heard only the
+    /// long wait is worth a word.
+    @Test func aWaitIsWordedInPlaceOfThePlayState() {
+        let short = ChapterWait(bookID: "b", chapterIndex: 0, isLong: false)
+        let long = ChapterWait(bookID: "b", chapterIndex: 0, isLong: true)
+        let loading = PlayerStateText.word(for: .loading)
+        let applying = String(localized: "Applying replacements…")
+        #expect(PlayerStateText.word(for: .paused) == nil)
+        #expect(PlayerStateText.word(for: .paused, waitingFor: short) == loading)
+        #expect(PlayerStateText.word(for: .paused, waitingFor: long) == applying)
+        #expect(PlayerStateText.word(for: .ended, waitingFor: long) == applying)
+        #expect(PlayerStateText.word(for: .playing, waitingFor: short) == nil)
+        #expect(PlayerStateText.word(for: .onDeviceVoice, waitingFor: short) == PlayerStateText.onDeviceVoice)
+        #expect(PlayerStateText.word(for: .playing, waitingFor: long) == applying)
+        #expect(PlayerStateText.subtitle(state: .paused, chapterTitle: "One", waitingFor: long) == "\(applying) · One")
+        #expect(PlayerStateText.waitWord(short) == loading)
+    }
+
     /// A view that reads the book and the state is not told of a buffer or clock snapshot,
     /// only of a change of what it reads.
     @Test func aPartChangesOnlyWithItsValue() {

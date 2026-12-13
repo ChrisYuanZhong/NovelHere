@@ -147,6 +147,10 @@ public enum DownloadWait: String, Sendable, Hashable, Codable, CaseIterable {
     case storage
     /// A satellite-only path (`isUltraConstrained`): nothing is sent, not even a check.
     case satellite
+    /// The chapter it goes on with is still being made under its book's replacements,
+    /// which have no time limit (decision 121): "Applying replacements…". It goes on by
+    /// itself when the chapter is there.
+    case replacements
 
     /// The short form for the background card's subtitle and the paused notification
     /// (design-3 §6.6): "No internet", "Service busy" and so on.
@@ -161,16 +165,17 @@ public enum DownloadWait: String, Sendable, Hashable, Codable, CaseIterable {
         case .locked: .waitingForUnlock
         case .storage: .notEnoughStorage
         case .satellite: .weakConnection
+        case .replacements: .applyingReplacements
         }
     }
 }
 
 /// The short reasons of design-3 §6.6, for the card's subtitle and the paused notification.
-/// `voiceUnavailable` and `waitingForUnlock` are added for the waits design-3 gives no
-/// short form.
+/// `voiceUnavailable`, `waitingForUnlock` and `applyingReplacements` are added for the waits
+/// design-3 gives no short form.
 public enum DownloadShortReason: String, Sendable, Hashable, Codable, CaseIterable {
     case noInternet, waitingForWiFi, serviceBusy, connectionUnreliable, quotaUsedUp, notEnoughStorage
-    case weakConnection, voiceUnavailable, waitingForUnlock
+    case weakConnection, voiceUnavailable, waitingForUnlock, applyingReplacements
 }
 
 /// What the scheduler tells the download runner (C14: a stream of its own,

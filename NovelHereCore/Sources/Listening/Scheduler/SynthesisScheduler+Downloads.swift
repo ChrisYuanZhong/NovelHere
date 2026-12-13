@@ -209,6 +209,10 @@ extension SynthesisScheduler {
         switch await downloadTarget(job, config: config) {
         case .covered: return .covered
         case .unreadable, .scanning: return .idle
+        // Said, so that a download a slow rule holds does not look as if it ran: the row
+        // shows the reader's words for the same wait. Nothing is given up for it (rules
+        // have no time limit); the pass that follows the chapter's arrival goes on.
+        case .awaitsReplacements: return .waiting(.replacements, wakeAt: nil)
         case .inFlight:
             noteFailoverTrigger(config: config, job: job)
             return .running
@@ -442,6 +446,9 @@ extension SynthesisScheduler {
         /// from the scan position, after playback's pass.
         case scanning
         case unreadable
+        /// The chapter the download goes on with is still being made under its book's
+        /// replacements, past `chapterReadGrace` (`chapterForPlanning`).
+        case awaitsReplacements
     }
 
     /// From the first chapter that may still have a hole, in listening order with the
@@ -460,7 +467,13 @@ extension SynthesisScheduler {
         var walked = 0
         while let index = chapter, index <= job.end.chapterIndex {
             let found = await downloadChapterView(index, job: job, config: config)
-            guard downloadGeneration == generation, let view = found else { return .unreadable }
+            guard downloadGeneration == generation else { return .unreadable }
+            guard let view = found else {
+                // Not while requests of the chapters before it are on their way: the
+                // download still runs then.
+                let key = ChapterKey(bookID: job.bookID, chapterIndex: index)
+                return movesScan && chapterReads[key]?.isOverdue == true ? .awaitsReplacements : .unreadable
+            }
             if view.hasHole { return .hole(view) }
             if view.isSettled {
                 if movesScan { downloadChapters.scanChapter = index }
@@ -531,7 +544,7 @@ extension SynthesisScheduler {
             let generation = downloadGeneration
             // Nil also while the chapter waits for the book's replacements: the download
             // goes on when it is there (`chapterForPlanning`).
-            guard case .success(let prepared)? = await chapterForPlanning(chapter) else { return nil }
+            guard case .success(let prepared)? = await chapterForPlanning(chapter, urgency: .background) else { return nil }
             sentences = prepared.sentences(speakingTitle: job.speaksChapterTitles)
             if downloadGeneration == generation { downloadChapters.store(sentences, for: key) }
         }

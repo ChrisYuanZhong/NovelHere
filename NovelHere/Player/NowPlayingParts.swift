@@ -101,6 +101,15 @@ final class NowPlayingParts {
     /// The book whose listening is the active listening progress (decision 91): what the
     /// reader's Play, Pause and Stop act on in any book. Nil when none is.
     private(set) var activeBookID: String?
+    /// The chapter a command waits for (`NowPlayingSnapshot.chapterWait`): of the open
+    /// book, or of one being opened.
+    private(set) var chapterWait: ChapterWait?
+    /// `chapterWait` when it is the open book's: what the players, which show that book,
+    /// say in place of the play state (`PlayerStateText.word`).
+    var openBookWait: ChapterWait? {
+        guard let chapterWait, chapterWait.bookID == book?.bookID else { return nil }
+        return chapterWait
+    }
 
     /// How far the deadline may drift (the snapshot's delivery delay) before it is moved.
     static let deadlineTolerance: TimeInterval = 1
@@ -159,6 +168,7 @@ final class NowPlayingParts {
         let isActive = snapshot.book != nil && snapshot.book?.bookID == snapshot.activeBookID
         set(\.isListened, isActive || (snapshot.book != nil && (AppModel.isAudible(snapshot.state) || snapshot.state == .ended)))
         set(\.activeBookID, snapshot.activeBookID)
+        set(\.chapterWait, snapshot.chapterWait)
     }
 
     /// Assigns only a new value, so observers of an unchanged part are not told.

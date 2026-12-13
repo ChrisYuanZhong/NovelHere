@@ -16,51 +16,6 @@ struct ServedChapter: Sendable {
     var textHash: String
 }
 
-/// How many chapters are replaced at once (`BookLibrary.concurrentReplacements`): the rest
-/// wait their turn here, in the order they came.
-///
-/// A rule has no time limit (decision 121), so a pattern that backtracks without end keeps
-/// its thread for as long as somebody waits for its chapter and the rules stay as they are.
-/// The reader, playback and a download each ask for chapters of such a book, and every one
-/// of them would hold a thread of Swift's pool, which has one per core: with all of them
-/// taken nothing asynchronous runs any more, the library's actor and the rule change that
-/// would end the matching included. The threads a runaway rule can hold are therefore
-/// counted, and the others stay free. The slots are shared by every book, so a chapter
-/// nobody waits for any more must give its slot back (`ChapterFlight`): the reader that
-/// closed a book held by such a rule would else keep every other book with a text rule
-/// from opening.
-///
-/// A chapter prepared under a regex pronunciation rule takes a slot in the same way
-/// (`BookLibrary.chapter`): such a rule may not end either. Those are slots of their own
-/// (`BookLibrary.preparationSlots`), so that the chapters listening waits for never hold
-/// the ones the reader's page needs.
-actor ReplacementSlots {
-    private var free: Int
-    private var waiting: [CheckedContinuation<Void, Never>] = []
-
-    init(_ count: Int) {
-        free = max(count, 1)
-    }
-
-    /// Returns once a slot is the caller's, who gives it back with `give`. A canceled
-    /// caller waits too: those before it end at once when they were canceled with it.
-    func take() async {
-        if free > 0 {
-            free -= 1
-            return
-        }
-        await withCheckedContinuation { waiting.append($0) }
-    }
-
-    func give() {
-        if waiting.isEmpty {
-            free += 1
-        } else {
-            waiting.removeFirst().resume()
-        }
-    }
-}
-
 extension BookLibrary {
     // MARK: - Serving
 
@@ -75,14 +30,19 @@ extension BookLibrary {
     /// Needs the user's rules: `.storage` when they cannot be loaded. It waits for the
     /// book's replacements without a limit; a caller that no longer wants the chapter
     /// cancels its task and gets `.replacementsUnfinished` (`servedChapter`).
-    public func shownChapter(bookID: String, index: Int) async throws(BookTextError) -> ShownChapter {
-        try await servedChapter(bookID: bookID, index: index, keeping: true).chapter.shown
+    ///
+    /// `urgency`: who waits (`ChapterUrgency`); the reader, whose page it is, need not say.
+    public func shownChapter(
+        bookID: String, index: Int, urgency: ChapterUrgency = .interactive
+    ) async throws(BookTextError) -> ShownChapter {
+        try await servedChapter(bookID: bookID, index: index, keeping: true, urgency: urgency).chapter.shown
     }
 
     /// The shown content of a chapter for `search`: made if need be, never kept, so that a
     /// search through the whole book leaves the chapters the reader holds where they are.
+    /// The person who typed the query waits for it: `.interactive`.
     func searchedChapter(bookID: String, index: Int) async throws(BookTextError) -> ChapterContent {
-        try await servedChapter(bookID: bookID, index: index, keeping: false).chapter.shown.content
+        try await servedChapter(bookID: bookID, index: index, keeping: false, urgency: .interactive).chapter.shown.content
     }
 
     /// True while the chapter is being made under the book's text rules, or waits its turn
@@ -114,11 +74,16 @@ extension BookLibrary {
     /// that no request waits for any more is given up, its matching stopped and its slot
     /// free for the other books (`ReplacementSlots`).
     ///
+    /// `urgency`: who waits. A chapter being replaced for a less urgent request gives its
+    /// slot to one that waits for a more urgent, and a book that holds several gives one to
+    /// a book that holds none (`ReplacementSlots`); it is then replaced from the start when
+    /// its turn comes again, and this request waits through that as through the rest.
+    ///
     /// `keeping`: keep a chapter that a rule changed (`shownChapters`). A chapter nothing
     /// matched in is the stored content and is not kept: making it again is one pass over
     /// its text.
     func servedChapter(
-        bookID: String, index: Int, keeping: Bool
+        bookID: String, index: Int, keeping: Bool, urgency: ChapterUrgency
     ) async throws(BookTextError) -> (chapter: ServedChapter, generation: Int) {
         let key = ChapterKey(bookID: bookID, chapterIndex: index)
         while true {
@@ -145,16 +110,20 @@ extension BookLibrary {
                 flightID = showing.nextFlightID()
                 let hold = beforeReplacing
                 let slots = replacementSlots
-                let task = Task.detached(priority: Task.currentPriority) { [weak self] in
+                let claim = slots.claim(bookID: bookID, urgency: urgency)
+                let priority = Task.currentPriority
+                let task = Task.detached(priority: priority) { [weak self] in
                     await hold?(key)
-                    await slots.take()
-                    let shown = try? replacer.applyUnlessCancelled(to: stored.content)
-                    await slots.give()
+                    // All of it or nothing: a turn that was stopped leaves no text behind.
+                    let shown = await slots.run(claim, priority: priority) {
+                        try? replacer.applyUnlessCancelled(to: stored.content)
+                    }
+                    slots.retire(claim)
                     await self?.landed(shown.map { ServedChapter(shown: $0, textHash: textHash) }, flight: flightID, key: key)
                 }
-                showing.start(flightID, key: key, task: task)
+                showing.start(flightID, key: key, task: task, slots: slots, claim: claim, urgency: urgency)
             }
-            switch await flightEnd(flightID, key: key, of: ServedChapter.self) {
+            switch await flightEnd(flightID, key: key, urgency: urgency, of: ServedChapter.self) {
             case .left:
                 throw .replacementsUnfinished
             case .givenUp:

@@ -1,5 +1,5 @@
 import AudioStore
-import BookLibrary
+@testable import BookLibrary
 import CoreModel
 import Foundation
 import ListeningContracts
@@ -9,6 +9,7 @@ import Testing
 import TTSPlanning
 @testable import Listening
 @testable import ListeningCoordinator
+@testable import ListeningScheduler
 
 /// Decision 121, through the facade: a "Read As" regex that does not end holds nothing but
 /// the chapter it is applied to. Playback that asked for the chapter waits (or gives way to
@@ -118,6 +119,69 @@ import TTSPlanning
             #expect(await pricing.value == .storage(.canceled))
             #expect(clock.now - canceled < .seconds(5))
             #expect(try await rig.database.replacementRules.all().isEmpty)
+        }
+    }
+
+    /// The release review's finding, end to end, with one slot of each kind (a six-core
+    /// iPhone had one for pronunciations): book A has a runaway "Read As" regex and a
+    /// download in progress, whose chapter the scheduler asks for again in every pass, so
+    /// it never loses its last request. Book B, with a harmless regex of its own, is
+    /// opened for listening: its chapter is prepared at once, B opens, and nothing is said
+    /// about a slow rule that B does not have. The download still waits for its chapter.
+    @Test func aDownloadHeldByARunawayRuleDoesNotKeepAnotherBookFromPlaying() async throws {
+        let rig = ServicesRig()
+        rig.chapterSlots = (replacements: 1, preparations: 1)
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        try await rig.importConfig()
+        let held = try await rig.importBook()
+        let played = try await rig.importBook(TestContent.book + "\n第七章\n尾声。")
+        await rig.services.sceneBecameActive()
+        await rig.settle()
+        let library = rig.services.library
+        let scheduler = rig.services.scheduler
+        var slow = Self.runaway(bookID: held.id)
+        try await rig.services.commitRuleChange(.save(slow))
+        try await rig.services.commitRuleChange(
+            .save(ReplacementRule(pattern: "故(乡)", replacement: "老$1", isRegex: true, bookID: played.id)))
+
+        let download = try await rig.startDownload(held)
+        await Self.waitUntil { library.preparationSlots.load.held == 1 }
+        #expect(library.preparationSlots.load.held == 1)
+        // Past the scheduler's grace, and asked for by pass after pass.
+        try await Task.sleep(for: .milliseconds(1_200))
+        for _ in 0..<5 { await scheduler.runPass() }
+        #expect(await scheduler.chapterReads.keys.contains { $0.bookID == held.id })
+        #expect(await !library.preparing.isEmpty)
+
+        let clock = ContinuousClock()
+        let asked = clock.now
+        try await rig.services.coordinator.open(bookID: played.id, at: .bookStart)
+        #expect(clock.now - asked < .seconds(5))
+        #expect(rig.services.coordinator.snapshot.book?.bookID == played.id)
+        #expect(rig.services.coordinator.snapshot.lastError == nil)
+        print("decision 121: another book opened \(clock.now - asked) after asked, past a download held by a runaway pronunciation")
+        // The download was not failed or stopped: its chapter is still asked for, and is
+        // being prepared again.
+        for _ in 0..<3 { await scheduler.runPass() }
+        #expect(await scheduler.chapterReads.keys.contains { $0.bookID == held.id })
+        #expect(try await rig.download(download)?.state == .active)
+        await Self.waitUntil { library.preparationSlots.load.held == 1 }
+        #expect(library.preparationSlots.load.held == 1)
+
+        // The rule is put right: nothing is left matching.
+        slow.isEnabled = false
+        try await rig.services.commitRuleChange(.save(slow))
+        await Self.waitUntil { library.preparationSlots.load == (0, 0) }
+        #expect(library.preparationSlots.load == (0, 0))
+        await rig.services.cancelDownload(download, keepingAudio: false)
+        await rig.settle()
+    }
+
+    static func waitUntil(_ condition: () async -> Bool) async {
+        for _ in 0..<2_500 {
+            if await condition() { return }
+            try? await Task.sleep(for: .milliseconds(4))
         }
     }
 }

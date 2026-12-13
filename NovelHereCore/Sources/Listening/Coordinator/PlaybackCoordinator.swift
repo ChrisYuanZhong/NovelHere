@@ -155,6 +155,16 @@ public final class PlaybackCoordinator {
     /// (`readChapter`): as long as the reader waits before it says that replacements are
     /// being applied.
     var chapterReadGrace = Duration.seconds(1)
+    /// How long a chapter read lasts before the snapshot says that a command waits for it
+    /// (`ChapterWait`): a chapter comes in milliseconds unless its replacements take long,
+    /// and one that does is not worth a word on the screen.
+    var chapterWaitShownAfter = Duration.milliseconds(200)
+    /// How long it lasts before the snapshot says the wait is a long one
+    /// (`ChapterWait.isLong`): as long as the reader waits before it says that replacements
+    /// are being applied.
+    var chapterWaitLongAfter = Duration.seconds(1)
+    /// The chapter a command waits for, as the snapshot says it.
+    var chapterWait: ChapterWait?
     let positionWriter: PositionWriter
     let snapshotBroadcaster = StreamBroadcaster<NowPlayingSnapshot>(replay: .latest, buffering: .newest)
     var currentSnapshot = NowPlayingSnapshot.idle
@@ -681,14 +691,35 @@ public final class PlaybackCoordinator {
     /// playback as it was; playback with nothing left to play pauses with the reason), and
     /// the command is carried out. Read in a task of its own: the command's shield keeps
     /// cancellation from this one, and it is that task the gate cancels.
+    ///
+    /// A wait that can be noticed is published (`NowPlayingSnapshot.chapterWait`).
     func readChapter(bookID: String, index: Int) async throws(BookTextError) -> PreparedChapter {
         let source = dependencies.bookText
         let read = Task { () -> Result<PreparedChapter, BookTextError> in
             do throws(BookTextError) {
-                return .success(try await source.chapter(bookID: bookID, index: index))
+                // The listener waits for this chapter now: a download's chapter that a
+                // rule holds up gives its slot to it.
+                return .success(try await source.chapter(bookID: bookID, index: index, urgency: .interactive))
             } catch {
                 return .failure(error)
             }
+        }
+        // The play state stays as it was until the chapter comes, so the snapshot says that
+        // a chapter is waited for, and after a while that the wait is long: no limit on the
+        // wait, only a sign of it.
+        let shownAfter = chapterWaitShownAfter
+        let longAfter = chapterWaitLongAfter
+        let sign = Task { [weak self] in
+            for (delay, isLong) in [(shownAfter, false), (longAfter - shownAfter, true)] {
+                do { try await Task.sleep(for: delay) } catch { return }
+                // The chapter may have come as the sleep ended: its sign must not outlive it.
+                guard !Task.isCancelled else { return }
+                self?.publishChapterWait(ChapterWait(bookID: bookID, chapterIndex: index, isLong: isLong))
+            }
+        }
+        defer {
+            sign.cancel()
+            publishChapterWait(nil)
         }
         return try await gate.value(of: read, givingWayAfter: chapterReadGrace).get()
     }

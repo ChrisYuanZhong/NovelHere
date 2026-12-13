@@ -241,6 +241,26 @@ public struct SleepTimerStatus: Sendable, Equatable {
     }
 }
 
+/// A chapter playback waits for inside a command (an open, a play, a move to another
+/// chapter, the next chapter while listening): the chapter is being made under the book's
+/// replacements and pronunciations, which have no time limit (decision 121). The screens say
+/// so, because the play state does not change until the chapter comes: a Play that waits
+/// would else look like a tap that did nothing.
+public struct ChapterWait: Sendable, Equatable {
+    /// The book the chapter is of: the open book, or the one being opened.
+    public var bookID: String
+    public var chapterIndex: Int
+    /// The wait has lasted about a second (as long as the reader waits before it says
+    /// "Applying replacements…"): the screens say in words what it waits for.
+    public var isLong: Bool
+
+    public init(bookID: String, chapterIndex: Int, isLong: Bool) {
+        self.bookID = bookID
+        self.chapterIndex = chapterIndex
+        self.isLong = isLong
+    }
+}
+
 /// Everything the player screens observe, in one value (PLAN 10: now playing, sentence for
 /// highlight, play state including waiting-for-network and the on-device voice, buffer bar,
 /// current voice and health). Published by `PlaybackCoordinator.snapshots()` after every
@@ -314,6 +334,10 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     /// not open it, or an open of another book whose play failed. Nil when none is: nothing
     /// listened to yet, or stopped, or ended.
     public var activeBookID: String?
+    /// The chapter a command waits for, once the wait can be noticed (`ChapterWait`); nil
+    /// otherwise. Everything else in the snapshot is as it was before that command: the
+    /// command has not been carried out yet.
+    public var chapterWait: ChapterWait?
 
     public init(
         book: OpenBook? = nil, chapterIndex: Int? = nil, chapterTitle: String? = nil,
@@ -326,8 +350,9 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
         buffer: BufferLevel = .empty, link: LinkStatus = .initial,
         sleepTimer: SleepTimerStatus? = nil, lastError: PlaybackError? = nil, source: PlayingSource? = nil,
         notice: SourceNotice? = nil, expiredNoticeID: UInt64? = nil, hasListeningPosition: Bool = false,
-        activeBookID: String? = nil
+        activeBookID: String? = nil, chapterWait: ChapterWait? = nil
     ) {
+        self.chapterWait = chapterWait
         self.hasListeningPosition = hasListeningPosition
         self.activeBookID = activeBookID
         self.book = book

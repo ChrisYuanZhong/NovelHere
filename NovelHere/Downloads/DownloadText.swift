@@ -264,6 +264,9 @@ enum DownloadText {
             string("Not enough storage", locale, "Short reason a download paused, the background task card's subtitle (design-3 §5.4, §6.6).")
         case .satellite:
             string("Waiting for a better connection", locale, "A download's state: only a satellite connection; nothing is sent on it (design-3 §6.6).")
+        case .replacements:
+            // The reader's and the players' words for the same wait (decision 121).
+            string("Applying replacements…", locale, "Reader, players and a download's state: shown while a chapter waits for the book's replacements for more than about a second (rules have no time limit).")
         }
     }
 
@@ -280,6 +283,7 @@ enum DownloadText {
         case .weakConnection: string("Weak connection", locale, "Short reason a download paused, on the background task card: a satellite-only path (design-3 §6.6).")
         case .voiceUnavailable: string("Voice unavailable", locale, "Short reason a download paused, on the background task card: its voice was rejected, removed or turned off, or cloud voices are off.")
         case .waitingForUnlock: string("Waiting for unlock", locale, "Short reason a download paused, on the background task card: the key can't be read before the iPhone is first unlocked.")
+        case .applyingReplacements: string("Applying replacements", locale, "Short reason a download paused, on the background task card: its next chapter was still waiting for the book's replacements (rules have no time limit).")
         }
     }
 

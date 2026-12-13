@@ -35,7 +35,7 @@ struct PlayerNowPlayingCard: View {
                                 Text(verbatim: chapter)
                                     .font(.subheadline)
                             }
-                            if let state = PlayerStateText.word(for: playing.state) {
+                            if let state = PlayerStateText.word(for: playing.state, waitingFor: playing.openBookWait) {
                                 Text(verbatim: state)
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)

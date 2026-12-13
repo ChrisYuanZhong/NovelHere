@@ -26,6 +26,16 @@ extension ReaderModel {
         app.playing.book != nil && AppModel.isAudible(app.playing.state)
     }
 
+    /// What the page says while a play started here waits for its chapter (decision 121: the
+    /// chapter's replacements and pronunciations have no time limit, and until it comes the
+    /// play state does not change, so the tap would look like it did nothing): Loading, then
+    /// what it waits for. Only for a play from this reader: the book opened for listening as
+    /// the reader opens may wait as long, and the person reading did not ask for it.
+    var playWaitWord: String? {
+        guard playsStarting > 0, let wait = app.playing.chapterWait else { return nil }
+        return PlayerStateText.waitWord(wait)
+    }
+
     /// A book's listening is the active listening progress, this one's or another's (decision
     /// 91, `ListeningProgress`): the bar's Stop shows, and stops it.
     var hasListeningProgress: Bool {
@@ -185,6 +195,8 @@ extension ReaderModel {
     private func playActive() async {
         let coordinator = app.services.coordinator
         guard let active = coordinator.snapshot.activeBookID else { return }
+        playsStarting += 1
+        defer { playsStarting -= 1 }
         do throws(PlaybackError) {
             if coordinator.snapshot.book?.bookID != active {
                 try await coordinator.open(bookID: active, at: .resume)
@@ -240,6 +252,8 @@ extension ReaderModel {
     /// is shown with the shared wording (`PlaybackError.message`).
     private func play(_ commands: (PlaybackCoordinator) async throws(PlaybackError) -> Void) async {
         let coordinator = app.services.coordinator
+        playsStarting += 1
+        defer { playsStarting -= 1 }
         do throws(PlaybackError) {
             try await commands(coordinator)
             // Only this book's sentence: another book's offsets mean nothing in this text.

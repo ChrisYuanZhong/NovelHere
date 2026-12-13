@@ -595,7 +595,7 @@ extension SynthesisScheduler {
             if let sentences = plans.sentences(for: key) { return sentences }
             let generation = textGeneration
             let prepared: PreparedChapter
-            switch await chapterForPlanning(chapter) {
+            switch await chapterForPlanning(chapter, urgency: .readAhead) {
             case .success(let read):
                 prepared = read
             case .failure(let error):

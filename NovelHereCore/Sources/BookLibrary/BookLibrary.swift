@@ -54,7 +54,10 @@ import TXTImport
 ///   again (`dropShownText`); changing the rules never waits for a chapter, so a rule that
 ///   does not end can always be switched off. A chapter that nobody waits for any more
 ///   (every request for it was canceled) is given up too. At most `concurrentReplacements`
-///   chapters are replaced at once (`ReplacementSlots`).
+///   chapters are replaced at once, and a chapter being replaced gives its slot to one that
+///   a more urgent request waits for, or to a book that holds none while its own holds
+///   several (`ReplacementSlots`, `ChapterUrgency`): it is replaced again afterwards, and
+///   its requests wait through that.
 /// - **TTS text** is `PreparedChapter.pipeline(rules:bookID:)` over the shown sentences (the
 ///   frozen built-in rules, then the book's and the global pronunciation rules). The rules
 ///   come from `ReplacementRuleSource`, are loaded once and kept until `rulesChanged`; when
@@ -68,7 +71,7 @@ import TXTImport
 ///   (`dropPreparedChapters`), and so is one that nobody waits for any more. At most
 ///   `concurrentPreparations` chapters are prepared under a regex pronunciation at once, in
 ///   slots of their own (`preparationSlots`), so that none of them keeps the reader's page
-///   waiting.
+///   waiting; they give way to one another as the chapters being replaced do.
 /// - **Deleting** is `BookAudioRemoving.removeAudio(ofBook:)`, then
 ///   `BookCatalog.deleteBook`, then the directory, then `BookTextChange.bookRemoved`. The
 ///   caller has stopped playback and scheduling for the book before (`SynthesisScheduling
@@ -85,18 +88,30 @@ public actor BookLibrary: BookTextSource {
     /// Shown chapters kept in memory (those a text rule changed; the others are the stored
     /// text itself).
     static let shownBudgetBytes = 8 << 20
-    /// How many chapters are replaced at once (`ReplacementSlots`): half the cores, so that
-    /// rules that do not end leave the other half to everything else.
-    public static let defaultConcurrentReplacements = max(1, ProcessInfo.processInfo.activeProcessorCount / 2)
+    /// How many chapters are replaced at once (`ReplacementSlots`): what three quarters of
+    /// the cores leave beside `defaultConcurrentPreparations`, so that rules that do not
+    /// end leave a quarter of the cores to everything else.
+    public static let defaultConcurrentReplacements = slotCounts(cores: ProcessInfo.processInfo.activeProcessorCount).replacements
     /// How many chapters are prepared under a regex pronunciation at once
-    /// (`preparationSlots`): a quarter of the cores, beside the half of
-    /// `defaultConcurrentReplacements`, so that runaway rules of both kinds together still
-    /// leave a core to everything else. Nil with fewer than three cores, where two counts
-    /// would take them all: such chapters then take their turn in the text rules' slots.
-    public static let defaultConcurrentPreparations: Int? = {
-        let cores = ProcessInfo.processInfo.activeProcessorCount
-        return cores < 3 ? nil : max(1, cores / 4)
-    }()
+    /// (`preparationSlots`): a quarter of the cores. Nil with fewer than three cores, where
+    /// two counts would take them all: such chapters then take their turn in the text
+    /// rules' slots.
+    public static let defaultConcurrentPreparations: Int? = slotCounts(cores: ProcessInfo.processInfo.activeProcessorCount).preparations
+
+    /// The two counts for a device of `cores` cores. Together they are three quarters of
+    /// the cores at most: runaway rules of both kinds, and the editor's count beside them,
+    /// leave a thread to the library's actor and the rule change.
+    ///
+    /// From six cores on (every iPhone since 2017) each kind has two slots at least, taken
+    /// from the text rules' where a quarter of the cores is one: with a single slot a book
+    /// whose rule does not end keeps the other books that are as urgent waiting, and with
+    /// two it cannot (`ReplacementSlots`, the rule for books). So 2 and 2 on six cores, 4
+    /// and 2 on eight.
+    static func slotCounts(cores: Int) -> (replacements: Int, preparations: Int?) {
+        guard cores >= 3 else { return (max(1, cores / 2), nil) }
+        let preparations = cores >= 6 ? max(2, cores / 4) : 1
+        return (max(1, cores * 3 / 4 - preparations), preparations)
+    }
 
     let root: URL
     let catalog: any BookCatalog
@@ -104,14 +119,14 @@ public actor BookLibrary: BookTextSource {
     let audio: any BookAudioRemoving
     let dates: any DateSource
     let cacheBudgetBytes: Int
-    let replacementSlots: ReplacementSlots
+    nonisolated let replacementSlots: ReplacementSlots
     /// The slots of chapters prepared under a regex pronunciation, which may not end
     /// either. They are not the text rules' (`replacementSlots`), unless there are too few
     /// cores for two counts: playback, planning and a download each wait for a chapter of
     /// their own, and held by a runaway pronunciation they would keep every one of those
     /// slots, and with them the reader's page of any book with a text rule, which no
     /// pronunciation applies to.
-    let preparationSlots: ReplacementSlots
+    nonisolated let preparationSlots: ReplacementSlots
     let layout: LibraryLayout
     let broadcaster = StreamBroadcaster<BookTextChange>()
     let sourceHashes = SourceHashIndex()
@@ -438,11 +453,23 @@ public actor BookLibrary: BookTextSource {
     /// task is canceled while it waits throws `.replacementsUnfinished` at once, and a
     /// chapter no request waits for any more is given up. The coordinator and the scheduler
     /// read in tasks of their own and stop waiting after a grace, so neither is held.
+    ///
+    /// As a person waits for it (`.interactive`): the request of a caller that did not say.
     public func chapter(bookID: String, index: Int) async throws(BookTextError) -> PreparedChapter {
+        try await chapter(bookID: bookID, index: index, urgency: .interactive)
+    }
+
+    /// `chapter(bookID:index:)` for a request that says who waits (`ChapterUrgency`): a
+    /// download's chapter that a runaway rule holds gives its slot, of the text rules or of
+    /// the pronunciations, to the chapter playback or the reader waits for, and is made
+    /// again afterwards while its request goes on waiting (`ReplacementSlots`).
+    public func chapter(
+        bookID: String, index: Int, urgency: ChapterUrgency
+    ) async throws(BookTextError) -> PreparedChapter {
         let key = ChapterKey(bookID: bookID, chapterIndex: index)
         while true {
             if let cached = preparedChapters.value(for: key) { return cached }
-            let served = try await servedChapter(bookID: bookID, index: index, keeping: true)
+            let served = try await servedChapter(bookID: bookID, index: index, keeping: true, urgency: urgency)
             // From here to the wait for the flight nothing suspends. Another request may
             // have prepared the chapter meanwhile.
             if let cached = preparedChapters.value(for: key) { return cached }
@@ -461,21 +488,27 @@ public actor BookLibrary: BookTextSource {
                 let shown = served.chapter
                 let hold = beforePreparing
                 let slots = preparationSlots
-                let task = Task.detached(priority: Task.currentPriority) { [weak self] in
+                let claim = slots.claim(bookID: bookID, urgency: urgency)
+                let priority = Task.currentPriority
+                let task = Task.detached(priority: priority) { [weak self] in
                     await hold?(key)
                     let pipeline = PreparedChapter.pipeline(rules: rules, bookID: bookID)
+                    let prepare = { @Sendable () -> PreparedChapter? in
+                        try? PreparedChapter.preparedUnlessCancelled(
+                            bookID: bookID, index: index, shown: shown.shown, textHash: shown.textHash, pipeline: pipeline)
+                    }
                     // Only a regex may fail to end: the chapters of a book without one are
-                    // not made to wait behind those that such a rule holds up.
-                    let mayNotEnd = pipeline.hasRegexPronunciations
-                    if mayNotEnd { await slots.take() }
-                    let chapter = try? PreparedChapter.preparedUnlessCancelled(
-                        bookID: bookID, index: index, shown: shown.shown, textHash: shown.textHash, pipeline: pipeline)
-                    if mayNotEnd { await slots.give() }
+                    // not made to wait behind those that such a rule holds up. In a slot,
+                    // it is all of the chapter or nothing: a turn that was stopped for a
+                    // more urgent chapter leaves nothing behind and starts over.
+                    let chapter = pipeline.hasRegexPronunciations
+                        ? await slots.run(claim, priority: priority, prepare) : prepare()
+                    slots.retire(claim)
                     await self?.landed(chapter, flight: flightID, key: key)
                 }
-                preparing.start(flightID, key: key, task: task)
+                preparing.start(flightID, key: key, task: task, slots: slots, claim: claim, urgency: urgency)
             }
-            switch await flightEnd(flightID, key: key, of: PreparedChapter.self) {
+            switch await flightEnd(flightID, key: key, urgency: urgency, of: PreparedChapter.self) {
             case .left:
                 throw .replacementsUnfinished
             case .givenUp:
