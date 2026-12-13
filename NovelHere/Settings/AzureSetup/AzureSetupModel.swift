@@ -197,7 +197,7 @@ final class AzureSetupModel {
         defaults.set(region.id, forKey: Self.recentRegionKey)
         if let voice, let same = catalog.voice(named: voice.shortName) {
             self.voice = same
-        } else if let first = catalog.defaultVoice {
+        } else if let first = catalog.defaultVoice(appLocale: AzureSetupText.voiceLocale) {
             choose(first)
             optionsWereReset = false
         }
@@ -226,7 +226,7 @@ final class AzureSetupModel {
     }
 
     /// The sample's text in the voice's language; nil when there is none for the voice.
-    var sampleText: String? { voice.flatMap(SampleRequest.text(for:)) }
+    var sampleText: String? { voice.flatMap { SampleRequest.text(for: $0, speakingLanguage: options.speakingLanguage) } }
 
     /// What a sample would bill, for the footnote.
     func sampleCharacters(_ model: AppModel) -> Int? {

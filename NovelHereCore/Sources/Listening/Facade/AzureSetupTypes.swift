@@ -84,7 +84,9 @@ public struct AzureVoiceCatalog: Sendable, Equatable, Codable {
     }
 
     /// The voice the setup starts with (`AzureVoiceInfo.defaultVoice`).
-    public var defaultVoice: AzureVoiceInfo? { AzureVoiceInfo.defaultVoice(in: voices) }
+    public func defaultVoice(appLocale: String) -> AzureVoiceInfo? {
+        AzureVoiceInfo.defaultVoice(in: voices, appLocale: appLocale)
+    }
 
     public func voice(named shortName: String) -> AzureVoiceInfo? {
         voices.first { $0.shortName == shortName }
@@ -146,16 +148,96 @@ public struct SampleRequest: Sendable, Equatable {
         sampleTexts[language.lowercased().hasPrefix("zh") ? "zh" : "en"] ?? sampleTexts["en"] ?? ""
     }
 
-    /// The fixed sample in the voice's language (design-2 §7.5): zh, en, ja, ko, fr, de
-    /// and es, and the English one for any other multilingual voice; nil (no sample) for
-    /// other monolingual voices.
-    public static func text(for voice: AzureVoiceInfo) -> String? {
-        let language = voice.locale.split(separator: "-").first.map { $0.lowercased() } ?? ""
-        if let text = sampleTexts[language] { return text }
-        return voice.isMultilingual ? sampleTexts["en"] : nil
+    /// Use the selected speaking language, or the voice's native locale on Automatic.
+    /// Leave the sample unavailable if Azure adds a language we don't have text for.
+    public static func text(for voice: AzureVoiceInfo, speakingLanguage: String? = nil) -> String? {
+        let locale = (speakingLanguage ?? voice.locale).replacingOccurrences(of: "_", with: "-").lowercased()
+        if let exact = sampleTexts[locale] { return exact }
+        guard let language = locale.split(separator: "-").first else { return nil }
+        return sampleTexts[String(language)]
     }
 
     static let sampleTexts: [String: String] = [
+        "af": "Hallo, ek sal jou boeke met hierdie stem voorlees.",
+        "am": "ሰላም፣ መጽሐፍትን በዚህ ድምፅ አነባለሁ።",
+        "ar": "مرحبًا، سأقرأ لك كتبك بهذا الصوت.",
+        "as": "নমস্কাৰ, মই এই মাতেৰে আপোনাক কিতাপ পঢ়ি শুনাম।",
+        "az": "Salam, kitablarınızı bu səslə oxuyacağam.",
+        "bg": "Здравейте, ще ви чета книги с този глас.",
+        "bn": "নমস্কার, আমি এই কণ্ঠে আপনাকে বই পড়ে শোনাব।",
+        "bs": "Zdravo, čitat ću vam knjige ovim glasom.",
+        "ca": "Hola, et llegiré els llibres amb aquesta veu.",
+        "cs": "Dobrý den, tímto hlasem vám budu číst knihy.",
+        "cy": "Helo, byddaf yn darllen eich llyfrau yn y llais hwn.",
+        "da": "Hej, jeg læser dine bøger højt med denne stemme.",
+        "el": "Γεια σας, θα σας διαβάζω βιβλία με αυτή τη φωνή.",
+        "et": "Tere, loen teile raamatuid selle häälega.",
+        "eu": "Kaixo, ahots honekin irakurriko dizkizut liburuak.",
+        "fa": "سلام، با این صدا برایتان کتاب می‌خوانم.",
+        "fi": "Hei, luen kirjasi tällä äänellä.",
+        "fil": "Kumusta, babasahin ko ang mga aklat mo sa boses na ito.",
+        "ga": "Dia duit, léifidh mé do chuid leabhar leis an nguth seo.",
+        "gl": "Ola, lereiche os libros con esta voz.",
+        "gu": "નમસ્તે, હું તમને આ અવાજમાં પુસ્તકો વાંચી સંભળાવીશ.",
+        "he": "שלום, אקרא לך ספרים בקול הזה.",
+        "hi": "नमस्ते, इस आवाज़ में आप अपनी किताबें सुन सकते हैं।",
+        "hr": "Pozdrav, čitat ću vam knjige ovim glasom.",
+        "hu": "Üdvözlöm, ezen a hangon fogom felolvasni a könyveit.",
+        "hy": "Բարև ձեզ, այս ձայնով կկարդամ ձեր գրքերը։",
+        "id": "Halo, saya akan membacakan buku Anda dengan suara ini.",
+        "is": "Halló, ég mun lesa bækurnar þínar með þessari rödd.",
+        "it": "Ciao, leggerò i tuoi libri con questa voce.",
+        "iu": "ᐊᐃ, ᖃᓄᐃᑉᐱᑦ ᐅᓪᓗᒥ?",
+        "iu-latn-ca": "Ai, qanuippit ullumi?",
+        "jv": "Sugeng enjing, kula badhé maosaken buku kanthi swara menika.",
+        "ka": "გამარჯობა, ამ ხმით წაგიკითხავთ წიგნებს.",
+        "kk": "Сәлеметсіз бе, кітаптарыңызды осы дауыспен оқып беремін.",
+        "km": "សួស្តី ខ្ញុំនឹងអានសៀវភៅឱ្យអ្នកស្តាប់ដោយប្រើសំឡេងនេះ។",
+        "kn": "ನಮಸ್ಕಾರ, ನಾನು ಈ ಧ್ವನಿಯಲ್ಲಿ ನಿಮಗೆ ಪುಸ್ತಕಗಳನ್ನು ಓದಿ ಕೇಳಿಸುತ್ತೇನೆ.",
+        "lo": "ສະບາຍດີ ຂ້ອຍຈະອ່ານປຶ້ມໃຫ້ເຈົ້າຟັງດ້ວຍສຽງນີ້.",
+        "lt": "Sveiki, šiuo balsu skaitysiu jums knygas.",
+        "lv": "Labdien, šajā balsī es jums lasīšu grāmatas.",
+        "mk": "Здраво, со овој глас ќе ви читам книги.",
+        "ml": "നമസ്കാരം, ഈ ശബ്ദത്തിൽ ഞാൻ നിങ്ങൾക്ക് പുസ്തകങ്ങൾ വായിച്ചുതരാം.",
+        "mn": "Сайн байна уу, би танд энэ хоолойгоор ном уншиж өгнө.",
+        "mr": "नमस्कार, या आवाजात तुम्ही तुमची पुस्तके ऐकू शकता.",
+        "ms": "Hai, saya akan membacakan buku anda dengan suara ini.",
+        "mt": "Bonġu, se naqralek il-kotba b’dan il-leħen.",
+        "my": "မင်္ဂလာပါ၊ ဒီအသံနဲ့ စာအုပ်တွေ ဖတ်ပြပါမယ်။",
+        "nan": "你好，我會用這个聲共你讀冊。",
+        "nb": "Hei, jeg skal lese bøkene dine med denne stemmen.",
+        "ne": "नमस्ते, म तपाईंलाई यो आवाजमा किताब पढेर सुनाउनेछु।",
+        "nl": "Hallo, ik lees je boeken voor met deze stem.",
+        "or": "ନମସ୍କାର, ମୁଁ ଏହି ସ୍ୱରରେ ଆପଣଙ୍କୁ ବହି ପଢ଼ି ଶୁଣାଇବି।",
+        "pa": "ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਤੁਸੀਂ ਇਸ ਆਵਾਜ਼ ਵਿੱਚ ਆਪਣੀਆਂ ਕਿਤਾਬਾਂ ਸੁਣ ਸਕਦੇ ਹੋ।",
+        "pl": "Dzień dobry, tym głosem będę czytać twoje książki.",
+        "ps": "سلام، زه به په دې غږ تاسو ته کتابونه ولولم.",
+        "pt": "Olá, vou ler os seus livros com esta voz.",
+        "ro": "Bună, îți voi citi cărțile cu această voce.",
+        "ru": "Здравствуйте, этим голосом я буду читать вам книги.",
+        "si": "ආයුබෝවන්, මම මේ හඬින් ඔබට පොත් කියවන්නම්.",
+        "sk": "Dobrý deň, týmto hlasom vám budem čítať knihy.",
+        "sl": "Pozdravljeni, s tem glasom vam bom bral knjige.",
+        "so": "Salaan, waxaan codkan kuugu akhrin doonaa buugaagtaada.",
+        "sq": "Përshëndetje, do t’ju lexoj librat me këtë zë.",
+        "sr": "Здраво, читаћу вам књиге овим гласом.",
+        "sr-latn-rs": "Zdravo, čitaću vam knjige ovim glasom.",
+        "su": "Wilujeng enjing, abdi badé macakeun buku ku sora ieu.",
+        "sv": "Hej, jag läser dina böcker med den här rösten.",
+        "sw": "Habari, nitakusomea vitabu vyako kwa sauti hii.",
+        "ta": "வணக்கம், இந்தக் குரலில் உங்களுக்குப் புத்தகங்களைப் படித்துக் காட்டுவேன்.",
+        "te": "నమస్కారం, ఈ స్వరంతో మీకు పుస్తకాలు చదివి వినిపిస్తాను.",
+        "th": "สวัสดี ฉันจะอ่านหนังสือให้คุณฟังด้วยเสียงนี้",
+        "tr": "Merhaba, kitaplarınızı bu sesle okuyacağım.",
+        "uk": "Вітаю, цим голосом я читатиму вам книжки.",
+        "ur": "السلام علیکم، آپ اپنی کتابیں اس آواز میں سن سکتے ہیں۔",
+        "uz": "Salom, kitoblaringizni shu ovozda o‘qib beraman.",
+        "vi": "Xin chào, tôi sẽ đọc sách cho bạn bằng giọng này.",
+        "wuu": "侬好，我会用搿个声音读书拨侬听。",
+        "yue": "你好，我會用呢把聲讀書畀你聽。",
+        "zh-hk": "你好，我會用呢把聲讀書畀你聽。",
+        "zh-tw": "你好，我會用這個聲音為你朗讀。",
+        "zu": "Sawubona, ngizokufundela izincwadi zakho ngaleli zwi.",
         "zh": "你好，我会用这个声音为你朗读。",
         "en": "Hello, I'll read your books in this voice.",
         "ja": "こんにちは。この声で本を読み上げます。",

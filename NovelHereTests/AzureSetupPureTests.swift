@@ -41,16 +41,21 @@ struct AzureSetupPureTests {
 
     // MARK: The voice picker
 
-    @Test func chineseLocalesComeFirstThenTheAppLanguage() {
+    @Test func appLanguageAndRegionComeFirst() {
         let voices = [
             voice("fr-FR-DeniseNeural", "fr-FR"), voice("en-US-JennyNeural", "en-US"),
             voice("zh-HK-HiuMaanNeural", "zh-HK"), voice("zh-CN-YunxiNeural", "zh-CN"),
             voice("zh-TW-HsiaoChenNeural", "zh-TW"), voice("yue-CN-XiaoMinNeural", "yue-CN"),
-            voice("de-DE-KatjaNeural", "de-DE"),
+            voice("de-DE-KatjaNeural", "de-DE"), voice("en-GB-SoniaNeural", "en-GB"),
         ]
-        let locales = AzureVoiceSections.sections(of: voices, matching: "", scope: .all, appLanguage: "en").map(\.locale)
-        #expect(Array(locales.prefix(5)) == ["zh-CN", "zh-TW", "zh-HK", "yue-CN", "en-US"])
-        #expect(Set(locales.suffix(2)) == ["fr-FR", "de-DE"])
+        func locales(_ language: String) -> [String] {
+            AzureVoiceSections.sections(of: voices, matching: "", scope: .all, appLanguage: language).map(\.locale)
+        }
+        #expect(locales("en-US").prefix(2) == ["en-US", "en-GB"])
+        #expect(locales("en_GB").prefix(2) == ["en-GB", "en-US"])
+        #expect(locales("zh-Hant-HK").first == "zh-HK")
+        #expect(locales("zh-Hans-US").first == "zh-CN")
+        #expect(locales("fr").first == "fr-FR")
     }
 
     @Test func fixedSpeedVoicesComeLastInTheirSection() {

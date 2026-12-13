@@ -86,7 +86,7 @@
                     return
                 }
                 DebugVoices.logger.info(
-                    "VerifyVoices: \(catalog.voices.count, privacy: .public) voices for \(catalog.host, privacy: .public); default \(catalog.defaultVoice?.shortName ?? "none", privacy: .public); one-off requests sent \(services.oneOffRequestsSent, privacy: .public)")
+                    "VerifyVoices: \(catalog.voices.count, privacy: .public) voices for \(catalog.host, privacy: .public); default \(catalog.defaultVoice(appLocale: AzureSetupText.voiceLocale)?.shortName ?? "none", privacy: .public); one-off requests sent \(services.oneOffRequestsSent, privacy: .public)")
             } catch {
                 DebugVoices.logger.error(
                     "VerifyVoices failed: \(String(describing: error), privacy: .public); one-off requests sent \(services.oneOffRequestsSent, privacy: .public)")

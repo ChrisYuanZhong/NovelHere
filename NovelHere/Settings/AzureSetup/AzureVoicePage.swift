@@ -3,7 +3,7 @@ import SwiftUI
 import TTSConfig
 import TTSControl
 
-/// The setup's page 2 (design-2 §7.5): the voice (Xiaoxiao Multilingual by default), Play
+/// The setup's page 2 (design-2 §7.5): the voice (chosen by language and region), Play
 /// Sample, and Advanced. Next goes to the name.
 struct AzureVoicePage: View {
     @Bindable var setup: AzureSetupModel

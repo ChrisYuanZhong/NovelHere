@@ -58,7 +58,7 @@ import Testing
         #expect(voices.count == 911)
         #expect(voices.count { $0.isFixedSpeed } == 351)
         #expect(!voices.contains { $0.isUnexpectedHD })
-        #expect(AzureVoiceInfo.defaultVoice(in: voices)?.shortName == "zh-CN-XiaoxiaoMultilingualNeural")
+        #expect(AzureVoiceInfo.defaultVoice(in: voices, appLocale: "zh-CN")?.shortName == "zh-CN-XiaoxiaoMultilingualNeural")
     }
 
     @Test func numbersMayBeStringsOrNumbersAndMostFieldsMayBeMissing() throws {
@@ -89,17 +89,28 @@ import Testing
 
     // MARK: The default voice
 
+    @Test func multilingualDefaultsFollowRegionThenLanguage() {
+        let us = AzureVoiceInfo(shortName: "en-US-AvaMultilingualNeural", locale: "en-US", modelSeries: ["Multilingual"])
+        let uk = AzureVoiceInfo(shortName: "en-GB-AdaMultilingualNeural", locale: "en-GB", secondaryLocales: ["fr-FR"])
+        let local = AzureVoiceInfo(shortName: "en-GB-SoniaNeural", locale: "en-GB")
+        #expect(AzureVoiceInfo.defaultVoice(in: [us, local, uk], appLocale: "en-GB") == uk)
+        #expect(AzureVoiceInfo.defaultVoice(in: [local, us], appLocale: "en-GB") == us)
+        #expect(AzureVoiceInfo.defaultVoice(in: [uk, us], appLocale: "en") == us)
+        #expect(AzureVoiceInfo.defaultVoice(in: [local], appLocale: "en-US") == local)
+    }
+
     @Test func theDefaultVoice() throws {
         let voices = try Self.fixture()
-        #expect(AzureVoiceInfo.defaultVoice(in: voices)?.shortName == "zh-CN-XiaoxiaoMultilingualNeural")
+        #expect(AzureVoiceInfo.defaultVoice(in: voices, appLocale: "zh-CN")?.shortName == "zh-CN-XiaoxiaoMultilingualNeural")
 
-        // A region without Xiaoxiao Multilingual.
-        let noMultilingual = voices.filter { $0.shortName != "zh-CN-XiaoxiaoMultilingualNeural" }
-        #expect(AzureVoiceInfo.defaultVoice(in: noMultilingual)?.shortName == "zh-CN-XiaoxiaoNeural")
+        #expect(AzureVoiceInfo.defaultVoice(in: voices, appLocale: "en-US")?.shortName == "en-US-AvaMultilingualNeural")
+        #expect(AzureVoiceInfo.defaultVoice(in: voices, appLocale: "fr-FR")?.shortName == "fr-FR-DeniseNeural")
+        let noMultilingual = voices.filter { !$0.isMultilingual }
+        #expect(AzureVoiceInfo.defaultVoice(in: noMultilingual, appLocale: "zh-Hans")?.shortName == "zh-CN-XiaoxiaoNeural")
 
         // Without either: the first generally available zh-CN voice that can change speed.
         let noXiaoxiao = noMultilingual.filter { $0.shortName != "zh-CN-XiaoxiaoNeural" }
-        #expect(AzureVoiceInfo.defaultVoice(in: noXiaoxiao)?.shortName == "zh-CN-YunxiNeural")
+        #expect(AzureVoiceInfo.defaultVoice(in: noXiaoxiao, appLocale: "zh-CN")?.shortName == "zh-CN-YunxiNeural")
 
         // No zh-CN voice: the first that is not Fixed Speed. Never a Fixed Speed voice.
         let elsewhere = [
@@ -107,9 +118,9 @@ import Testing
             AzureVoiceInfo(shortName: "zh-CN-Bo:MAI-Voice-2", locale: "zh-CN", status: "GA"),
             AzureVoiceInfo(shortName: "en-US-AvaNeural", locale: "en-US", status: "Preview"),
         ]
-        #expect(AzureVoiceInfo.defaultVoice(in: elsewhere)?.shortName == "en-US-AvaNeural")
-        #expect(AzureVoiceInfo.defaultVoice(in: Array(elsewhere.prefix(2))) == nil)
-        #expect(AzureVoiceInfo.defaultVoice(in: []) == nil)
+        #expect(AzureVoiceInfo.defaultVoice(in: elsewhere, appLocale: "zh-CN")?.shortName == "en-US-AvaNeural")
+        #expect(AzureVoiceInfo.defaultVoice(in: Array(elsewhere.prefix(2)), appLocale: "zh-CN") == nil)
+        #expect(AzureVoiceInfo.defaultVoice(in: [], appLocale: "zh-CN") == nil)
     }
 
     @Test func theNameShownFollowsTheAppsLanguage() throws {
