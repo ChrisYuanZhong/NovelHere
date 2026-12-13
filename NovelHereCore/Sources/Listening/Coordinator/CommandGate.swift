@@ -93,4 +93,25 @@ struct ChapterReadUnderWay {
     var index: Int
     /// Publishes the read's wait; nil while nobody waits to hear anything because of it.
     var sign: Task<Void, Never>?
+    /// Who the read is for, which says what ends it besides the chapter and a command.
+    var waiter = ChapterReadWaiter.work
+    /// The read ended because nobody waited for it past its grace (`ChapterReadWaiter
+    /// .nobody`): its chapter is not known not to come.
+    var wasLetGo = false
+    /// Ends the read: the work that waits for it gets `.replacementsUnfinished`.
+    var cancel: @MainActor () -> Void
+}
+
+/// Who a chapter read inside the gate is for (`PlaybackCoordinator.readChapter`).
+enum ChapterReadWaiter {
+    /// Work inside the gate that needs the chapter: waited for until it comes or gives
+    /// way to a command.
+    case work
+    /// Only the reader showing the book (where its Play would start, `PlaybackCoordinator
+    /// .placeUnheard`): it also ends when that reader goes (`PlaybackCoordinator
+    /// .setReaderBook`).
+    case reader
+    /// Nobody (the place of a book just stopped, with no reader on it): it also ends once
+    /// it has lasted `PlaybackCoordinator.chapterReadGrace`.
+    case nobody
 }

@@ -25,6 +25,23 @@ import ListeningShared
 // read that asked as listening could only be made less urgent by ending it and asking
 // again, and the source, left without a request in between, started the chapter over:
 // with a rule that takes a minute, at every such change.)
+//
+// A read goes on only while planning asks for its chapter (the release check: with a rule
+// that does not end, a read nobody planned with kept a core busy while paused and after
+// Stop). What counts is the last round of a pass (`wantedChapters`): a chapter asked for
+// before the listener paused or stopped, in a round of the same pass, is not wanted by the
+// round that follows the new demand. A chapter asked for outside planning (the
+// coordinator's `chapterAudio(for:)`, the buffer level measured while playback wants no
+// audio) is waited for a grace and not wanted beyond it (`ChapterAsk.isPlanned`); and a read
+// that outlasts its grace while no pass runs is looked at by a pass at once
+// (`chapterReadIsOverdue`), which keeps it only if planning wants it.
+enum ChapterAsk {
+    /// False around a chapter asked for by something other than planning: it is waited
+    /// for, for a grace, but does not keep its read wanted. The tasks a read started there
+    /// creates inherit it, and so would the passes they ask for (a read that ends or is
+    /// overdue): every pass sets it for itself (`runPass`).
+    @TaskLocal static var isPlanned = true
+}
 extension SynthesisScheduler {
     typealias ChapterReadResult = Result<PreparedChapter, BookTextError>
 
@@ -54,7 +71,7 @@ extension SynthesisScheduler {
     ///
     /// `urgency`: `.readAhead` for the book being listened to, `.background` for a download.
     func chapterForPlanning(_ key: ChapterKey, urgency: ChapterUrgency) async -> ChapterReadResult? {
-        wantedChapters[key] = max(urgency, wantedChapters[key] ?? urgency)
+        if ChapterAsk.isPlanned { wantedChapters[key] = max(urgency, wantedChapters[key] ?? urgency) }
         if let read = readChapters.removeValue(forKey: key) { return read }
         if chapterReads[key] == nil { startChapterRead(key) }
         raiseChapterRead(key, to: urgency)
@@ -96,7 +113,7 @@ extension SynthesisScheduler {
         }
         let grace = Task {
             do { try await Task.sleep(for: patience) } catch { return }
-            self.chapterReadIsOverdue(id, of: key)
+            await self.chapterReadIsOverdue(id, of: key)
         }
         chapterReads[key] = ChapterRead(
             id: id, generation: textGeneration, task: task, grace: grace, urgency: .background)
@@ -118,18 +135,23 @@ extension SynthesisScheduler {
         await runPass()
     }
 
-    private func chapterReadIsOverdue(_ id: UInt64, of key: ChapterKey) {
+    private func chapterReadIsOverdue(_ id: UInt64, of key: ChapterKey) async {
         guard var read = chapterReads[key], read.id == id else { return }
         let waiters = read.waiters
         read.waiters = []
         read.isOverdue = true
         chapterReads[key] = read
         for waiter in waiters { waiter.resume(returning: nil) }
+        // Nobody waits here any more. A pass under way decides at its end whether the read
+        // goes on (`dropUnwantedChapterReads`); with none, one runs now, or a read that
+        // nothing planned (asked for outside a pass) would go on until the next event,
+        // which while paused may never come.
+        if !isPlanning { await runPass() }
     }
 
-    /// After a pass: a chapter still being read that the pass did not ask for is no longer
-    /// planned (the book was closed, the download canceled or forgotten), so its read is
-    /// canceled. That lets `BookTextSource` stop the matching for it (`BookTextError
+    /// After a pass: a chapter still being read that the pass's last round did not ask for
+    /// is no longer planned (the listener paused or stopped, the book was closed, the
+    /// download canceled or forgotten), so its read is canceled. That lets `BookTextSource` stop the matching for it (`BookTextError
     /// .replacementsUnfinished`): a rule that does not end would else keep its thread for a
     /// chapter nobody wants.
     ///

@@ -10,12 +10,16 @@ extension PlaybackCoordinator {
     /// After every piece of work in the gate: the sleep timer counting or held as what plays
     /// now says (decision 119), the demand when it changed, Now Playing when what it shows
     /// changed, the snapshot (both with the chapter's timing, read once).
-    func refreshOutputs() async {
+    ///
+    /// `endingListenerCommand`: this is the last of a command the listener waited for
+    /// (`waitedForByTheListener`): its snapshot is the one that takes back the sign of a
+    /// chapter it waited for (`publishSnapshot`).
+    func refreshOutputs(endingListenerCommand: Bool = false) async {
         await updateSleepTimerClock()
         await sendDemand(force: false)
         let timing = bookTiming()
         await publishNowPlaying(force: false, timing: timing)
-        publishSnapshot(timing: timing)
+        publishSnapshot(timing: timing, endingListenerCommand: endingListenerCommand)
     }
 
     // MARK: - Play state
@@ -228,18 +232,29 @@ extension PlaybackCoordinator {
 
     // MARK: - Snapshot
 
-    func publishSnapshot(timing: ChapterTime? = nil) {
+    /// The sign of a chapter waited for (`chapterWait`) goes with it. A sign shown for a
+    /// read that has ended stays in the snapshots made while a command of the listener's
+    /// about that book is given and not yet done (`readChapter`): work that ends ahead of
+    /// the command (the rule change whose read gave way to it) does not take it back, or
+    /// the players would say "Paused" with the error from before between "Applying
+    /// replacements…" and the command's result. The command's last snapshot
+    /// (`endingListenerCommand`) says what is true then, in one piece with its result.
+    func publishSnapshot(timing: ChapterTime? = nil, endingListenerCommand: Bool = false) {
         var snapshot = makeSnapshot(timing: timing)
         snapshot.chapterWait = chapterWait
+        if chapterWait == nil, !endingListenerCommand, let shown = currentSnapshot.chapterWait,
+           listenerCommands.contains(where: { ($0 ?? book?.bookID) == shown.bookID }) {
+            snapshot.chapterWait = shown
+        }
         guard snapshot != currentSnapshot else { return }
         currentSnapshot = snapshot
         snapshotBroadcaster.yield(snapshot)
     }
 
-    /// Tells the screens that the listener waits for a chapter, or no longer does
-    /// (`readChapter`). Only that part of the snapshot changes: the command is halfway
-    /// through its work, and the rest of what it changed so far is not shown before it is
-    /// done.
+    /// Tells the screens that the listener waits for a chapter (the sign of `readChapter`),
+    /// or no longer does (a read that ended with no command of the listener's under way).
+    /// Only that part of the snapshot changes: the work is halfway, and the rest of what it
+    /// changed so far is not shown before it is done.
     func publishChapterWait(_ wait: ChapterWait?) {
         chapterWait = wait
         guard currentSnapshot.chapterWait != wait else { return }
@@ -254,7 +269,7 @@ extension PlaybackCoordinator {
                 audibleSpeed: audibleSpeed, buffer: buffer, link: link, lastError: lastError, activeBookID: activeBookID)
         }
         let chapter = book.chapters[playhead.chapterIndex]
-        let highlight = chapter.flatMap { chapter -> HighlightedSentence? in
+        var highlight = chapter.flatMap { chapter -> HighlightedSentence? in
             guard chapter.sentences.indices.contains(playhead.sentenceIndex) else { return nil }
             let last = min(max(unitLastSentence, playhead.sentenceIndex), chapter.sentences.count - 1)
             return HighlightedSentence(
@@ -264,12 +279,22 @@ extension PlaybackCoordinator {
                 storedRange: chapter.storedRange(ofSentences: playhead.sentenceIndex..<last + 1))
         }
         let timing = timing ?? bookTiming()
+        if chapter != nil {
+            // What the next snapshots show of this place while its chapter is not held.
+            let shown = bookTiming()
+            shownPlace = ShownPlace(
+                bookID: book.bookID, playhead: playhead, sentence: highlight, text: playheadText(),
+                bookElapsed: shown.elapsed, bookDuration: shown.duration,
+                playedSeconds: playedSecondsInSentence, unitSeconds: playheadUnitSeconds())
+        } else {
+            highlight = heldShownPlace?.sentence
+        }
         return NowPlayingSnapshot(
             book: OpenBook(
                 bookID: book.bookID, title: book.outline.metadata.title, author: book.outline.metadata.author,
                 chapterCount: book.outline.chapters.count),
             chapterIndex: playhead.chapterIndex, chapterTitle: playheadChapterTitle, sentence: highlight,
-            sentenceText: NowPlayingLine.make(playheadText()), sentenceLine: lyricLine()?.text, state: playState, voice: voiceInUse, rate: currentRate,
+            sentenceText: NowPlayingLine.make(shownPlayheadText()), sentenceLine: lyricLine()?.text, state: playState, voice: voiceInUse, rate: currentRate,
             speedVoice: speedVoice, speeds: preferences.speeds, speedSupport: speedSupport,
             chapterElapsedSeconds: timing.elapsed, chapterDurationSeconds: timing.duration, audibleSpeed: audibleSpeed,
             buffer: buffer, link: link,
@@ -281,6 +306,20 @@ extension PlaybackCoordinator {
             lastError: lastError, source: playingSource, notice: notice, expiredNoticeID: expiredNoticeID,
             hasListeningPosition: book.hasListeningPosition,
             activeBookID: activeBookID)
+    }
+
+    /// `shownPlace` while it counts: the playhead is the one it was shown for, and its
+    /// chapter is not held.
+    var heldShownPlace: ShownPlace? {
+        guard let shown = shownPlace, let book, shown.bookID == book.bookID, shown.playhead == playhead,
+              book.chapters[playhead.chapterIndex] == nil else { return nil }
+        return shown
+    }
+
+    /// The text of the playhead's unit as the screens show it: `playheadText`, or what was
+    /// last shown of it while its chapter is not held (`ShownPlace`).
+    func shownPlayheadText() -> String? {
+        playheadText() ?? heldShownPlace?.text
     }
 
     /// The playhead chapter's title (the outline lists the chapters in index order).

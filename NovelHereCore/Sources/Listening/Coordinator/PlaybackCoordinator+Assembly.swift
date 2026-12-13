@@ -25,6 +25,12 @@ extension PlaybackCoordinator {
     /// Queues items from `assembly.next` until `JoinPolicy.itemsQueuedAhead` wait behind the
     /// one playing, or until something stops it (`fillOutcome` says what). Runs while
     /// playing and while paused within the grace window, so that a resume is instant.
+    ///
+    /// Paused, with no command of the listener's under way, it queues only from chapters
+    /// that are held: nobody waits to hear a chapter read ahead of a resume, and a chapter
+    /// has no time limit (decision 121), so that read would go on, for a rule that does not
+    /// end, for as long as the pause. The play that follows reads the chapter, and is waited
+    /// for.
     func fillQueue() async {
         guard let outline = book?.outline, !hasEnded,
               lifecycle.phase == .playing || lifecycle.phase.isPausedReady else {
@@ -45,6 +51,10 @@ extension PlaybackCoordinator {
             if assembly.titlePauseDue {
                 await queueTitlePause()
                 continue
+            }
+            guard book?.chapters[assembly.next.chapterIndex] != nil || listenerWaitsForChapters else {
+                fillOutcome = .notPlaying
+                return
             }
             // The chapter first: reading it may place assembly (`loadChapter`, decision 121).
             let chapter: PreparedChapter

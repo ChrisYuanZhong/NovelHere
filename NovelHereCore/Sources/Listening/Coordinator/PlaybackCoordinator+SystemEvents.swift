@@ -191,31 +191,47 @@ extension PlaybackCoordinator {
     private func receive(_ change: BookTextChange) async {
         // A book gone, open or not, takes its active listening progress (decision 91).
         if case .bookRemoved(let removed) = change { endActiveProgress(of: removed) }
+        // Under other rules, or as another text, a book's chapters may come where they
+        // did not (`booksHeldUp`).
+        switch change {
+        case .rulesChanged(let changed), .textChanged(let changed):
+            if let changed { booksHeldUp.remove(changed) } else { booksHeldUp = [] }
+        case .bookReplaced(let changed), .bookRemoved(let changed):
+            booksHeldUp.remove(changed)
+        }
         guard let bookID = book?.bookID else { return }
         switch change {
         case .rulesChanged(let changed):
             guard changed == nil || changed == bookID else { return }
-            // Sentence indices stay; the TTS text may not: the chapters in use are prepared
-            // again, and a sentence the on-device voice had nothing to say for is asked again.
-            let inUse = chaptersInUse
+            // Sentence indices stay; the TTS text may not: the chapters prepared under the
+            // old rules are let go, so that nothing of them is ever said, and a sentence the
+            // on-device voice had nothing to say for is asked again.
             let anchor = storedPosition(at: playhead)
             book?.chapters = [:]
             speech.rendered = [:]
             speech.nothingToSay = []
-            // Paused, nobody waits for these reads and they show no wait. Playing, they
-            // do (`listenerWaitsForChapters`): the read holds the gate, what is queued plays
-            // out behind it and nothing more is queued, so a rule that does not end is
-            // silence, and the players say why.
-            for chapter in inUse.sorted() where await preparedChapter(chapter) == nil {
-                // The read gave way to a command, which waits at the gate: the chapters
-                // left are not put in its way, each for its own grace. The queue reads a
-                // chapter again when playback needs it.
-                if gate.urgentWorkWaits { break }
+            // While the listener waits to hear something (`listenerWaitsForChapters`:
+            // playing, or a command of theirs given), the chapters in use are read again at
+            // once: the read holds the gate, what is queued plays out behind it and nothing
+            // more is queued, so a rule that does not end is silence, and the players say
+            // why. Otherwise (paused, stopped) nothing is read: nothing shown depends on
+            // the pronunciations (the players go on showing the place, `ShownPlace`), a
+            // chapter has no time limit, and a read nobody waits for would go on for as
+            // long as a rule that does not end. The play, the seek or the queue that needs
+            // a chapter next reads it, and so does playback that goes on by itself at the
+            // end of an interruption (`resumeAfterInterruption`).
+            if listenerWaitsForChapters {
+                await readChaptersInUse()
+            } else if let index = queue.firstIndex(where: { !$0.hasStarted && $0.chapterIndex != playhead.chapterIndex }) {
+                // What is queued of a later chapter goes back to assembly, which reads the
+                // chapter before it queues from it: no item then starts in a chapter that
+                // is not held, with no sentence to show and no place to write.
+                await truncateTail(from: index, resumingAt: resumeCursor(for: queue[index], at: index))
             }
-            // The playhead's chapter could not be read again: its stored place is kept, so
-            // that a change of the text that follows still knows where the playhead is
-            // (`HeldTextAnchor`, decision 121). Its index stays right: the sentences did not
-            // change.
+            // The playhead's chapter is not held again: its stored place is kept, so that
+            // what is written meanwhile, and a change of the text that follows, still know
+            // where the playhead is (`HeldTextAnchor`, decision 121). Its index stays right:
+            // the sentences did not change.
             if book?.chapters[playhead.chapterIndex] == nil, textAnchor == nil, let anchor {
                 heldTextAnchor = HeldTextAnchor(position: anchor, playhead: playhead, isPlaced: true)
             }
@@ -225,7 +241,7 @@ extension PlaybackCoordinator {
         case .bookReplaced(let replaced):
             guard replaced == bookID else { return }
             do {
-                try await performOpen(bookID: bookID, at: .resume, showsWait: listenerWaitsForChapters)
+                try await performOpen(bookID: bookID, at: .resume)
             } catch {
                 // The new text can't be served: nothing of the old text plays on. Paused
                 // with the reason, as when a chapter can't be read while playing.
@@ -238,6 +254,7 @@ extension PlaybackCoordinator {
                 book?.chapters = [:]
                 // A place in the text that was replaced is no place in the new one.
                 heldTextAnchor = nil
+                shownPlace = nil
             }
         case .bookRemoved(let removed):
             guard removed == bookID else { return }
@@ -287,8 +304,10 @@ extension PlaybackCoordinator {
         for index in inUse.sorted() {
             let chapter: PreparedChapter
             do {
-                // The wait shows while playing and not while paused, as after a change of
-                // pronunciations (`receive`).
+                // Read while paused or stopped too, unlike after a change of pronunciations
+                // (`receive`): what the players and the reader's highlight show is the text
+                // that changed. The wait shows only while the listener waits to hear
+                // something (`readChapter`).
                 chapter = try await loadChapter(index)
             } catch {
                 // A chapter only read ahead is asked for again when playback reaches it.
@@ -305,6 +324,9 @@ extension PlaybackCoordinator {
                 // place as it was (`storedPosition(at:)`).
                 await dropQueue()
                 self.book?.chapters = [:]
+                // The players go on showing the place (`ShownPlace`), but not the sentence's
+                // ranges: they were places in the text shown before the change.
+                shownPlace?.sentence = nil
                 if let anchor {
                     resetPlayback(at: playhead)
                     heldTextAnchor = HeldTextAnchor(position: anchor, playhead: playhead, isPlaced: false)

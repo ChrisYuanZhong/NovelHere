@@ -49,7 +49,11 @@ extension SynthesisScheduler {
         isPlanning = true
         repeat {
             passRequested = false
-            await planRound()
+            // What this round asks for is what planning wants now (`dropUnwantedChapterReads`).
+            wantedChapters = [:]
+            // A pass plans, whoever asked for it: also the task of a chapter read that was
+            // started for an ask outside planning, which carries that ask's `isPlanned`.
+            await ChapterAsk.$isPlanned.withValue(true) { await planRound() }
         } while passRequested
         isPlanning = false
         dropUnwantedChapterReads()
@@ -82,8 +86,14 @@ extension SynthesisScheduler {
     private func measureBufferIfStale() async {
         guard bufferIsStale else { return }
         bufferIsStale = false
-        guard let bookID = demand.bookID, !forgottenBooks.contains(bookID),
-              let chain = await loadChain(bookID: bookID) else { return }
+        guard let bookID = demand.bookID, !forgottenBooks.contains(bookID) else { return }
+        // While playback wants no audio, the chapters are waited for (a grace) but their
+        // reads are not kept for the level: nothing would be planned with them, and a
+        // chapter that a rule holds would be read for as long as the pause.
+        let chain = await ChapterAsk.$isPlanned.withValue(demand.activity.wantsAudio) {
+            await loadChain(bookID: bookID)
+        }
+        guard let chain else { return }
         publishLevel(of: chain)
     }
 

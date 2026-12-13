@@ -181,7 +181,8 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// before the change is not kept in `plans` after it (`sentences(of:)`, decision 121).
     var textGeneration: UInt64 = 0
     /// The chapters being read for planning, those read after a pass stopped waiting for
-    /// them, and the ones asked for since the last pass ended (`chapterForPlanning`).
+    /// them, and the ones the round of planning under way, or the last one, asked for
+    /// (`chapterForPlanning`, `runPass`).
     var chapterReads: [ChapterKey: ChapterRead] = [:]
     var readChapters: [ChapterKey: ChapterReadResult] = [:]
     var wantedChapters: [ChapterKey: ChapterUrgency] = [:]
@@ -421,8 +422,10 @@ public actor SynthesisScheduler: SynthesisScheduling {
         hub.subscribe()
     }
 
+    /// The chapter is waited for (a grace) but its read is not kept for this: playback's
+    /// passes keep the chapters they plan with (`ChapterAsk.isPlanned`).
     public func chapterAudio(for chapter: ChapterKey) async -> ChapterAudio? {
-        await chapterAudioSnapshot(chapter)
+        await ChapterAsk.$isPlanned.withValue(false) { await chapterAudioSnapshot(chapter) }
     }
 
     /// Stored audio of a book was removed outside the scheduler (requests-6 decision 50's

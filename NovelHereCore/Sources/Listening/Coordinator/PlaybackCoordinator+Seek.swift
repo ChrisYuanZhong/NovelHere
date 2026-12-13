@@ -13,9 +13,11 @@ extension PlaybackCoordinator {
     /// landed on.
     func performSeek(_ request: SeekRequest) async throws(PlaybackError) {
         guard book != nil else { throw .noBookOpen }
-        // A playhead a change of the text left counting in the old sentences is placed first
-        // (decision 121): the steps count from the sentence it is at.
-        await placeTextAnchorIfNeeded()
+        // The steps count from the playhead's sentence, so its chapter is read first when a
+        // change of the book's rules let go of it. That also places a playhead the change
+        // left counting in the old sentences (`placeTextAnchor(in:)`, decision 121). A
+        // chapter that still cannot be read leaves the playhead as it is.
+        _ = await preparedChapter(playhead.chapterIndex)
         // A book with no listening position sits where the reader is (decision 68, C13): a
         // step or a chapter button moves from the place read to, wherever the reader went
         // since the playhead was last put there.

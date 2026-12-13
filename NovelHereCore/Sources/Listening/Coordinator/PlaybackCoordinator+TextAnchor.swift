@@ -78,12 +78,4 @@ extension PlaybackCoordinator {
         resetPlayback(at: landing)
         keepTextAnchor(held.position, at: landing)
     }
-
-    /// Reads the playhead's chapter when the playhead still counts in sentences no longer
-    /// held, so that it is placed (`placeTextAnchor(in:)`) before a command counts from it.
-    /// A chapter that still cannot be read leaves it as it is.
-    func placeTextAnchorIfNeeded() async {
-        guard unplacedTextAnchor != nil else { return }
-        _ = await preparedChapter(playhead.chapterIndex)
-    }
 }

@@ -37,11 +37,25 @@ extension PlaybackCoordinator {
     }
 
     /// With one chapter end left, nothing past it stays queued.
+    ///
+    /// Nothing is read for it. While the playhead's chapter is not held (a change of
+    /// pronunciations while paused let go of it, `receive`), its end is not known as a
+    /// sentence count; but assembly has left the chapter, so everything of it up to its end
+    /// was queued or passed over, and assembly goes back to just behind the last sentence
+    /// of it that is queued (with none queued, behind the playhead's unit). The queue that
+    /// is filled next reads the chapter, passes over what is left again and finds its end
+    /// (`fillQueue`: `.chapterEndForSleep`). The chapter's start would have it said again.
     func applySleepChapterLimit() async {
         guard sleepTimer?.chapterEndsLeft == 1 else { return }
         let chapter = playhead.chapterIndex
-        let endOfChapter = AssemblyCursor(
-            next: SentencePosition(chapterIndex: chapter, sentenceIndex: book?.chapters[chapter]?.sentences.count ?? 0))
+        let end: Int
+        if let held = book?.chapters[chapter] {
+            end = held.sentences.count
+        } else {
+            let queued = queue.lazy.filter { $0.chapterIndex == chapter }.flatMap(\.sentences).map(\.sentenceIndex).max()
+            end = max(queued ?? unitLastSentence, unitLastSentence) + 1
+        }
+        let endOfChapter = AssemblyCursor(next: SentencePosition(chapterIndex: chapter, sentenceIndex: end))
         if let index = queue.firstIndex(where: { !$0.hasStarted && $0.chapterIndex != chapter }) {
             await truncateTail(from: index, resumingAt: endOfChapter)
         } else if assembly.next.chapterIndex != chapter {
@@ -124,6 +138,15 @@ extension PlaybackCoordinator {
 
     /// The last chapter of the timer has played out: paused, and a resume goes on with the
     /// next chapter (the position saved is its start).
+    ///
+    /// Paused first, then the next chapter is read to save where a resume goes on: the read
+    /// has no time limit (decision 121), and the timer must not go on saying Playing over
+    /// silence for as long as it takes. Nobody waits to hear anything from it, so it shows
+    /// no wait. If it does not come before a command of the listener's takes its place at
+    /// the gate, or is not read because the book's chapters did not come when last waited
+    /// for (`booksHeldUp`), the playhead stays on the chapter's last sentence, which the
+    /// pause saved: a play goes on with the next chapter all the same, since assembly stands
+    /// at this one's end.
     func fireSleepTimerAtChapterEnd() async {
         guard sleepTimer != nil else { return }
         sleepTimer = nil
@@ -135,13 +158,15 @@ extension PlaybackCoordinator {
             await beginEndOfBook()
             return
         }
-        // Read to save where a resume goes on, not to play. The pause comes after the read,
-        // so while it lasts the players say Playing over silence: the wait is shown.
+        await enterPausePath()
+        // What the timer did is said before the read, which may last.
+        await refreshOutputs()
+        // Read to save where a resume goes on, not to play.
+        if let bookID = book?.bookID, booksHeldUp.contains(bookID), book?.chapters[next] == nil { return }
         if await preparedChapter(next) != nil {
             resetPlayback(at: SentencePosition(chapterIndex: next, sentenceIndex: 0))
             submitPosition()
         }
-        await enterPausePath()
     }
 
     /// Nothing follows the last sentence of the book: stopped, paused the PLAN 7 way (the

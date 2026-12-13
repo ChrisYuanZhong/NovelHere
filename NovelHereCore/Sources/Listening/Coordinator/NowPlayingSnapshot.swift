@@ -246,8 +246,9 @@ public struct SleepTimerStatus: Sendable, Equatable {
 /// replacements and pronunciations, which have no time limit (decision 121). The screens say
 /// so, because the play state does not change until the chapter comes: a Play that waits
 /// would else look like a tap that did nothing. A chapter read while nobody waits to hear
-/// it (ahead while paused, again after a rule change while paused) is not one, until a
-/// command of the listener's waits for that read to get out of its way.
+/// it (again after a change of the text while paused, by the sleep timer once it has
+/// paused) is not one, until a command of the listener's about that book waits for that
+/// read to get out of its way.
 public struct ChapterWait: Sendable, Equatable {
     /// The book the chapter is of: the open book, or the one being opened.
     public var bookID: String
@@ -340,10 +341,10 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     /// (`ChapterWait`): the chapter an open, a play, a seek or a track step reads, or the
     /// one playback reads while playing (the next chapter, or its chapters again after a
     /// rule change); nil otherwise, also while a chapter is read that nobody waits for
-    /// (paused: the queue kept ready, a rule change), unless
-    /// such a command was given meanwhile. A screen shows it as it is, with no check of its
+    /// (paused: after a change of the text, for the sleep timer), unless such a command
+    /// about its book was given meanwhile. A screen shows it as it is, with no check of its
     /// own. Everything else in the snapshot is as it was before the read: a command has not
-    /// been carried out yet.
+    /// been carried out yet. It goes with the snapshot that says the command's result.
     public var chapterWait: ChapterWait?
 
     public init(

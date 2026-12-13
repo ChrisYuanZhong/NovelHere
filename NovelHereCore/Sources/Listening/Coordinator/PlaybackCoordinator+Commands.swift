@@ -233,7 +233,14 @@ extension PlaybackCoordinator {
     /// - Parameter forPlay: a play the system refused before (or during) the interruption
     ///   starts with it (`interruptedPlay`, a play that took over a resume's retries): its
     ///   wait is a command's, as `resumeAudio(isPlay:)` says.
+    ///
+    /// The chapters in use that are not held are read first: a change of pronunciations
+    /// during the interruption let go of them and read nothing, since nobody listened
+    /// (`receive`). Playback goes on now, so the listener waits for them as after a rule
+    /// saved while listening: what is queued plays out meanwhile, and the playhead does not
+    /// move into a chapter that is not held, with no sentence to show and no place to write.
     func resumeAfterInterruption(forPlay: Bool) async {
+        await readChaptersInUse()
         if await dropQueueIfStale(), ramp?.isRetune != true { ramp = .retune(anchor: playhead) }
         await resumeAudio(isPlay: forPlay)
     }
@@ -330,7 +337,8 @@ extension PlaybackCoordinator {
         guard book?.bookID == bookID else { return }
         // The sentence listening stopped at, for the reader's next Play (decision 118), in the
         // stored text: the place kept for a playhead a text change moved (decision 121).
-        let stoppedAt = book?.hasListeningPosition == true ? storedPosition(at: playhead)?.position : nil
+        let playheadPlace = storedPosition(at: playhead)?.position
+        let stoppedAt = book?.hasListeningPosition == true ? playheadPlace : nil
         await cancelFade()
         try? await perform(.stopListening)
         clearWaiting()
@@ -347,7 +355,13 @@ extension PlaybackCoordinator {
         book?.resumedAt = nil
         let progress = write ?? reading
         if let progress { readingPlace = (bookID, progress) }
-        if let start = await readerStart(stoppedAt: stoppedAt) ?? progress { await placeUnheard(at: start) }
+        if let start = await readerStart(stoppedAt: stoppedAt) ?? progress {
+            // Stopped is said before the book is put where its next play starts when that
+            // reads a chapter (`placeUnheard`), which the reader waits for and the Stop
+            // does not (with no reader on the book, the chapter's grace at most).
+            if book?.chapters[start.chapterIndex] == nil { await refreshOutputs() }
+            await placeUnheard(at: start, playheadPlace: playheadPlace, forNobody: true)
+        }
         armTimer()
         await sendDemand(force: true)
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
@@ -417,10 +431,49 @@ extension PlaybackCoordinator {
     /// the stored position `position` (decision 121), writing nothing (decision 68): Stop's
     /// reading progress, and where the reader's Play would start. A chapter that cannot be
     /// read leaves the playhead where it is.
-    func placeUnheard(at position: TextPosition) async {
-        guard let target = try? await sentence(atStored: position), target != playhead else {
-            return
+    ///
+    /// Nothing is heard for this: it only makes the players show where the next play
+    /// starts, and that play moves there itself (`unheardStart`). A chapter has no time
+    /// limit (decision 121), and a read nobody waits to hear anything from would go on for
+    /// as long as a rule that does not end, so a chapter that is not held is read for it
+    /// only when it has to be and may come:
+    /// - Not when the playhead is known to be at `position` already (`playheadPlace`, the
+    ///   stored place of the playhead where the caller knows it; else the place kept when a
+    ///   rule change let go of its chapter): the app's Stop of a book whose reading progress
+    ///   is where listening stopped.
+    /// - Inside a command the listener waits for (a seek), it is read as that command's.
+    /// - Not when a chapter of the book did not come the last time it was waited for, under
+    ///   the rules still in effect (`booksHeldUp`): the playhead stays where it is until the
+    ///   next play.
+    /// - Otherwise it is read, silently. While the reader shows the book the place is the
+    ///   reader's, and the read ends when the reader goes (`setReaderBook`).
+    /// - `forNobody` (the app's Stop) with no reader on the book: nobody waits for the
+    ///   place, so the chapter is waited for only for `chapterReadGrace`, as the scheduler
+    ///   waits for a chapter nothing plans with. A chapter comes in milliseconds unless its
+    ///   replacements take long; one that takes longer leaves the playhead where it is,
+    ///   and after Stop nothing of playback keeps a read running. Not a limit on anything
+    ///   the listener asked for: the next play reads the chapter for as long as it takes
+    ///   and starts there.
+    func placeUnheard(at position: TextPosition, playheadPlace: TextPosition? = nil, forNobody: Bool = false) async {
+        guard let book else { return }
+        let target: SentencePosition
+        if book.chapters[position.chapterIndex] != nil || listenerWaitsForChapters {
+            guard let found = try? await sentence(atStored: position) else { return }
+            target = found
+        } else {
+            guard (playheadPlace ?? storedPosition(at: playhead)?.position) != position,
+                  !booksHeldUp.contains(book.bookID),
+                  book.outline.chapters.indices.contains(position.chapterIndex),
+                  let chapter = try? await readChapter(
+                    bookID: book.bookID, index: position.chapterIndex,
+                    for: readerBookID == book.bookID ? .reader : forNobody ? .nobody : .work)
+            else { return }
+            self.book?.hold(chapter)
+            placeTextAnchor(in: chapter)
+            let index = chapter.sentenceIndex(containingStored: position.utf16Offset) ?? 0
+            target = SentencePosition(chapterIndex: position.chapterIndex, sentenceIndex: index)
         }
+        guard target != playhead else { return }
         if !queue.isEmpty { await dropQueue() }
         heldTextAnchor = nil
         resetPlayback(at: target)
@@ -489,16 +542,15 @@ extension PlaybackCoordinator {
     /// (`placeTextAnchor(in:)`, decision 121): a caller reads `playhead` and `assembly` after
     /// this, not before.
     ///
-    /// `showsWait`: whether a wait for the read is published (`readChapter`). Nil leaves it
-    /// to what the coordinator is doing (`listenerWaitsForChapters`), which is right for a
-    /// command's reads, the queue's, a rule change's and the sleep timer's look ahead; false
-    /// for a read the listener does not wait to hear anything from even while playing.
-    func loadChapter(_ index: Int, showsWait: Bool? = nil) async throws(PlaybackError) -> PreparedChapter {
+    /// The read has no time limit, and shows its wait when the listener waits to hear
+    /// something because of it (`readChapter`). Work the listener does not wait for decides
+    /// before it calls this whether its chapter is worth a read that may not end
+    /// (`fillQueue`, `receive`, `placeUnheard`).
+    func loadChapter(_ index: Int) async throws(PlaybackError) -> PreparedChapter {
         guard let book else { throw .noBookOpen }
         if let chapter = book.chapters[index] { return chapter }
         do throws(BookTextError) {
-            let chapter = try await readChapter(
-                bookID: book.bookID, index: index, showsWait: showsWait ?? listenerWaitsForChapters)
+            let chapter = try await readChapter(bookID: book.bookID, index: index)
             self.book?.hold(chapter)
             placeTextAnchor(in: chapter)
             return chapter
@@ -509,8 +561,8 @@ extension PlaybackCoordinator {
 
     /// `loadChapter` for assembly, which treats a chapter it cannot have as the end of what
     /// it can queue.
-    func preparedChapter(_ index: Int, showsWait: Bool? = nil) async -> PreparedChapter? {
-        try? await loadChapter(index, showsWait: showsWait)
+    func preparedChapter(_ index: Int) async -> PreparedChapter? {
+        try? await loadChapter(index)
     }
 
     /// Asks the scheduler for a chapter's audio as it is now (on open, seek and chapter
@@ -519,6 +571,16 @@ extension PlaybackCoordinator {
         guard let bookID = book?.bookID else { return }
         if let audio = await dependencies.scheduler.chapterAudio(for: ChapterKey(bookID: bookID, chapterIndex: chapter)) {
             book?.accept(audio)
+        }
+    }
+
+    /// Reads each chapter in use that is not held, for playback that goes on (a rule saved
+    /// while listening, the end of an interruption). A read that gave way to a command,
+    /// which waits at the gate, is not followed by the chapters left, each for its own
+    /// grace: the queue reads a chapter again when playback needs it.
+    func readChaptersInUse() async {
+        for chapter in chaptersInUse.sorted() where await preparedChapter(chapter) == nil {
+            if gate.urgentWorkWaits { break }
         }
     }
 

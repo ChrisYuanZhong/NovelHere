@@ -148,7 +148,12 @@ public final class PlaybackCoordinator {
     let dependencies: Dependencies
     var preferences: ListeningPreferences
 
-    // MARK: State. Changed only by work inside `gate`.
+    // MARK: State. Changed only by work inside `gate`, with these exceptions, each changed
+    // on the main actor at the moment it is given, whatever holds the gate then:
+    // `listenerCommands` (a command counts from when it is given, `waitedForByTheListener`),
+    // the sign of `readUnderWay` (started for a command given while the read is under way)
+    // and the end of a read that is only for the reader (`setReaderBook`) or for nobody
+    // (after its grace, `readChapter`), and what the reader hands in (`readingPlace`, `readerBookID`, `readerPlayStart`).
 
     let gate = CommandGate()
     /// How long a chapter read inside the gate lasts before it gives way to a command
@@ -168,12 +173,25 @@ public final class PlaybackCoordinator {
     /// The commands of the listener that lead to something heard or to another place (an
     /// open, a play, a seek, a track step; `command`, `handle`) given and not yet carried
     /// out, counted from the moment they are given and not from their turn at the gate: the
-    /// listener waits for every chapter read until then (`listenerWaitsForChapters`), also
-    /// for one that work ahead of the command reads.
-    var listenerCommands = 0
+    /// listener waits for every chapter of the command's book read until then
+    /// (`listenerWaits(forBook:)`), also for one that work ahead of the command reads. Each
+    /// is the book it is about: the book an open names, nil for the book that is open when
+    /// the chapter is read (a play, a seek, a track step).
+    var listenerCommands: [String?] = []
     /// The chapter read that work inside the gate waits for now, with the task that
     /// publishes its wait once it has one (`readChapter`, `showWaitForReadUnderWay`).
     var readUnderWay: ChapterReadUnderWay?
+    /// What the screens were last shown of the playhead's chapter, for as long as the
+    /// playhead stays there and the chapter is not held (`ShownPlace`).
+    var shownPlace: ShownPlace?
+    /// The books a chapter of which did not come the last time it was waited for (the read
+    /// gave way to a command, or ended with the reader it was for; not one let go after its
+    /// grace because nobody waited for it, `ChapterReadWaiter.nobody`), under the rules still in
+    /// effect: until a chapter of the book comes or its rules change, nothing reads one
+    /// that nobody waits to hear anything from (`placeUnheard`, the sleep timer's look
+    /// ahead). It is what tells a rule that does not end from a chapter that is merely not
+    /// held, without a time limit of the coordinator's own.
+    var booksHeldUp: Set<String> = []
     let positionWriter: PositionWriter
     let snapshotBroadcaster = StreamBroadcaster<NowPlayingSnapshot>(replay: .latest, buffering: .newest)
     var currentSnapshot = NowPlayingSnapshot.idle
@@ -382,7 +400,9 @@ public final class PlaybackCoordinator {
     /// Opens a book paused at `start` (PLAN 7: opening never autoplays). Replaces the book
     /// that was open, after saving its position.
     public func open(bookID: String, at start: OpenPosition = .resume) async throws(PlaybackError) {
-        try await command { () async throws(PlaybackError) in try await self.performOpen(bookID: bookID, at: start) }
+        try await command(about: bookID) { () async throws(PlaybackError) in
+            try await self.performOpen(bookID: bookID, at: start)
+        }
     }
 
     /// Where the reader is in a book: its reading progress (requests-5 decision 38,
@@ -421,9 +441,13 @@ public final class PlaybackCoordinator {
     /// players' Stop over the reader does (decision 91); with no reader on it, the reading
     /// progress written at the end replaces a place left from before the reader closed. The
     /// reader's Play start of another book goes (`setReaderPlayStart`).
+    ///
+    /// A chapter read under way only to put the open book where that reader's Play would
+    /// start (`placeUnheard`) ends with the reader: nobody waits for it any more.
     public func setReaderBook(_ bookID: String?) {
         readerBookID = bookID
         if readerPlayStart?.bookID != bookID { readerPlayStart = nil }
+        if let read = readUnderWay, read.waiter == .reader, read.bookID != bookID { read.cancel() }
     }
 
     /// The reader's last place in `bookID` (`setReadingPlace`), nil for another book. In the
@@ -448,7 +472,8 @@ public final class PlaybackCoordinator {
 
     /// Stop in the app (requests-10b/10c, decision 68): when `bookID` is the open book, it
     /// stops (the renderer, the session, Now Playing and the sleep timer go) and stays open
-    /// with no listening position, its playhead at the reading progress; in any case the
+    /// with no listening position, its playhead at the reading progress (`placeUnheard`
+    /// says when that needs a chapter nobody waits for); in any case the
     /// book's listening position is deleted and its reading position written as
     /// `StopReadingPlace` decides (`readerPlace`: the reader's reading progress when a reader
     /// shows the book, in the stored text, decision 121), in one transaction. Everything is read and decided inside the gate,
@@ -656,19 +681,24 @@ public final class PlaybackCoordinator {
 
     /// A system event or remote command from the app (PLAN 7).
     public func handle(_ event: SystemEvent) async {
+        // A play or a step from the lock screen is waited for as the app's own is
+        // (`command`); Pause, Stop and a speed read nothing the listener waits for, and
+        // neither does a command that will be ignored (`RemoteGate`).
+        let isWaitedFor: Bool
+        if case .remoteCommand(let remote) = event, remote.readsWhatTheListenerWaitsFor {
+            isWaitedFor = RemoteGate.accepts(remote, isPlaceholder: book != nil && !isOpenBookActive)
+        } else {
+            isWaitedFor = false
+        }
         let handle = {
             await self.shielded(urgent: event.overtakesChapterReads) {
                 await self.noteActivity()
                 await self.performHandle(event)
-                await self.refreshOutputs()
+                await self.refreshOutputs(endingListenerCommand: isWaitedFor)
             }
         }
-        // A play or a step from the lock screen is waited for as the app's own is
-        // (`command`); Pause, Stop and a speed read nothing the listener waits for, and
-        // neither does a command that will be ignored (`RemoteGate`).
-        if case .remoteCommand(let remote) = event, remote.readsWhatTheListenerWaitsFor,
-           RemoteGate.accepts(remote, isPlaceholder: book != nil && !isOpenBookActive) {
-            await waitedForByTheListener(handle)
+        if isWaitedFor {
+            await waitedForByTheListener(about: nil, handle)
         } else {
             await handle()
         }
@@ -712,13 +742,26 @@ public final class PlaybackCoordinator {
     /// the command is carried out. Read in a task of its own: the command's shield keeps
     /// cancellation from this one, and it is that task the gate cancels.
     ///
-    /// A wait that can be noticed is published (`NowPlayingSnapshot.chapterWait`) when
-    /// `showsWait`: when the listener waits to hear something because of this read
-    /// (`listenerWaitsForChapters`). A read nobody waits for stays silent, or a paused player
-    /// would say "Loading" for a chapter read ahead. It gets its sign when somebody starts
+    /// A wait that can be noticed is published (`NowPlayingSnapshot.chapterWait`) when the
+    /// listener waits to hear something because of this read (`listenerWaits(forBook:)`). A
+    /// read nobody waits for stays silent, or a paused player would say "Loading" for a
+    /// chapter read again after a change of the text. It gets its sign when somebody starts
     /// to wait for it: a Play given while it is under way waits at the gate for this read to
     /// end or give way (`waitedForByTheListener`).
-    func readChapter(bookID: String, index: Int, showsWait: Bool) async throws(BookTextError) -> PreparedChapter {
+    ///
+    /// When the read ends while a command of the listener is given and not yet done, the
+    /// sign is not taken back by itself: between the read and the command's result the
+    /// snapshot would say that nothing is waited for, with the state and the error from
+    /// before the command. The command's own snapshot takes it back (`publishSnapshot`).
+    ///
+    /// `waiter`: who the read is for when the listener does not wait to hear something
+    /// because of it (`ChapterReadWaiter`): one only for the reader showing the book ends
+    /// when it goes, and one for nobody ends once it has lasted `chapterReadGrace` (nothing
+    /// the listener asked for is given up with it: the place of a book just stopped). A
+    /// command of the listener given meanwhile makes either a read that is waited for.
+    func readChapter(
+        bookID: String, index: Int, for waiter: ChapterReadWaiter = .work
+    ) async throws(BookTextError) -> PreparedChapter {
         let source = dependencies.bookText
         let read = Task { () -> Result<PreparedChapter, BookTextError> in
             do throws(BookTextError) {
@@ -729,26 +772,63 @@ public final class PlaybackCoordinator {
                 return .failure(error)
             }
         }
-        readUnderWay = ChapterReadUnderWay(bookID: bookID, index: index)
-        if showsWait { showWaitForReadUnderWay() }
+        let waited = listenerWaits(forBook: bookID)
+        readUnderWay = ChapterReadUnderWay(
+            bookID: bookID, index: index, waiter: waited ? .work : waiter, cancel: { read.cancel() })
+        if waited { showWaitForReadUnderWay() }
+        var lettingGo: Task<Void, Never>?
+        if readUnderWay?.waiter == .nobody {
+            let grace = chapterReadGrace
+            lettingGo = Task { [weak self] in
+                do { try await Task.sleep(for: grace) } catch { return }
+                // Still for nobody: no command of the listener was given meanwhile.
+                guard !Task.isCancelled, let self, self.readUnderWay?.waiter == .nobody else { return }
+                self.readUnderWay?.wasLetGo = true
+                read.cancel()
+            }
+        }
         defer {
+            lettingGo?.cancel()
             readUnderWay?.sign?.cancel()
             readUnderWay = nil
-            publishChapterWait(nil)
+            if listenerCommands.isEmpty {
+                publishChapterWait(nil)
+            } else {
+                chapterWait = nil
+            }
         }
-        return try await gate.value(of: read, givingWayAfter: chapterReadGrace).get()
+        let result = await gate.value(of: read, givingWayAfter: chapterReadGrace)
+        switch result {
+        case .success: booksHeldUp.remove(bookID)
+        // Let go after its grace, the chapter is not known not to come: the reader's rest
+        // may still read it, for as long as the reader shows the book.
+        case .failure(.replacementsUnfinished): if readUnderWay?.wasLetGo != true { booksHeldUp.insert(bookID) }
+        case .failure: break
+        }
+        return try result.get()
     }
 
     /// Starts the sign of the chapter read under way, unless it has one. The play state
     /// stays as it was until the chapter comes, so the snapshot says that a chapter is
     /// waited for, and after a while that the wait is long: no limit on the wait, only a
-    /// sign of it. The delays count from here: from when somebody began to wait.
+    /// sign of it. The delays count from here: from when somebody began to wait. A read
+    /// somebody waits to hear something from is no longer the reader's alone, or nobody's.
     func showWaitForReadUnderWay() {
         guard let read = readUnderWay, read.sign == nil else { return }
+        readUnderWay?.waiter = .work
         let shownAfter = chapterWaitShownAfter
         let longAfter = chapterWaitLongAfter
+        var steps = [(shownAfter, false), (longAfter - shownAfter, true)]
+        // The sign of this chapter is still shown from a read that ended for the command
+        // that reads it now (`publishSnapshot`): to the listener it is one wait, and it
+        // goes on as it stands instead of starting over as a short one.
+        if chapterWait == nil, let shown = currentSnapshot.chapterWait, shown.bookID == read.bookID,
+           shown.chapterIndex == read.index {
+            chapterWait = shown
+            steps = shown.isLong ? [] : [(longAfter - shownAfter, true)]
+        }
         readUnderWay?.sign = Task { [weak self] in
-            for (delay, isLong) in [(shownAfter, false), (longAfter - shownAfter, true)] {
+            for (delay, isLong) in steps {
                 do { try await Task.sleep(for: delay) } catch { return }
                 // The chapter may have come as the sleep ended: its sign must not outlive it.
                 guard !Task.isCancelled else { return }
@@ -757,27 +837,47 @@ public final class PlaybackCoordinator {
         }
     }
 
-    /// Whether the listener waits to hear something because of a chapter read now, so that
-    /// the read's wait is worth a sign (`readChapter`): while a command that opens, plays or
-    /// moves is given and not yet done, and while playing, where a chapter that does not
-    /// come is silence soon, whatever reads it then (the queue, or a rule saved while
-    /// listening, whose read holds the queue's work up until it ends). Not while paused with
-    /// no such command (the queue kept ready for a resume, a rule saved while paused).
+    /// Whether the listener waits to hear something because of a read of a chapter of
+    /// `bookID` now, so that the read is made without a limit and its wait is worth a sign
+    /// (`readChapter`): while a command that opens, plays or moves in that book is given and
+    /// not yet done, and while that book plays, where a chapter that does not come is
+    /// silence soon, whatever reads it then (the queue, or a rule saved while listening,
+    /// whose read holds the queue's work up until it ends). Not while paused or stopped with
+    /// no such command, and not for a command about another book: the open of another book
+    /// does not wait for a chapter of this one.
+    func listenerWaits(forBook bookID: String) -> Bool {
+        let openBook = book?.bookID
+        if lifecycle.phase == .playing, openBook == bookID { return true }
+        return listenerCommands.contains { ($0 ?? openBook) == bookID }
+    }
+
+    /// `listenerWaits(forBook:)` for the open book.
     var listenerWaitsForChapters: Bool {
-        listenerCommands > 0 || lifecycle.phase == .playing
+        guard let bookID = book?.bookID else { return false }
+        return listenerWaits(forBook: bookID)
     }
 
     /// Runs `work` as a command the listener waits for the chapters of (`listenerCommands`),
-    /// from before its turn at the gate. A chapter read under way then, which nobody waited
-    /// for (read ahead while paused, read again after a rule change), is in this command's
-    /// way for as long as it takes to give way (`CommandGate`): it shows its wait from now
-    /// on, or the tap would look as if it did nothing.
+    /// from before its turn at the gate. A chapter of its book read under way then, which
+    /// nobody waited for (read again after a change of the text while paused, read for the
+    /// sleep timer), is in this command's way for as long as it takes to give way
+    /// (`CommandGate`): it shows its wait from now on, or the tap would look as if it did
+    /// nothing. A read of another book's chapter is not what this command waits for: it
+    /// gets no sign (the open of a book during a read of the one open before).
+    ///
+    /// `bookID`: the book the command is about; nil for the open book.
+    ///
+    /// However the command ends, no wait is left shown that is not there (`readChapter`
+    /// leaves taking the sign back to the command's snapshot).
     func waitedForByTheListener<Value, Failure: Error>(
-        _ work: () async throws(Failure) -> Value
+        about bookID: String?, _ work: () async throws(Failure) -> Value
     ) async throws(Failure) -> Value {
-        listenerCommands += 1
-        defer { listenerCommands -= 1 }
-        showWaitForReadUnderWay()
+        listenerCommands.append(bookID)
+        defer {
+            if let index = listenerCommands.firstIndex(of: bookID) { listenerCommands.remove(at: index) }
+            if listenerCommands.isEmpty, currentSnapshot.chapterWait != chapterWait { publishChapterWait(chapterWait) }
+        }
+        if let read = readUnderWay, read.bookID == bookID ?? book?.bookID { showWaitForReadUnderWay() }
         return try await work()
     }
 
@@ -792,21 +892,24 @@ public final class PlaybackCoordinator {
     /// is waited for with a sign, and so is one read ahead of them while they wait for
     /// their turn (`waitedForByTheListener`). The others (`infallibleCommand`: Pause, Stop,
     /// a speed, the sleep timer) put no sign over a paused player.
+    ///
+    /// `bookID`: the book the command is about (an open's); nil for the open book.
     func command<Value>(
-        endsActivationRetry: Bool = true, _ body: () async throws(PlaybackError) -> Value
+        about bookID: String? = nil, endsActivationRetry: Bool = true,
+        _ body: () async throws(PlaybackError) -> Value
     ) async throws(PlaybackError) -> Value {
-        try await waitedForByTheListener { () async throws(PlaybackError) -> Value in
+        try await waitedForByTheListener(about: bookID) { () async throws(PlaybackError) -> Value in
             try await shielded { () async throws(PlaybackError) -> Value in
                 await noteActivity()
                 if endsActivationRetry { await cancelActivationRetry() }
                 do throws(PlaybackError) {
                     let value = try await body()
                     lastError = nil
-                    await refreshOutputs()
+                    await refreshOutputs(endingListenerCommand: true)
                     return value
                 } catch {
                     lastError = error
-                    await refreshOutputs()
+                    await refreshOutputs(endingListenerCommand: true)
                     throw error
                 }
             }
@@ -986,6 +1089,33 @@ enum FillOutcome: Equatable {
     case bookEnd
     /// The book's text cannot be served: why (`loadChapter`), as `lastError` says it.
     case textUnavailable(PlaybackError)
+}
+
+/// What the snapshot and Now Playing last showed of the playhead's chapter while it was
+/// held: the sentence, its text and the chapter's times (`PlaybackCoordinator.shownPlace`).
+///
+/// A change of the book's rules lets go of the chapters prepared under the old ones, and
+/// the chapter may not come again for as long as a rule takes (decision 121: no limit).
+/// Nothing of the old chapter is played, but the listener is still at the same place: the
+/// players go on showing it, as PLAN 6.10 says (only the wait changes while a chapter is
+/// waited for), until the chapter is held again or the playhead moves.
+struct ShownPlace {
+    var bookID: String
+    var playhead: SentencePosition
+    /// Nil once the shown text changed: its ranges were places in the text shown before.
+    var sentence: HighlightedSentence?
+    var text: String?
+    /// In book time (`PlaybackCoordinator.bookTiming`), which does not depend on the speed:
+    /// a speed set while the chapter is not held leaves the place and the chapter's length
+    /// as they were shown, and the listening time left follows the new speed
+    /// (`chapterTiming`).
+    var bookElapsed: TimeInterval
+    var bookDuration: TimeInterval?
+    /// How far into the playhead's unit the voice was, and the unit's length, in the
+    /// listening seconds of then (`playedSecondsInSentence`, `playheadUnitSeconds`): the
+    /// lyric line shown goes by their ratio (`lyricLine`).
+    var playedSeconds: TimeInterval
+    var unitSeconds: TimeInterval
 }
 
 /// Listening seconds played since the last seek, cold start or voice switch

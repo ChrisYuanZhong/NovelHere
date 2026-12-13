@@ -48,9 +48,10 @@ extension PlaybackCoordinator {
     }
 
     /// The text of the sentence being read, or that play will start at: the highlighted
-    /// unit (PLAN 6.4 rule 3) of the display text. Nil when no book is open.
+    /// unit (PLAN 6.4 rule 3) of the display text, as the players show it
+    /// (`shownPlayheadText`). Nil when no book is open.
     public func currentSentenceText() async -> String? {
-        await shielded { self.playheadText() }
+        await shielded { self.shownPlayheadText() }
     }
 
     // MARK: - Inside the gate

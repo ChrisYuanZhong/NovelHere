@@ -282,7 +282,14 @@ extension PlaybackCoordinator {
         lastError = nil
         switch retry.purpose {
         case .resume: await resumeAfterInterruption(forPlay: retry.play != nil)
-        case .play: await resumeAudio(isPlay: true)
+        case .play:
+            // A change of pronunciations saved while the play was retried let go of the
+            // chapters and read nothing, since nobody listened then (`receive`). Playback
+            // goes on now, as at an interruption's end (`resumeAfterInterruption`): the
+            // chapters in use are read first, waited for with the sign, so that what is
+            // queued does not play with the playhead in a chapter that is not held.
+            await readChaptersInUse()
+            await resumeAudio(isPlay: true)
         }
         if retry.play != nil { await carryOutRefusedPlay() }
         retry.play?.outcome.finish(.success(playStart))

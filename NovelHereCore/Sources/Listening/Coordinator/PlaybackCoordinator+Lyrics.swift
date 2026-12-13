@@ -15,13 +15,24 @@ extension PlaybackCoordinator {
         var nextLineStart: TimeInterval?
     }
 
-    /// The line of the playhead's unit (`playheadText`) the voice is in, from
+    /// The line of the playhead's unit (`shownPlayheadText`) the voice is in, from
     /// `playedSecondsInSentence` as last read. Nil when there is no text.
+    ///
+    /// While the playhead's chapter is not held and nothing playing says how long the unit
+    /// is, the line that was shown (`ShownPlace`: how far into the unit the voice was), as
+    /// the time shown is the one of then; nothing is due in it.
     func lyricLine() -> LyricLine? {
-        guard let text = NowPlayingLine.make(playheadText()) else { return nil }
+        guard let text = NowPlayingLine.make(shownPlayheadText()) else { return nil }
         let width = min(max(preferences.lyricLineWidth, LyricLines.widths.lowerBound), LyricLines.widths.upperBound)
         let lines = LyricLines.split(text, width: width)
-        let unit = playheadUnitSeconds()
+        var unit = playheadUnitSeconds()
+        var played = playedSecondsInSentence
+        var isLive = true
+        if unit <= 0, let shown = heldShownPlace {
+            unit = shown.unitSeconds
+            played = shown.playedSeconds
+            isLive = false
+        }
         guard lines.count > 1, unit > 0 else { return LyricLine(text: lines.first ?? text, nextLineStart: nil) }
         let total = Double(lines.reduce(0) { $0 + $1.count })
         var before = 0
@@ -31,7 +42,7 @@ extension PlaybackCoordinator {
             let end = unit * Double(before) / total
             // A position read a hair before the next line's start counts as there, as a
             // boundary does (`minimumBoundaryWait`).
-            if playedSecondsInSentence + Self.minimumBoundaryWait < end { return LyricLine(text: line, nextLineStart: end) }
+            if played + Self.minimumBoundaryWait < end { return LyricLine(text: line, nextLineStart: isLive ? end : nil) }
         }
         return LyricLine(text: lines[lines.count - 1], nextLineStart: nil)
     }

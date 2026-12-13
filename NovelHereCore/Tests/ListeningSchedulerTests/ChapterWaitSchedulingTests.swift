@@ -73,6 +73,131 @@ import Testing
         #expect(harness.requests.isEmpty)
     }
 
+    /// The listener pauses, or stops with the book still open (the release check: a core
+    /// stayed busy while paused and after Stop): planning wants no chapter of it any more,
+    /// and the read is canceled.
+    @Test(.timeLimit(.minutes(1)), arguments: [ListeningActivity.paused, .idle])
+    func aChapterIsLetGoWhenTheListenerPausesOrStops(_ activity: ListeningActivity) async throws {
+        let harness = try await Self.waiting()
+        defer { harness.removeFiles() }
+        #expect(harness.text.heldChapterCalls == 2)
+
+        await harness.listen(activity, at: 0, rate: 1.5)
+        await harness.settle()
+        await Self.waitUntil { harness.text.heldChapterCalls == 0 }
+        #expect(harness.text.heldChapterCalls == 0)
+        #expect(await harness.scheduler.chapterReads.isEmpty)
+    }
+
+    /// The pause arrives while the pass that asked for the chapter still waits for it: the
+    /// round that follows the new demand asks for nothing, and what the round before it
+    /// asked for does not keep the read (it did, and while paused no later pass came to
+    /// end it).
+    @Test(.timeLimit(.minutes(1))) func aChapterAskedForBeforeAPauseInTheSamePassIsLetGo() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        // Long enough that the pause below arrives inside it on a loaded host too.
+        await harness.scheduler.setChapterReadGrace(.seconds(3))
+        harness.text.holdChapters(ofBook: TestBook.id)
+        await harness.start()
+        let since = harness.clock.now()
+        // The pass that reads the chapter is the demand's, or the one after the path report.
+        let listening = Task { await harness.listen(.waitingForNetwork(since: since), at: 0, rate: 1.5) }
+        for _ in 0..<60 where harness.text.heldChapterCalls == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        var advancing: Task<Void, Never>?
+        if harness.text.heldChapterCalls == 0 {
+            await listening.value
+            advancing = Task { await harness.advance(by: 0.6) }
+            await Self.waitUntil { harness.text.heldChapterCalls > 0 }
+        }
+        #expect(await harness.scheduler.isPlanning)
+        await harness.listen(.paused, at: 0, rate: 1.5)
+        await listening.value
+        await advancing?.value
+        // The pass has ended (past the grace), and no other follows by itself: the read
+        // is let go with nothing else done.
+        #expect(await !harness.scheduler.isPlanning)
+        await Self.waitUntil { harness.text.heldChapterCalls == 0 }
+        #expect(harness.text.heldChapterCalls == 0)
+        #expect(await harness.scheduler.chapterReads.isEmpty)
+    }
+
+    /// Paused at a new place, the buffer level is measured, which reads the chapter: it is
+    /// waited for, for the grace, and then let go. Nothing is planned with it while paused,
+    /// and it was read for as long as the pause.
+    @Test(.timeLimit(.minutes(1))) func theBufferLevelMeasuredWhilePausedKeepsNoRead() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.scheduler.setChapterReadGrace(Self.grace)
+        await harness.start()
+        await harness.advance(by: 0.6)
+        harness.text.holdChapters(ofBook: TestBook.id)
+        // One pass, and no other after it.
+        await harness.listen(.paused, at: 0, rate: 1.5)
+        #expect(!harness.text.leftChapterUrgencies.isEmpty || harness.text.heldChapterCalls > 0)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(harness.text.heldChapterCalls == 0)
+        #expect(await harness.scheduler.chapterReads.isEmpty)
+    }
+
+    /// The coordinator asks for a chapter's audio outside a pass (`chapterAudio(for:)`): the
+    /// answer waits for the chapter, for the grace, and the read does not outlast it when
+    /// no pass plans with the chapter (it did until the pass after next, which while
+    /// paused may never come).
+    @Test(.timeLimit(.minutes(1))) func aChapterAskedForOutsidePlanningKeepsNoRead() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.scheduler.setChapterReadGrace(Self.grace)
+        await harness.start()
+        await harness.listen(.paused, at: 0, rate: 1.5)
+        await harness.advance(by: 0.6)
+        await harness.settle()
+        #expect(await harness.scheduler.chapterReads.isEmpty)
+
+        harness.text.holdChapters(ofBook: TestBook.id)
+        let audio = await harness.scheduler.chapterAudio(for: ChapterKey(bookID: TestBook.id, chapterIndex: 3))
+        #expect(audio == nil)
+        #expect(!harness.text.leftChapterUrgencies.isEmpty || harness.text.heldChapterCalls > 0)
+        try await Task.sleep(for: .milliseconds(200))
+        await harness.settle()
+        #expect(harness.text.heldChapterCalls == 0)
+        #expect(await harness.scheduler.chapterReads.isEmpty)
+    }
+
+    /// A read started for an ask outside planning ends, or outlasts its grace, in a task
+    /// that carries that ask's mark (`ChapterAsk.isPlanned` is a task-local, and the read's
+    /// tasks inherit it). The pass it asks for plans all the same: it keeps the chapters it
+    /// plans with (review: it kept none, and canceled every chapter being read, a
+    /// download's that had been matching for a minute included).
+    @Test(.timeLimit(.minutes(1))) func aPassAskedForByAnUnplannedReadKeepsWhatItPlansWith() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.scheduler.setChapterReadGrace(Self.grace)
+        await harness.start()
+        await harness.advance(by: 0.6)
+        let end = try await harness.position(after: 40)
+        harness.text.holdChapters(ofBook: TestBook.id)
+
+        // A download's chapter, overdue and kept by the passes that plan with it.
+        await harness.setDownload(harness.downloadDemand(end: end))
+        await Self.waitUntil { harness.text.heldChapterCalls == 1 }
+        try await Task.sleep(for: Self.grace * 3)
+        await harness.settle()
+        #expect(harness.text.heldChapterUrgencies == [.background])
+        #expect(harness.text.leftChapterUrgencies.isEmpty)
+
+        // Another chapter is asked for outside planning: its read outlasts the grace and
+        // asks for a pass, which lets go of that read and of nothing else.
+        let audio = await harness.scheduler.chapterAudio(for: ChapterKey(bookID: TestBook.id, chapterIndex: 3))
+        #expect(audio == nil)
+        // (Its read, and the request beside it that said how urgent the ask was.)
+        await Self.waitUntil { harness.text.leftChapterUrgencies.count == 2 }
+        await harness.settle()
+        #expect(harness.text.leftChapterUrgencies.sorted() == [.background, .readAhead])
+        #expect(harness.text.heldChapterUrgencies == [.background])
+        #expect(await harness.scheduler.chapterReads.keys.map(\.chapterIndex) == [0])
+    }
+
     /// The scheduler says who waits for each chapter it reads (`ChapterUrgency`), which is
     /// what lets the library give a download's chapter's place to the one listening needs:
     /// a download reads as `.background`, listening as `.readAhead`. The read itself always

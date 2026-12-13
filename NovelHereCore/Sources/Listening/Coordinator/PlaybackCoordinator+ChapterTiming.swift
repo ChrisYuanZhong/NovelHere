@@ -33,9 +33,19 @@ extension PlaybackCoordinator {
     /// Listening seconds of the playhead's chapter at the current speed: heard so far and in
     /// all (design-2 §1.7: the audio is made at the speed, so nothing divides by it). Stored
     /// audio of the current voices says how long a sentence is where there is some;
-    /// elsewhere its characters at the default pace at the speed.
+    /// elsewhere its characters at the default pace at the speed. While the playhead's
+    /// chapter is not held (let go at a change of the book's rules and not read again yet),
+    /// the times last shown of this place (`ShownPlace`): the listener is where they were.
+    /// Those are kept in book time, so they are listening time at the speed heard now, not
+    /// at the speed they were shown at.
     func chapterTiming() -> ChapterTime {
-        guard let starts = playheadTimeline()?.starts else { return (0, nil) }
+        guard let starts = playheadTimeline()?.starts else {
+            if let shown = heldShownPlace {
+                let speed = max(audibleSpeed, 0.01)
+                return (shown.bookElapsed / speed, shown.bookDuration.map { $0 / speed })
+            }
+            return (0, nil)
+        }
         let before = starts[min(playhead.sentenceIndex, starts.count - 1)]
         return (before + playedSecondsInSentence, starts[starts.count - 1])
     }
@@ -43,8 +53,10 @@ extension PlaybackCoordinator {
     /// The chapter in book time (design-2 §1.7, owner question 11): `chapterTiming` times the
     /// speed of the audio heard (`audibleSpeed`), so that the lock screen and the player,
     /// which move the elapsed time on at the published rate, keep in step with the audio.
-    /// Parts not stored are estimated at 1x.
+    /// Parts not stored are estimated at 1x. While the playhead's chapter is not held, the
+    /// book time last shown of this place (`ShownPlace`), whatever the speed is now.
     func bookTiming() -> ChapterTime {
+        if playheadTimeline() == nil, let shown = heldShownPlace { return (shown.bookElapsed, shown.bookDuration) }
         let timing = chapterTiming()
         let speed = audibleSpeed
         return (timing.elapsed * speed, timing.duration.map { $0 * speed })
