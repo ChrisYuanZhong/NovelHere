@@ -57,7 +57,11 @@ final class SamplePlayer {
         node.scheduleBuffer(buffer, at: nil, options: [], completionCallbackType: .dataPlayedBack) { [weak self] _ in
             Task { @MainActor in self?.finished(played) }
         }
-        try node.playAudio()
+        if #available(iOS 27, *) {
+            try node.playAudio()
+        } else {
+            node.play() // The engine was started above, so this cannot raise.
+        }
         isPlaying = true
     }
 
@@ -81,7 +85,11 @@ final class SamplePlayer {
         let engine = AVAudioEngine()
         let node = AVAudioPlayerNode()
         engine.attach(node)
-        try engine.connectNode(node, to: engine.mainMixerNode, format: Self.format)
+        if #available(iOS 27, *) {
+            try engine.connectNode(node, to: engine.mainMixerNode, format: Self.format)
+        } else {
+            engine.connect(node, to: engine.mainMixerNode, format: Self.format)
+        }
         engine.prepare()
         self.engine = engine
         self.node = node

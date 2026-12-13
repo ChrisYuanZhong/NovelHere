@@ -30,7 +30,7 @@ struct FirstRunView: View {
                 .padding()
                 .padding(.top, 40)
             }
-            .safeAreaBar(edge: .bottom) {
+            .safeAreaBarOrInset(edge: .bottom) {
                 // The two buttons go while Add Voice is up: its small sheet sits over them, and
                 // their glass showed through the sheet's (Add a Server Voice as a blue blur);
                 // where this screen is a card (an iPad) they stood just above the sheet's
@@ -62,12 +62,12 @@ struct FirstRunView: View {
                 Text("Add a Server Voice")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glassProminent)
+            .glassProminentButtonStyle()
             Button(action: model.dismissFirstRun) {
                 Text("Start with On-Device Voices")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glass)
+            .glassButtonStyle()
         }
         .controlSize(.large)
         .padding()

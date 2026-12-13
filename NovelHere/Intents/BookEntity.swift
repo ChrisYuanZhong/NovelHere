@@ -31,6 +31,12 @@ struct BookEntity: AppEntity {
     var displayRepresentation: DisplayRepresentation {
         let coverURL = coverURL
         let generated = GeneratedCover(title: title, author: author)
+        // Before iOS 27 the cover is made when the representation is, not when it is shown.
+        guard #available(iOS 27, *) else {
+            return DisplayRepresentation(
+                title: "\(title)", subtitle: author.map { "\($0)" },
+                image: CoverThumbnail.image(at: coverURL, else: generated))
+        }
         return DisplayRepresentation(
             title: "\(title)", subtitle: author.map { "\($0)" },
             image: { CoverThumbnail.image(at: coverURL, else: generated) })

@@ -678,8 +678,25 @@ public final class PlaybackCoordinator {
     func shielded<Value, Failure: Error>(
         urgent: Bool = true, _ work: () async throws(Failure) -> Value
     ) async throws(Failure) -> Value {
-        try await withTaskCancellationShield { () async throws(Failure) -> Value in
-            try await gate.run(urgent: urgent, work)
+        // The work runs in a task of its own, which the caller's cancellation does not reach,
+        // and the caller waits for it. The task gives the closure back before it ends
+        // (`pending`), so `work` does not escape this call. Not `withTaskCancellationShield`
+        // behind `#available`: it is inlined into this module with a strong reference to the
+        // iOS 27 runtime's `swift_task_cancellationShieldPop`, so an app using it does not
+        // launch on iOS 26 or earlier (seen on iOS 26.2, decision 126).
+        return try await withoutActuallyEscaping(work) { work async throws(Failure) -> Value in
+            var pending: (() async throws(Failure) -> Value)? = work
+            var result: Result<Value, Failure>?
+            let gate = self.gate
+            await Task { @MainActor in
+                let run = pending.take()!
+                do throws(Failure) {
+                    result = .success(try await gate.run(urgent: urgent, run))
+                } catch {
+                    result = .failure(error)
+                }
+            }.value
+            return try result!.get()
         }
     }
 

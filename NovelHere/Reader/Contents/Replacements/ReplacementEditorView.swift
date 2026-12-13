@@ -220,7 +220,7 @@ struct ReplacementEditorView: View {
             }
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button("Done", systemImage: "checkmark", role: .confirm, action: save)
+            ConfirmButton("Done", systemImage: "checkmark", action: save)
                 .disabled(!canSave)
                 .accessibilityIdentifier("replacementEditor.save")
         }

@@ -12,10 +12,13 @@ import OSLog
 /// decision 91). Works from a terminated app: the launch reopens the active listening
 /// progress, and audio is started inside the intent (PLAN 7). Returns once playback is
 /// committed. To pick a book, the Shortcuts app has "Audiobook Play Book" (`PlayBookIntent`).
-struct ContinueListeningIntent: AudioPlaybackIntent {
+/// `ForegroundContinuableIntent`: `supportedModes`' `.foreground(.dynamic)` before iOS 26.
+struct ContinueListeningIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
     static let title: LocalizedStringResource = "Audiobook Continue"
     static let description = IntentDescription("Continues the book you're listening to, or else reads aloud from where you last read.")
+    @available(iOS 26, *)
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Dependency private var provider: ServicesProvider

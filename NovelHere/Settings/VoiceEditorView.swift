@@ -116,7 +116,7 @@ private struct VoiceEditorForm: View {
             }
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button("Done", systemImage: "checkmark", role: .confirm, action: save)
+            ConfirmButton("Done", systemImage: "checkmark", action: save)
                 .disabled(!editor.draft.canSave || editor.isSaving || isOfferingEarlierAudio)
                 .confirmationDialog(
                     Text("Delete \(ByteCountText.string(editor.earlierAudioSize ?? 0)) of audio made with the earlier settings? It can't be used again."),

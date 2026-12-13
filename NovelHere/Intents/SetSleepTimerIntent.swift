@@ -13,7 +13,9 @@ struct SetSleepTimerIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Audiobook Sleep Timer"
     static let description = IntentDescription(
         "Stops listening after the length set in NovelHere, after 15, 30 or 60 minutes, or at the end of the chapter, or turns the timer off.")
+    @available(iOS 26, *)
     static let supportedModes: IntentModes = .background
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Parameter(title: "Sleep Timer", description: "Leave empty for the sleep timer length set in NovelHere.")
@@ -42,7 +44,7 @@ struct SetSleepTimerIntent: AudioPlaybackIntent {
         }
         // The one length the player and the Siri Shortcuts page show.
         length.adopt(setting)
-        let reply = SleepTimerOption.reply(to: setting, countsListeningOnly: countsListeningOnly, in: systemContext.locale)
+        let reply = SleepTimerOption.reply(to: setting, countsListeningOnly: countsListeningOnly, in: intentLocale)
         return .result(dialog: IntentDialog(reply))
     }
 }

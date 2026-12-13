@@ -94,7 +94,7 @@ private struct OpenAICompatibleEditorForm: View {
             }
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button("Done", systemImage: "checkmark", role: .confirm, action: save)
+            ConfirmButton("Done", systemImage: "checkmark", action: save)
                 .disabled(!editor.draft.canSave || editor.isSaving || isOfferingEarlierAudio)
                 // After a save that leaves the earlier settings' audio unused.
                 .confirmationDialog(

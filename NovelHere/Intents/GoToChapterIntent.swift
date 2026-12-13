@@ -8,7 +8,9 @@ import ListeningCoordinator
 struct GoToChapterIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Audiobook Go to Chapter"
     static let description = IntentDescription("Goes to the start of a chapter, picked by name or by number.")
+    @available(iOS 26, *)
     static let supportedModes: IntentModes = .background
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Parameter(title: "Chapter")

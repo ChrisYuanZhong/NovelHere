@@ -8,6 +8,7 @@ import ListeningShared
 /// The chapters for a chapter parameter: those of the book open for listening, searchable
 /// by title or number. Reads the book's outline only (titles and lengths), not its text.
 struct ChapterQuery: EntityStringQuery {
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Dependency private var provider: ServicesProvider

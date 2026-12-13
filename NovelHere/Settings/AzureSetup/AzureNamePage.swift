@@ -34,7 +34,7 @@ struct AzureNamePage: View {
                     ProgressView()
                 } else {
                     Button("Add") { setup.add(model) }
-                        .buttonStyle(.glassProminent)
+                        .glassProminentButtonStyle()
                         .disabled(!setup.canAdd)
                 }
             }

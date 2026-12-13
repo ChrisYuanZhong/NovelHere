@@ -37,7 +37,7 @@ struct DownloadSheet: View {
         NavigationStack {
             content
                 .navigationTitle(Text("Download for Offline", comment: "Title of the Download sheet (design-3 §3)."))
-                .navigationSubtitle(sheet.map { Text(verbatim: $0.plan.bookTitle) } ?? Text(verbatim: ""))
+                .navigationSubtitleIfAvailable(sheet.map { Text(verbatim: $0.plan.bookTitle) } ?? Text(verbatim: ""))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
         }
@@ -261,7 +261,7 @@ struct DownloadSheet: View {
         // The system's Cancel (an xmark in the bar) leaves the title room for "Download for
         // Offline", which a "Cancel" capsule cut to "Download for Of…" (review, 2026-11-30).
         ToolbarItem(placement: .cancellationAction) {
-            Button(role: .cancel) { dismiss() }
+            CancelButton { dismiss() }
                 .disabled(isStarting)
         }
         ToolbarItem(placement: .confirmationAction) {

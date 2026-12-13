@@ -8,7 +8,9 @@ import ListeningCoordinator
 struct GetCurrentSentenceIntent: AppIntent {
     static let title: LocalizedStringResource = "Audiobook Get Current Sentence"
     static let description = IntentDescription("Gives the text of the sentence being read.")
+    @available(iOS 26, *)
     static let supportedModes: IntentModes = .background
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Dependency private var provider: ServicesProvider

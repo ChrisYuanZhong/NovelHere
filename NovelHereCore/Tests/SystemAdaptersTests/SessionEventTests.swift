@@ -81,12 +81,43 @@ import UIKit
         center.post(name: AVAudioSession.routeChangeNotification, object: nil)
         center.post(name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
         center.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
-        center.post(name: AVAudioSession.didBecomeInactiveNotification, object: nil)
-        center.post(name: AVAudioSession.resumptionRecommendationNotification, object: nil)
+        let began: SystemEvent
+        if #available(iOS 27, *) {
+            center.post(name: AVAudioSession.didBecomeInactiveNotification, object: nil)
+            center.post(name: AVAudioSession.resumptionRecommendationNotification, object: nil)
+            began = .interruptionBegan()
+        } else {
+            // Before iOS 27: the interruption notification, whose beginning is the system's.
+            let type = AVAudioSessionInterruptionTypeKey
+            center.post(name: AVAudioSession.interruptionNotification, object: nil,
+                        userInfo: [type: AVAudioSession.InterruptionType.began.rawValue])
+            center.post(name: AVAudioSession.interruptionNotification, object: nil,
+                        userInfo: [type: AVAudioSession.InterruptionType.ended.rawValue])
+            began = .interruptionBegan(SessionDeactivation(source: 2))
+        }
         #expect(events.recorded == [
             .routeChanged(.oldDeviceUnavailable), .routeChanged(RouteChange(code: 1)), .routeChanged(.other),
-            .mediaServicesReset, .protectedDataAvailable, .interruptionBegan(), .interruptionEnded(shouldResume: false),
+            .mediaServicesReset, .protectedDataAvailable, began, .interruptionEnded(shouldResume: false),
         ])
+    }
+
+    /// Before iOS 27 an interruption's notification stands for both: its beginning (with
+    /// its reason) for the session going inactive, its end's `.shouldResume` for the
+    /// resumption recommendation; one without a type stands for nothing.
+    @Test func theInterruptionNotificationStandsForBoth() {
+        func notice(_ info: [AnyHashable: Any]?) -> AudioSessionNotice? {
+            SystemSessionEvents.notice(interruption: Notification(name: AVAudioSession.interruptionNotification, userInfo: info))
+        }
+        let type = AVAudioSessionInterruptionTypeKey
+        let began = AVAudioSession.InterruptionType.began.rawValue
+        let ended = AVAudioSession.InterruptionType.ended.rawValue
+        #expect(notice([type: began]) == .becameInactive(SessionDeactivation(source: 2)))
+        #expect(notice([type: began, AVAudioSessionInterruptionReasonKey: UInt(4)])
+            == .becameInactive(SessionDeactivation(source: 2, reason: 4)))
+        #expect(notice([type: ended]) == .resumption(shouldResume: false))
+        #expect(notice([type: ended, AVAudioSessionInterruptionOptionKey: AVAudioSession.InterruptionOptions.shouldResume.rawValue])
+            == .resumption(shouldResume: true))
+        #expect(notice(nil) == nil)
     }
 
     /// The route change's reason reaches the diagnostics log as the system's raw value, so

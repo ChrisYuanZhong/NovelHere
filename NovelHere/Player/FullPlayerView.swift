@@ -553,7 +553,7 @@ struct FullPlayerView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button(role: .close) {
+            CloseButton {
                 if onClose?(nil) != true { dismiss() }
             }
             // Esc on a hardware keyboard closes the player (not the pull's preview of it). Off
@@ -571,7 +571,7 @@ struct FullPlayerView: View {
                 }
             }
             // No glass capsule behind the text (seen on iOS 27 with the reader's title).
-            .sharedBackgroundVisibility(.hidden)
+            .sharedBackgroundHidden()
             ToolbarItem(placement: .primaryAction) {
                 Button("Open in Reader", systemImage: "book") {
                     // Over the reader of this book, the sheet closes into the reader's bar.

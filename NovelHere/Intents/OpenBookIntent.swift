@@ -8,7 +8,11 @@ import ListeningContracts
 struct OpenBookIntent: OpenIntent {
     static let title: LocalizedStringResource = "Audiobook Open Book"
     static let description = IntentDescription("Opens a book in NovelHere's reader.")
+    @available(iOS 26, *)
     static let supportedModes: IntentModes = .foreground(.immediate)
+    /// `supportedModes` before iOS 26.
+    static let openAppWhenRun = true
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Parameter(title: "Book")

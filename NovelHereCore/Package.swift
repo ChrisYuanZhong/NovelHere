@@ -196,9 +196,9 @@ let modules = logicModules + listeningModules + readerModules + layerModules + a
 let package = Package(
     name: "NovelHereCore",
     platforms: [
-        .iOS("27.0"),
+        .iOS("18.4"),
         // Same OS generation as the iOS target, so `swift test` on the Mac sees the same APIs.
-        .macOS("27.0"),
+        .macOS("15.4"),
     ],
     products: modules.map { .library(name: $0.name, targets: [$0.name]) } + [
         // What the app links: every module.

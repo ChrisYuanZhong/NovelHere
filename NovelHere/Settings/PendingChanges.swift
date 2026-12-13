@@ -65,19 +65,62 @@ final class PendingChanges {
     /// timeout is only a safety net, so a stream that never delivers can't hang a screen.
     static func untilMirrored(timeout: Duration = .seconds(2), _ condition: @escaping @MainActor () -> Bool) async {
         guard !condition() else { return }
-        let holds = Observations { condition() }
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+        if #available(iOS 26, *) {
+            let holds = Observations { condition() }
+            await untilFirst(timeout: timeout) {
                 for await mirrored in holds where mirrored { return }
             }
+        } else {
+            await untilFirst(timeout: timeout) { await untilTracked(condition) }
+        }
+    }
+
+    /// Returns when `wait` returns or after `timeout`, whichever is first; canceling ends the
+    /// other (an iteration of `Observations` returns nil when its task is canceled).
+    private static func untilFirst(timeout: Duration, _ wait: @escaping @Sendable () async -> Void) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await wait() }
             group.addTask {
                 try? await Task.sleep(for: timeout)
             }
-            // Whichever ends first; canceling ends the other (an iteration of
-            // `Observations` returns nil when its task is canceled).
             await group.next()
             group.cancelAll()
         }
+    }
+
+    /// `untilMirrored`'s wait before iOS 26 (no `Observations`): `condition` is read under
+    /// observation tracking and read again after each change of what it read, until it
+    /// holds or the task is canceled.
+    @MainActor
+    private static func untilTracked(_ condition: @escaping @MainActor () -> Bool) async {
+        let change = ChangeSignal()
+        while !Task.isCancelled {
+            var holds = false
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    change.continuation = continuation
+                    holds = withObservationTracking(condition) {
+                        Task { @MainActor in change.fire() }
+                    }
+                    if holds || Task.isCancelled { change.fire() }
+                }
+            } onCancel: {
+                Task { @MainActor in change.fire() }
+            }
+            if holds { return }
+        }
+    }
+}
+
+/// Resumes the one wait of `untilTracked` once, whoever comes first: a change, the
+/// condition holding, or a cancellation.
+@MainActor
+private final class ChangeSignal {
+    var continuation: CheckedContinuation<Void, Never>?
+
+    func fire() {
+        continuation?.resume()
+        continuation = nil
     }
 }
 

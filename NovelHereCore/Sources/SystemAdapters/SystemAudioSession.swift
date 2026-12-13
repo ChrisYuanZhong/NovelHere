@@ -16,7 +16,7 @@ import ListeningCoordinator
 /// `activate` sets the category when it is not set already and then always asks for
 /// activation: the system may have deactivated the session since (an interruption), and
 /// asking an active session again changes nothing. Both calls use iOS 27's asynchronous
-/// activation, so no thread blocks on the audio server. `deactivate` lets an interrupted
+/// activation, so no thread blocks on the audio server (before iOS 27, `setActive`). `deactivate` lets an interrupted
 /// app resume (`notifyOthersOnDeactivation`); the coordinator calls it only on an explicit
 /// stop and on closing the book (PLAN 7).
 public struct SystemAudioSession: AudioSessionControlling {
@@ -28,7 +28,11 @@ public struct SystemAudioSession: AudioSessionControlling {
             if session.category != .playback || session.mode != .spokenAudio || session.routeSharingPolicy != .default {
                 try session.setCategory(.playback, mode: .spokenAudio, policy: .default)
             }
-            guard try await session.activate(options: []) else { throw AudioSessionError.activationFailed(code: 0) }
+            if #available(iOS 27, *) {
+                guard try await session.activate(options: []) else { throw AudioSessionError.activationFailed(code: 0) }
+            } else {
+                try session.setActive(true)
+            }
         } catch let error as AudioSessionError {
             throw error
         } catch {
@@ -37,7 +41,11 @@ public struct SystemAudioSession: AudioSessionControlling {
     }
 
     public func deactivate() async {
-        _ = try? await AVAudioSession.sharedInstance().deactivate(options: .notifyOthersOnDeactivation)
+        if #available(iOS 27, *) {
+            _ = try? await AVAudioSession.sharedInstance().deactivate(options: .notifyOthersOnDeactivation)
+        } else {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     public func route() async -> AudioRoute {

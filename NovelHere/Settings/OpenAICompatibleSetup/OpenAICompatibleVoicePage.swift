@@ -56,7 +56,7 @@ struct OpenAICompatibleVoicePage: View {
                     ProgressView()
                 } else {
                     Button("Next") { setup.finishVoice(model) }
-                        .buttonStyle(.glassProminent)
+                        .glassProminentButtonStyle()
                         .disabled(!setup.canFinishVoice)
                 }
             }

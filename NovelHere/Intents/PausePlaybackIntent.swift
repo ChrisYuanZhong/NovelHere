@@ -9,7 +9,9 @@ import ListeningCoordinator
 struct PausePlaybackIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Audiobook Pause"
     static let description = IntentDescription("Pauses listening. Continue later with a shortcut or the lock screen.")
+    @available(iOS 26, *)
     static let supportedModes: IntentModes = .background
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Dependency private var provider: ServicesProvider

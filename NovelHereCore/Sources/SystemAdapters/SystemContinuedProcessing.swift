@@ -195,10 +195,12 @@ final class RunningContinuedTask: ContinuedTask {
         private static let logger = Logger(subsystem: "com.chriszhong.NovelHere", category: "Downloads")
     }
 
-    /// `BGTaskScheduler.shared`.
+    /// `BGTaskScheduler.shared`. Before iOS 26 there are no continued-processing tasks: a
+    /// submission is `.unavailable`, as in the simulator.
     private struct BGTaskSchedulerAdapter: ContinuedTaskScheduling {
         func register(identifier: String, launchHandler: @escaping @Sendable (any ContinuedTaskHandle) -> Void) -> Bool {
-            BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
+            guard #available(iOS 26, *) else { return true }
+            return BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
                 guard let task = task as? BGContinuedProcessingTask else {
                     task.setTaskCompleted(success: true)
                     return
@@ -208,10 +210,15 @@ final class RunningContinuedTask: ContinuedTask {
         }
 
         func submit(identifier: String, title: String, subtitle: String) async throws(ContinuedSubmitError) {
+            guard #available(iOS 26, *) else { throw .unavailable }
             let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: title, subtitle: subtitle)
             request.strategy = .queue
             do {
-                try await BGTaskScheduler.shared.submitTaskRequest(request)
+                if #available(iOS 27, *) {
+                    try await BGTaskScheduler.shared.submitTaskRequest(request)
+                } else {
+                    try BGTaskScheduler.shared.submit(request)
+                }
             } catch let error as BGTaskScheduler.Error where error.code == .unavailable {
                 throw .unavailable
             } catch {
@@ -226,6 +233,7 @@ final class RunningContinuedTask: ContinuedTask {
 
     /// A `BGContinuedProcessingTask` behind the core's protocol. The system's object is
     /// thread-safe for these calls.
+    @available(iOS 26, *)
     private final class BGContinuedTaskHandle: ContinuedTaskHandle, @unchecked Sendable {
         private let task: BGContinuedProcessingTask
 

@@ -45,7 +45,7 @@ struct DownloadsView: View {
             }
         }
         .navigationTitle(Text("Downloads", comment: "The feature's name and its list's title (design-3 §2); the short-term setting stays Buffer Ahead."))
-        .navigationSubtitle(subtitle(records))
+        .navigationSubtitleIfAvailable(subtitle(records))
         .toolbar {
             if let bookID, !records.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -174,7 +174,7 @@ struct DownloadsSheet: View {
             DownloadsView(bookID: bookID)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(role: .close) { dismiss() }
+                        CloseButton { dismiss() }
                     }
                 }
         }
