@@ -29,6 +29,9 @@ extension NSAttributedString.Key {
     static let coreTextForegroundColor = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
     /// `kCTLanguageAttributeName`: the text's language, for line breaking and glyph forms.
     static let coreTextLanguage = NSAttributedString.Key(kCTLanguageAttributeName as String)
+    /// `kCTKernAttributeName`: space added after the character, in points (an `NSNumber`);
+    /// how a justified line's room is shared (`LineJustification`).
+    static let coreTextKern = NSAttributedString.Key(kCTKernAttributeName as String)
     /// `kCTRunDelegateAttributeName`: the space an image takes in a line (`CTRunDelegate`).
     static let coreTextRunDelegate = NSAttributedString.Key(kCTRunDelegateAttributeName as String)
     /// The image a run delegate stands for (`LayoutImage`), drawn by `PageFrame`.

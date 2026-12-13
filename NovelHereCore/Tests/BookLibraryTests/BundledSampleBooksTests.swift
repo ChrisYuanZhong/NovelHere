@@ -8,10 +8,12 @@ import Testing
 /// 116) and the tutorials (decision 122), as committed in `NovelHere/SampleBooks` and built
 /// by `scripts/samples/make_sample_books.py` from `scripts/samples/source`: each imports as an
 /// EPUB with its title, author and language, a title page that credits the author (and the
-/// translator, or the rights) and that listening passes over, and one chapter per source
-/// chapter, named in the contents, whose text is the source's word for word (a tutorial's
-/// without its markup). Every bundled book is listed here, and no two share a title and an
-/// author, so a fresh install never asks whether one replaces another.
+/// translator) and is front matter, and one chapter per source chapter, named in the
+/// contents, whose text is the source's word for word (a tutorial's without its markup). A
+/// tutorial's rights line closes its last chapter: no title page holds a copyright notice,
+/// because listening reads the title page first unless Skip Front Matter is on. Every bundled
+/// book is listed here, and no two share a title and an author, so a fresh install never asks
+/// whether one replaces another.
 @Suite struct BundledSampleBooksTests {
     struct Sample: Sendable, CustomStringConvertible {
         var file: String
@@ -21,6 +23,8 @@ import Testing
         var language: String
         /// What the title page must say besides the title.
         var credits: [String]
+        /// The lines after the last chapter's text.
+        var closing: [String] = []
 
         var description: String { file }
     }
@@ -35,10 +39,10 @@ import Testing
             language: "zh-CN", credits: ["朱自清", "《踪迹》（上海亚东图书馆，1924 年）"]),
         Sample(
             file: "NovelHereTutorial.epub", source: "tutorial-en.txt", title: "Tutorial", author: "NovelHere",
-            language: "en", credits: ["NovelHere", "© 2026 Chris Zhong. All rights reserved."]),
+            language: "en", credits: ["NovelHere"], closing: ["© 2026 Chris Zhong. All rights reserved."]),
         Sample(
             file: "NovelHereTutorial-zh-Hans.epub", source: "tutorial-zh-hans.txt", title: "使用指南", author: "NovelHere",
-            language: "zh-CN", credits: ["NovelHere", "© 2026 Chris Zhong。保留所有权利。"]),
+            language: "zh-CN", credits: ["NovelHere"], closing: ["© 2026 Chris Zhong。保留所有权利。"]),
     ]
 
     /// <repository>/NovelHereCore/Tests/BookLibraryTests/<this file>.
@@ -117,10 +121,12 @@ import Testing
         for credit in sample.credits {
             #expect(titlePage.contains { $0.contains(credit) }, "\(credit)")
         }
+        #expect(!titlePage.contains { $0.contains("©") })
         for (offset, chapter) in chapters.enumerated() {
             let shown = try await fixture.library.displayChapter(bookID: book.id, index: offset + 1)
             #expect(shown.title == chapter.title)
-            #expect(Self.lines(shown.text) == [chapter.title] + chapter.paragraphs)
+            let closing = offset == chapters.count - 1 ? sample.closing : []
+            #expect(Self.lines(shown.text) == [chapter.title] + chapter.paragraphs + closing)
         }
     }
 }

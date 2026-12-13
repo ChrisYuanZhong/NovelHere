@@ -17,6 +17,11 @@ import Testing
                               styleRuns: [.init(range: 0..<2, kind: .heading(level: 1))])
     }()
 
+    /// Line widths alike to a hundredth of a point.
+    static func sameWidths(_ widths: [CGFloat], _ expected: [CGFloat]) -> Bool {
+        widths.count == expected.count && zip(widths, expected).allSatisfy { abs($0 - $1) < 0.01 }
+    }
+
     static func pages(_ text: ChapterText, _ spec: PageSpec = Fixture.phone, around anchor: Int = 0) async -> [Page] {
         await PageLayoutEngine().pagination(of: text, in: spec, around: anchor).pages
     }
@@ -34,9 +39,10 @@ import Testing
             let ranges = lines.map { CTLineGetStringRange($0) }.map { $0.location..<($0.location + $0.length) }
             #expect(frame.lines.map(\.range) == ranges, "page \(page.range)")
             #expect(frame.origins == origins, "page \(page.range)")
-            // Justified alike: the page's last line too, though the page ends inside a paragraph.
+            // Justified alike: the page's last line too, though the page ends inside a paragraph
+            // (`LineJustification` spreads the lines itself, to CoreText's widths).
             let widths = lines.map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) }
-            #expect(frame.lines.map(\.rect.width) == widths, "page \(page.range)")
+            #expect(Self.sameWidths(frame.lines.map(\.rect.width), widths), "page \(page.range)")
         }
     }
 
@@ -226,9 +232,13 @@ import Testing
         let frame = PageFrame(text: text, page: Page(range: ranges[cut].lowerBound..<text.length), spec: Fixture.phone)
         #expect(frame.lines.map(\.range) == Array(ranges[cut...]))
         #expect(frame.origins.map(\.x) == origins[cut...].map(\.x))
-        #expect(frame.lines.map(\.rect.width) == lines[cut...].map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) })
+        #expect(PageFrameTests.sameWidths(
+            frame.lines.map(\.rect.width), lines[cut...].map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) }))
+        // The directions of the line's runs, one for each stretch of them that goes one way
+        // (a justified line's spaces are runs of their own).
         let directions = { (line: CTLine) in
             (CTLineGetGlyphRuns(line) as? [CTRun] ?? []).map { CTRunGetStatus($0).contains(.rightToLeft) }
+                .reduce(into: [Bool]()) { if $0.last != $1 { $0.append($1) } }
         }
         #expect(frame.ctLines.map(directions) == lines[cut...].map(directions))
     }

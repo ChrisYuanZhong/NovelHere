@@ -17,6 +17,9 @@
 #   filled export options, the exported .ipa (export/), and with --upload the upload (upload/).
 #   A run replaces an earlier export-only run of the same build; it never deletes a folder
 #   that holds an upload (the archive there is the only copy of that build's dSYMs).
+# - Packages: the archive takes exactly the versions in the project's Package.resolved
+#   (-onlyUsePackageVersionsFromResolvedFile) and stops if they would have to change, so a
+#   fresh clone or a clean derived-data folder can't float a dependency to a newer release.
 # - Before anything is exported, the archive is checked: its team and bundle ID, the app's
 #   bundle ID, version, build and signing team, its binary (check-binary.sh: no coverage
 #   counters, no DEBUG-only code), its App Intents text (check-intents.py: no description
@@ -126,6 +129,7 @@ echo "release: archiving NovelHere $version ($build) for team $team (log: $out/a
 if ! xcodebuild archive \
     -project NovelHere.xcodeproj -scheme NovelHere -configuration Release \
     -destination 'generic/platform=iOS' -archivePath "$archive" -allowProvisioningUpdates \
+    -onlyUsePackageVersionsFromResolvedFile \
     DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$build" \
     >"$out/archive.log" 2>&1; then
     tail -n 30 "$out/archive.log" >&2

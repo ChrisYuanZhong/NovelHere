@@ -97,7 +97,10 @@ BOOKS = [
     },
     # The tutorials (decision 122): NovelHere's own text, so the rights are reserved and there
     # is no printed source. "localization" is the app localization whose labels and Siri
-    # phrases the text names (the markup above); only these books may hold markup.
+    # phrases the text names (the markup above); only these books may hold markup. The rights
+    # line is the "closing" of the last chapter, not on the title page: listening reads the
+    # title page (Skip Front Matter is off by default, decision 123), and a new listener's
+    # first words should be the title and then Welcome, not a copyright notice.
     {
         "file": "NovelHereTutorial.epub",
         "source": "tutorial-en.txt",
@@ -108,13 +111,11 @@ BOOKS = [
         "author": "NovelHere",
         "translator": None,
         "contents": "Contents",
-        "title_page": [
-            ("author", "NovelHere"),
-            ("rights", "© 2026 Chris Zhong. All rights reserved."),
-        ],
+        "title_page": [("author", "NovelHere")],
+        "closing": [("rights", "© 2026 Chris Zhong. All rights reserved.")],
         "source_note": None,
         "rights": "© 2026 Chris Zhong. All rights reserved.",
-        "stylesheet": ".titlepage .rights { font-size: 0.85em; margin-top: 3em; }\n",
+        "stylesheet": ".rights { text-align: center; font-size: 0.85em; margin-top: 3em; text-indent: 0; }\n",
     },
     {
         "file": "NovelHereTutorial-zh-Hans.epub",
@@ -126,15 +127,13 @@ BOOKS = [
         "author": "NovelHere",
         "translator": None,
         "contents": "目录",
-        "title_page": [
-            ("author", "NovelHere"),
-            ("rights", "© 2026 Chris Zhong。保留所有权利。"),
-        ],
+        "title_page": [("author", "NovelHere")],
+        "closing": [("rights", "© 2026 Chris Zhong。保留所有权利。")],
         "source_note": None,
         "rights": "© 2026 Chris Zhong。保留所有权利。",
         "stylesheet": (
             "p { text-indent: 2em; }\n.titlepage p { text-indent: 0; }\n"
-            ".titlepage .rights { font-size: 0.85em; margin-top: 3em; }\n"
+            ".rights { text-align: center; font-size: 0.85em; margin-top: 3em; text-indent: 0; }\n"
         ),
     },
 ]
@@ -332,10 +331,12 @@ def title_page(book):
     return xhtml(book, book["title"], "\n".join(lines), "frontmatter titlepage")
 
 
-def chapter_page(book, title, paragraphs):
-    """A chapter's page; `paragraphs` are XHTML already (`render`)."""
+def chapter_page(book, title, paragraphs, closing=()):
+    """A chapter's page; `paragraphs` are XHTML already (`render`), and `closing` is the
+    book's closing lines, (class, text), for the last chapter."""
     lines = ['<section epub:type="chapter">', f"<h1>{escape(title)}</h1>"]
     lines += [f"<p>{paragraph}</p>" for paragraph in paragraphs]
+    lines += [f'<p class="{kind}">{escape(text)}</p>' for kind, text in closing]
     lines.append("</section>")
     return xhtml(book, title, "\n".join(lines), "bodymatter")
 
@@ -427,7 +428,10 @@ def build(book):
         ("OEBPS/title.xhtml", title_page(book)),
     ]
     files += [
-        (f"OEBPS/chapter-{number}.xhtml", chapter_page(book, title, paragraphs))
+        (
+            f"OEBPS/chapter-{number}.xhtml",
+            chapter_page(book, title, paragraphs, book.get("closing", ()) if number == len(found) else ()),
+        )
         for number, (title, paragraphs) in enumerate(found, 1)
     ]
     for name, text in files:
