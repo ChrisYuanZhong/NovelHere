@@ -36,7 +36,7 @@ struct ReplacementGuideView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
             }
-            .sharedBackgroundVisibility(.hidden)
+            .sharedBackgroundHidden()
         }
     }
 }
