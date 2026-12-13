@@ -21,6 +21,14 @@ struct SetupKeyFieldTests {
         #expect(setup.keyFieldText.isEmpty)
         setup.showsVoicePage = false
         #expect(setup.keyFieldText == "sk-test")
+        // What's an OpenAI-Compatible Server? (decision 124).
+        setup.showsGuide = true
+        #expect(setup.keyFieldText.isEmpty)
+        #expect(!setup.keyFieldHoldsKey)
+        setup.keyFieldText = ""
+        #expect(setup.key == "sk-test")
+        setup.showsGuide = false
+        #expect(setup.keyFieldText == "sk-test")
     }
 
     @Test func openAICoveredFieldDoesNotChangeTheKey() {

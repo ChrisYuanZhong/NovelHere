@@ -6,7 +6,8 @@ import TTSConfig
 /// An OpenAI-compatible server's setup, page 1 (decision 96): the server's address and an
 /// optional API key. Next asks for consent if it was never given, then checks the server
 /// (its model list, and its voice list when it has one), and pushes page 2. A failure is
-/// shown under the field at fault; Next is the retry.
+/// shown under the field at fault; Next is the retry. Under the key, What's an
+/// OpenAI-Compatible Server? pushes the server guide (decision 124).
 struct OpenAICompatibleServerPage: View {
     @Bindable var setup: OpenAICompatibleSetupModel
     @Environment(AppModel.self) private var model
@@ -64,6 +65,18 @@ struct OpenAICompatibleServerPage: View {
                     Text("The key is kept in the Keychain on this iPhone.")
                 }
             }
+
+            Section {
+                Button {
+                    setup.showsGuide = true
+                } label: {
+                    Label {
+                        Text(OpenAICompatibleGuide.rowTitle)
+                    } icon: {
+                        Image(systemName: "questionmark.circle")
+                    }
+                }
+            }
         }
         .disabled(setup.isChecking)
         .navigationTitle("OpenAI-Compatible")
@@ -94,8 +107,11 @@ struct OpenAICompatibleServerPage: View {
         .navigationDestination(isPresented: $setup.showsVoicePage) {
             OpenAICompatibleVoicePage(setup: setup)
         }
+        .navigationDestination(isPresented: $setup.showsGuide) {
+            OpenAICompatibleGuideView()
+        }
         .onDisappear {
-            if !setup.showsVoicePage, !setup.showsConsent { setup.cancelCheck() }
+            if !setup.showsVoicePage, !setup.showsConsent, !setup.showsGuide { setup.cancelCheck() }
         }
     }
 }

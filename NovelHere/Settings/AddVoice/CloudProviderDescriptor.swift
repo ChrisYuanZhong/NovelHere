@@ -25,9 +25,9 @@ struct CloudProviderDescriptor: Identifiable {
 
     static let openAICompatible = CloudProviderDescriptor(
         id: "openai-compatible",
-        name: LocalizedStringResource("OpenAI-Compatible", comment: "Add Voice: a speech server with OpenAI's speech API (OpenAI's own, or any server compatible with it)."),
+        name: LocalizedStringResource("OpenAI-Compatible", comment: "Add Voice: a speech server with OpenAI's speech API, one the user runs or an online service; also the title of its setup's first page. In Chinese 自定义语音服务器 (decision 124): the Chinese UI names OpenAI only in the server guide."),
         systemImage: "server.rack",
-        summary: LocalizedStringResource("OpenAI's speech API, or any server compatible with it.", comment: "Add Voice: the line under “OpenAI-Compatible” in the provider list."),
+        summary: LocalizedStringResource("Your own or an online server with OpenAI's speech API.", comment: "Add Voice: the line under “OpenAI-Compatible” in the provider list: a server the user runs or an online service, either taking OpenAI's speech requests (decision 124: not OpenAI's own service, whose speech models shut down on January 6, 2027). In Chinese the interface is 标准语音接口."),
         flow: .openAICompatible)
 
     /// The list's rows, in order.

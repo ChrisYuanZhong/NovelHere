@@ -39,6 +39,8 @@ final class OpenAICompatibleSetupModel {
     private(set) var check = CheckState.idle
     var showsConsent = false
     var showsVoicePage = false
+    /// What's an OpenAI-Compatible Server? is pushed over page 1 (decision 124).
+    var showsGuide = false
     /// The key field's text: the key, but empty while a page is pushed over page 1, as in
     /// the Azure setup (`AzureSetupModel.keyFieldText` says why: Password AutoFill offers
     /// to save a secure field's text when the field leaves the window).
@@ -48,7 +50,7 @@ final class OpenAICompatibleSetupModel {
     }
     /// The key field shows a key: swiping the sheet away would offer to save it.
     var keyFieldHoldsKey: Bool { !keyFieldText.isEmpty }
-    private var isPage1Covered: Bool { showsConsent || showsVoicePage }
+    private var isPage1Covered: Bool { showsConsent || showsVoicePage || showsGuide }
     @ObservationIgnored private var isChecked = false
     @ObservationIgnored private var checkTask: Task<Void, Never>?
     /// What the server said about itself on the last check.

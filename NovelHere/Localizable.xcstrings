@@ -578,6 +578,17 @@
         }
       }
     },
+    "1. Choose a Server" : {
+      "comment" : "Server guide: step 1's header.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. 选择服务器"
+          }
+        }
+      }
+    },
     "1.25×" : {
       "localizations" : {
         "en" : {
@@ -654,6 +665,17 @@
         }
       }
     },
+    "2. Add the Server" : {
+      "comment" : "Server guide: step 2's header.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. 添加服务器"
+          }
+        }
+      }
+    },
     "2×" : {
       "localizations" : {
         "en" : {
@@ -722,6 +744,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加到每次请求中的 JSON 对象，用于服务器在标准接口之外支持的参数，例如 {\"language\": \"English\"}。更改此项会生成新的音频。"
+          }
+        }
+      }
+    },
+    "A Server on Your Own Network" : {
+      "comment" : "Server guide: the header of the section about a server on the local network.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地网络中的服务器"
           }
         }
       }
@@ -813,6 +846,28 @@
         }
       }
     },
+    "A server's instructions often give an address with localhost, but here that would mean this device, not your computer. Use the computer's local IP address and the server's port instead, such as http://192.168.1.10:8880/v1, with this device and the computer on the same network (the same Wi-Fi, for example). The computer must stay on, with the server running, while you listen or download." : {
+      "comment" : "Server guide: local network, the address to use. Keep localhost and the address as they are.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器的说明里常写 localhost，但在这里它指的是本机，而不是你的电脑。请改填电脑的局域网 IP 地址和服务器的端口，例如 http://192.168.1.10:8880/v1，并让本机和电脑连接同一个网络（例如同一个 Wi-Fi）。收听或下载时，电脑需要保持开机，服务器也要保持运行。"
+          }
+        }
+      }
+    },
+    "A service in China mainland, at https://api.siliconflow.cn/v1. Voice names begin with the model name, as in FunAudioLLM/CosyVoice2-0.5B:alex." : {
+      "comment" : "Server guide: step 1, the SiliconFlow link's title (in Chinese only its Chinese name) and its note. Keep the address and the voice name as they are.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中国大陆的服务，地址为 https://api.siliconflow.cn/v1。语音名称以模型名称开头，例如 FunAudioLLM/CosyVoice2-0.5B:alex。"
+          }
+        }
+      }
+    },
     "A text replacement changes a word everywhere in this book, on the page and read aloud. The book's file stays as it is." : {
       "comment" : "Replacement guide: what a text replacement does.",
       "localizations" : {
@@ -841,6 +896,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "API 密钥"
+          }
+        }
+      }
+    },
+    "API Key: the key from the service; leave it empty if the server needs none." : {
+      "comment" : "Server guide: step 2, the API Key field.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API 密钥：服务提供的密钥；服务器不需要密钥时留空。"
           }
         }
       }
@@ -1025,7 +1091,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用你自己的密钥添加 Microsoft Azure 语音，或添加 OpenAI 兼容服务器的语音。在此之前，图书会用本地语音朗读。"
+            "value" : "用你自己的密钥添加 Microsoft Azure 语音，或添加自定义语音服务器的语音。在此之前，图书会用本地语音朗读。"
           }
         }
       }
@@ -1046,6 +1112,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "地址"
+          }
+        }
+      }
+    },
+    "Address: the address its documentation gives (the base URL), usually ending in /v1. If you type just a name such as api.example.com, NovelHere makes it https://api.example.com/v1." : {
+      "comment" : "Server guide: step 2, the Address field. Keep the addresses as they are.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地址：服务器或服务的文档中给出的接口基础 URL，通常以 /v1 结尾。只填写 api.example.com 这样的名称时，NovelHere 会自动补全为 https://api.example.com/v1。"
           }
         }
       }
@@ -1090,6 +1167,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "替换后"
+          }
+        }
+      }
+    },
+    "After you tap Next, choose the model and voice from the server's lists, or type the names its documentation gives. A service's model list may include models that can't speak, or, like OpenRouter's, none that can; then type the model's name." : {
+      "comment" : "Server guide: step 2, the model and the voice on the next page. The Chinese doesn't name OpenRouter (decision 124).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点“下一步”后，从服务器的列表中选择模型和语音，或输入其文档中给出的名称。在线服务的模型列表中可能有不能朗读的模型，也可能一个能朗读的都没有，这时请输入模型名称。"
           }
         }
       }
@@ -1181,6 +1269,17 @@
         }
       }
     },
+    "An OpenAI-compatible server is a speech program you run on your own computer, or an online speech service, that takes the same requests as OpenAI's speech API. NovelHere sends it the book's text, and it sends the speech back as MP3 audio." : {
+      "comment" : "Server guide: the intro, what the server type is. The only Chinese text in the app that names OpenAI (decision 124); the Chinese also names the interface 标准语音接口, the term the Add Voice line and the not-compatible failure use.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义语音服务器，指兼容 OpenAI 语音接口（API）的语音服务，可以是在你自己电脑上运行的程序，也可以是在线服务。许多语音程序和服务都支持这种接口，在 NovelHere 中称为“标准语音接口”。NovelHere 把书的文字发给它，它将文字转为语音，以 MP3 音频传回。"
+          }
+        }
+      }
+    },
     "An asterisk takes as much as it can. With a question mark after it, it stops at the first place that fits. Without the question mark here, everything from the first opening parenthesis to the last closing one would go." : {
       "comment" : "Replacement guide: what *? means in a regular expression.",
       "localizations" : {
@@ -1188,6 +1287,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "星号会尽量多匹配。在它后面加一个问号，就会在第一个合适的位置停下。这里如果不加问号，从第一个左括号到最后一个右括号之间的内容会全部被删除。"
+          }
+        }
+      }
+    },
+    "An online service bills your account there at its own prices, and may count bytes or tokens rather than characters, so its figures can differ from NovelHere's. Monthly Allowance in Advanced stops nothing: it shows how many characters NovelHere has sent this month against the number you set." : {
+      "comment" : "Server guide: costs, who bills and what Monthly Allowance does.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在线服务按自己的价格从你在该服务的账户扣费，可能按字节或 token 计费，而不是按字符数，所以与 NovelHere 统计的数字可能不同。“高级”中的“每月额度”不会阻止发送：它对照你设定的数字，显示 NovelHere 本月已发送的字符数。"
           }
         }
       }
@@ -1813,6 +1923,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "替换前"
+          }
+        }
+      }
+    },
+    "Best for English: the Kokoro model's voice list grades its best English voice A and its Chinese voices D." : {
+      "comment" : "Server guide: step 1, the note under the Kokoro-FastAPI link.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更适合英文：Kokoro 模型自己的语音列表把最好的英文语音评为 A，中文语音只评为 D。"
           }
         }
       }
@@ -2979,6 +3100,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝地址"
+          }
+        }
+      }
+    },
+    "Costs and Limits" : {
+      "comment" : "Server guide: the header of the section about costs and limits.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "费用和限制"
           }
         }
       }
@@ -4752,6 +4884,28 @@
         }
       }
     },
+    "For Chinese, choose its Multilingual engine (23 languages) on the server's web page, and save Chinese there as the default language." : {
+      "comment" : "Server guide: step 1, the note under the Chatterbox-TTS-Server link.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "朗读中文时，请在服务器的网页上选择它的多语言引擎（支持 23 种语言），并在那里把中文保存为默认语言。"
+          }
+        }
+      }
+    },
+    "For Chinese, use its Qwen3-TTS voices, with {\"language\": \"zh\"} in Extra Fields in Advanced. For MP3, ffmpeg must be installed too." : {
+      "comment" : "Server guide: step 1, the note under the LocalAI link. Keep the JSON as it is, with straight quotes.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "朗读中文可用其中的 Qwen3-TTS 语音，并在“高级”的“额外字段”中填写 {\"language\": \"zh\"}。生成 MP3 还需要安装 ffmpeg。"
+          }
+        }
+      }
+    },
     "For a paid service with a monthly limit." : {
       "localizations" : {
         "zh-Hans" : {
@@ -5297,6 +5451,83 @@
         }
       }
     },
+    "If It Doesn't Work" : {
+      "comment" : "Server guide: the header of the troubleshooting section.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法使用时"
+          }
+        }
+      }
+    },
+    "If a server makes speech more slowly than it's read aloud, playback waits for it, or an on-device voice reads in its place; use Download for Offline ahead of time instead." : {
+      "comment" : "Server guide: costs, a server slower than the reading.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果服务器生成语音比朗读还慢，播放时会等待，或改由本地语音朗读；请提前用“离线下载”把书下载好。"
+          }
+        }
+      }
+    },
+    "If the server doesn't use https, type http:// at the start of the address. NovelHere then warns that the book's text, and the key if any, are sent unencrypted; use such a server only on a network you trust." : {
+      "comment" : "Server guide: local network, an http address and its warning.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器不支持 https 时，请在地址开头填写 http://。NovelHere 会提示：书的文字（以及密钥，如有）将以未加密的方式发送，请只在你信任的网络中使用。"
+          }
+        }
+      }
+    },
+    "If this network needs you to sign in, sign in first. Otherwise, use the exact address the server gives: NovelHere doesn't follow redirects, and accepts only certificates this device trusts." : {
+      "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果当前网络需要登录，请先登录。否则，请填写服务器给出的准确地址：NovelHere 不会跟随重定向，也只接受本机信任的证书。"
+          }
+        }
+      }
+    },
+    "Is the server running, are the address and port right, and is this device on the same network as the computer? Does the computer's firewall let the port through? A server that takes over a minute to make a sample shows this too." : {
+      "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器是否在运行？地址和端口是否正确？本机和电脑是否连接同一个网络？电脑的防火墙是否放行了该端口？服务器生成试听音频超过一分钟时，也会显示此信息。"
+          }
+        }
+      }
+    },
+    "Later Requests in Advanced sets the characters per request (up to 4,096); keep it within the service's own limit. A server on your own computer usually makes one answer at a time, so keep Requests at Once at 1." : {
+      "comment" : "Server guide: costs, Later Requests and Requests at Once.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“高级”中的“后续请求”是单次请求字符数（最多 4,096），请保持在服务自身的限制以内。你自己电脑上的服务器通常一次只生成一个回答，所以请将“同时请求数”保持为 1。"
+          }
+        }
+      }
+    },
+    "Nothing is sent until you agree on the Server Voices and Your Privacy page. After that, the book's text goes only to the server you added, and the key, kept in the Keychain on this device, goes only to that server too." : {
+      "comment" : "Server guide: privacy, consent and where the text and the key go.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你在“服务器语音与隐私”页面同意之前，NovelHere 不会发送任何内容。同意后，书的文字只会发送到你添加的服务器；密钥保存在本机的钥匙串中，也只会发送给该服务器。"
+          }
+        }
+      }
+    },
     "NovelHere Couldn't Start" : {
       "localizations" : {
         "en" : {
@@ -5490,7 +5721,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 为你朗读图书。有服务器语音（用你自己的密钥的 Microsoft Azure，或 OpenAI 兼容服务器）时，由自然的语音朗读；没有时，由本机的语音朗读。"
+            "value" : "NovelHere 为你朗读图书。有服务器语音（用你自己的密钥的 Microsoft Azure，或自定义语音服务器）时，由自然的语音朗读；没有时，由本机的语音朗读。"
           }
         }
       }
@@ -7997,6 +8228,17 @@
         }
       }
     },
+    "Online services, with a key from your account there:" : {
+      "comment" : "Server guide: step 1, the lead-in of the online services' links.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在线服务，使用你在该服务的账户中获取的密钥："
+          }
+        }
+      }
+    },
     "Only Microsoft Azure speech services are supported for now." : {
       "localizations" : {
         "en" : {
@@ -8110,24 +8352,13 @@
         }
       }
     },
-    "OpenAI's speech API, or any server compatible with it." : {
-      "comment" : "Add Voice: the line under “OpenAI-Compatible” in the provider list.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OpenAI 的语音接口，或任何与之兼容的服务器。"
-          }
-        }
-      }
-    },
     "OpenAI-Compatible" : {
-      "comment" : "Add Voice: a speech server with OpenAI's speech API (OpenAI's own, or any server compatible with it); also the title of its setup's first page.",
+      "comment" : "Add Voice: a speech server with OpenAI's speech API, one the user runs or an online service; also the title of its setup's first page. In Chinese 自定义语音服务器 (decision 124): the Chinese UI names OpenAI only in the server guide.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "OpenAI 兼容"
+            "value" : "自定义语音服务器"
           }
         }
       }
@@ -8949,6 +9180,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "专业旁白"
+          }
+        }
+      }
+    },
+    "Programs you run on your own computer, usually with no key:" : {
+      "comment" : "Server guide: step 1, the lead-in of the self-hosted programs' links.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在你自己的电脑上运行的程序，通常不需要密钥："
           }
         }
       }
@@ -9964,6 +10206,17 @@
         }
       }
     },
+    "Server Guide" : {
+      "comment" : "Server guide: the guide's navigation title (inline), like Replacement Guide.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器指南"
+          }
+        }
+      }
+    },
     "Server Limits" : {
       "localizations" : {
         "zh-Hans" : {
@@ -10295,6 +10548,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示播放器"
+          }
+        }
+      }
+    },
+    "SiliconFlow 硅基流动" : {
+      "comment" : "Server guide: step 1, the SiliconFlow link's title (in Chinese only its Chinese name) and its note. Keep the address and the voice name as they are.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "硅基流动"
           }
         }
       }
@@ -11446,6 +11710,17 @@
         }
       }
     },
+    "The address leads to something else, such as a web page." : {
+      "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个地址指向了别的内容，例如网页。"
+          }
+        }
+      }
+    },
     "The book already on the shelf takes the new file and keeps your reading and listening positions and its stored audio. The new copy is removed." : {
       "localizations" : {
         "en" : {
@@ -12284,6 +12559,17 @@
         }
       }
     },
+    "The server must send MP3 audio; if it has a setting for the audio format, choose MP3." : {
+      "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器必须传回 MP3 音频；如果服务器可以设置音频格式，请选择 MP3。"
+          }
+        }
+      }
+    },
     "The server refused the request (%lld). Check the model and the voice." : {
       "localizations" : {
         "zh-Hans" : {
@@ -12310,6 +12596,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务器的回答不是 NovelHere 能播放的 MP3 音频。"
+          }
+        }
+      }
+    },
+    "The server's reason follows, if it gave one. Often the model or voice name is wrong; with 404, the address may be." : {
+      "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果服务器给出了说明，会显示在后面。通常是模型或语音名称有误；如果是 404，可能是地址有误。"
           }
         }
       }
@@ -12375,6 +12672,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "语音会模仿另一种年龄或性别。"
+          }
+        }
+      }
+    },
+    "The voice list comes from the server. If the server gives none, NovelHere lists OpenAI's voice names (alloy and others), which not every server takes; use Add Voice Name… to add the names yours takes." : {
+      "comment" : "Server guide: voices, the voice list. The Chinese calls OpenAI's voice names 标准语音名称 and doesn't name OpenAI (decision 124). Keep alloy as it is.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音列表来自服务器。服务器没有提供列表时，会显示一组标准语音名称（alloy 等），但不是每个服务器都支持；可以用“添加语音名称…”添加你的服务器支持的名称。"
           }
         }
       }
@@ -12491,6 +12799,17 @@
         }
       }
     },
+    "These voices can read at 0.25× to 4×, and the server makes the change. If a speed fails or sounds no different, turn off Server Changes Speed in Advanced; the voice then always reads at 1×." : {
+      "comment" : "Server guide: voices, the speed range and Server Changes Speed.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这类语音的语速可设为 0.25× 至 4×，由服务器负责变速。如果某个语速出错或听不出变化，请在“高级”中关闭“由服务器调整语速”，此语音会始终以 1× 朗读。"
+          }
+        }
+      }
+    },
     "These work as soon as NovelHere is installed: say “Hey Siri” (or “Siri”) and the phrase. Each phrase must include Audiobook, NovelHere or 听书, which is Apple's rule for app shortcuts. To use other words, make your own shortcut in the Shortcuts app." : {
       "comment" : "Siri Shortcuts page: the closing explanation under the Shortcuts button (requests-4 decision 24). No create buttons.",
       "localizations" : {
@@ -12561,7 +12880,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此地址有回应，但不是 OpenAI 兼容服务器。请检查地址，它通常以 /v1 结尾。"
+            "value" : "此地址有回应，但回应不符合标准语音接口。请检查地址，它通常以 /v1 结尾。"
           }
         }
       }
@@ -13561,6 +13880,17 @@
         }
       }
     },
+    "Voices and Speed" : {
+      "comment" : "Server guide: the header of the section about voices and speed.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音和语速"
+          }
+        }
+      }
+    },
     "Voices that another app adds to iOS, such as Piper, are provided by that app under its own privacy policy." : {
       "comment" : "Privacy policy: Apple and Other Apps.",
       "localizations" : {
@@ -13970,6 +14300,17 @@
         }
       }
     },
+    "What's an OpenAI-Compatible Server?" : {
+      "comment" : "Server guide: the row on the OpenAI-compatible setup's first page, under the API key, that opens the guide. In Chinese the type is 自定义语音服务器 (decision 124).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "什么是自定义语音服务器？"
+          }
+        }
+      }
+    },
     "When You Play or Jump" : {
       "comment" : "Reading Aloud, under Wait for Server Voice: how long the wait for the server voice is, before the on-device voice reads, after a command of the listener with nothing loaded: Play (the app, the lock screen, Siri, CarPlay, headphones), a move of the playhead (a seek, Play from Here, a step, a chapter jump, Previous / Next) or a change of speed or voice (播放或跳转时, decision 84).",
       "localizations" : {
@@ -14083,7 +14424,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用服务器语音收听或下载书籍以便离线收听时，书的文字会发送到该语音的服务器：用你自己的密钥发送到你选择的区域的 Microsoft Azure，或发送到你添加的 OpenAI 兼容服务器。服务器将文字转为语音，再把音频传回。"
+            "value" : "使用服务器语音收听或下载书籍以便离线收听时，书的文字会发送到该语音的服务器：用你自己的密钥发送到你选择的区域的 Microsoft Azure，或发送到你添加的自定义语音服务器。服务器将文字转为语音，再把音频传回。"
           }
         }
       }
@@ -14273,6 +14614,17 @@
         }
       }
     },
+    "Written in December 2026. Servers and services change, so some names may differ a little." : {
+      "comment" : "Server guide: the footer of the empty last section, like How to Get a Key's.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本指南写于2026年12月。服务器和服务会不时更新，部分名称可能略有不同。"
+          }
+        }
+      }
+    },
     "Xingkai SC" : {
       "comment" : "Font list: Apple's downloadable Chinese font family, shown until it is on the device; then the font's own localized name shows (design-2 §5.3; check against CTFontCopyLocalizedName after a download).",
       "localizations" : {
@@ -14291,6 +14643,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "行楷-繁"
+          }
+        }
+      }
+    },
+    "You don't need one to listen: without a server voice, NovelHere reads with the voices on this device." : {
+      "comment" : "Server guide: the intro, whether the reader needs one.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "听书并不需要它：没有服务器语音时，NovelHere 会用本机的语音朗读。"
           }
         }
       }
@@ -14405,6 +14768,17 @@
         }
       }
     },
+    "Your Privacy" : {
+      "comment" : "Server guide: the header of the privacy section.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐私"
+          }
+        }
+      }
+    },
     "Your books, reading and listening positions, bookmarks, settings, themes and the pictures you choose for them, imported fonts, stored audio and the diagnostics log are kept by NovelHere on your device. They are included in the backups you make of your device (iCloud or a computer), except stored audio, which is left out." : {
       "comment" : "Privacy policy: On Your Device.",
       "localizations" : {
@@ -14489,6 +14863,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "短期缓冲播完后，新语音才生效。"
+          }
+        }
+      }
+    },
+    "Your own or an online server with OpenAI's speech API." : {
+      "comment" : "Add Voice: the line under “OpenAI-Compatible” in the provider list: a server the user runs or an online service, either taking OpenAI's speech requests (decision 124: not OpenAI's own service, whose speech models shut down on January 6, 2027). In Chinese the interface is 标准语音接口.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自己搭建或在线的语音服务，需兼容标准语音接口。"
           }
         }
       }
@@ -14603,13 +14988,13 @@
         }
       }
     },
-    "an OpenAI-compatible server at the address you entered (for example OpenAI, or a server you run)." : {
+    "an OpenAI-compatible server at the address you entered (for example a server you run, or an online service you chose)." : {
       "comment" : "Privacy policy: Server Voices (Optional).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你填写地址的 OpenAI 兼容服务器（例如 OpenAI，或你自己运行的服务器）。"
+            "value" : "你填写地址的自定义语音服务器（例如你自己运行的服务器，或你选用的在线服务）。"
           }
         }
       }
@@ -14676,6 +15061,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前进"
+          }
+        }
+      }
+    },
+    "iOS asks whether NovelHere may use your local network; allow it. If checking the server then says “No internet connection”, tap Next again once you've allowed it; if you didn't, turn on Local Network for NovelHere in the Settings app." : {
+      "comment" : "Server guide: local network, iOS's Local Network permission. The quoted message is the app's “No internet connection.” without its period.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 会询问是否允许 NovelHere 使用本地网络，请允许。如果随后检查服务器时显示“没有网络连接”，请在允许后再轻点一次“下一步”；如果没有允许，请在“设置”App 中为 NovelHere 打开“本地网络”。"
           }
         }
       }
@@ -14983,6 +15379,28 @@
         }
       }
     },
+    "“Couldn't connect to the server securely…”" : {
+      "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“无法与服务器建立安全连接…”"
+          }
+        }
+      }
+    },
+    "“Couldn't reach the server.”" : {
+      "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“无法连接服务器。”"
+          }
+        }
+      }
+    },
     "“Hey Siri, Audiobook %@”" : {
       "comment" : "Siri Shortcuts page: what to say for one Audiobook Move option; %@ is the option's name as Siri hears it (“Last Paragraph” / “上一段”). zh: 听书 and the name with no space, the registered phrase “${applicationName}${move}”.",
       "localizations" : {
@@ -15056,6 +15474,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“嘿 Siri，听书读到哪了”"
+          }
+        }
+      }
+    },
+    "“The server refused the request…”" : {
+      "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“服务器拒绝了请求…”"
+          }
+        }
+      }
+    },
+    "“The server's answer isn't MP3 audio NovelHere can play.”" : {
+      "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“服务器的回答不是 NovelHere 能播放的 MP3 音频。”"
+          }
+        }
+      }
+    },
+    "“This address answered, but not as an OpenAI-compatible server.”" : {
+      "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“此地址有回应，但回应不符合标准语音接口。”"
           }
         }
       }

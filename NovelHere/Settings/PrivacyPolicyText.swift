@@ -69,7 +69,7 @@ enum PrivacyPolicyText {
                         "Microsoft Azure, with your own Azure key and the region you chose (the China regions are operated by 21Vianet); or",
                         locale, "Privacy policy: Server Voices (Optional).")),
                     .bullet(string(
-                        "an OpenAI-compatible server at the address you entered (for example OpenAI, or a server you run).",
+                        "an OpenAI-compatible server at the address you entered (for example a server you run, or an online service you chose).",
                         locale, "Privacy policy: Server Voices (Optional).")),
                     .paragraph(string(
                         "With your agreement, NovelHere also gets that service's list of voices, checks your key with it, briefly contacts it to see whether it can be reached, and sends it a short sample sentence when you tap Play Sample. As with any internet connection, the service sees your device's IP address. If you enter an http:// address, the text (and your key, if any) is sent unencrypted; NovelHere warns you when you do.",
