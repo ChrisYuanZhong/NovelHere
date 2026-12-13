@@ -135,11 +135,20 @@ struct PlayerPullTests {
         #expect(unknown.bottom == 874 - FloatingSheet.estimatedBottomGap)
     }
 
+    /// `FloatingSheet.learn` as on the iPhone 18 Pro whose sheets these frames are (its
+    /// display's 62-point corners, its 34-point home indicator band), whatever device runs the
+    /// tests: on an iPad (a 20-point band) each frame is 13.4 points off the estimate, past
+    /// `learningTolerance`, and nothing was learned.
+    @MainActor static func learn(frame: CGRect, outline: SheetOutline? = nil, screenHeight: CGFloat) {
+        FloatingSheet.learn(
+            frame: frame, outline: outline, screenHeight: screenHeight, displayCornerRadius: 62, bottomSafeArea: 34)
+    }
+
     @MainActor
     @Test func aSheetLearnedWithoutItsGlassUsesItsOwnInset() {
         let screen: CGFloat = 1003
         FloatingSheet.learned[screen] = nil
-        FloatingSheet.learn(frame: CGRect(x: 9, y: 712.4, width: 384, height: 250), outline: nil, screenHeight: screen)
+        Self.learn(frame: CGRect(x: 9, y: 712.4, width: 384, height: 250), outline: nil, screenHeight: screen)
         #expect(FloatingSheet.learned[screen]?.glassBottom == 994)
         FloatingSheet.learned[screen] = nil
     }
@@ -161,7 +170,7 @@ struct PlayerPullTests {
         let outline = SheetOutline(
             frame: CGRect(x: 8, y: 700, width: 386, height: 293), scale: 386.0 / 402, cornerRadius: 38,
             bottomCornerRadius: 47)
-        FloatingSheet.learn(frame: CGRect(x: 8, y: 745.4, width: 386, height: 215), outline: outline, screenHeight: screen)
+        Self.learn(frame: CGRect(x: 8, y: 745.4, width: 386, height: 215), outline: outline, screenHeight: screen)
         let learned = FloatingSheet.learned[screen]
         #expect(learned.map { near($0.layoutBottomCornerRadius, 47) } == true)
         #expect(learned.map { near($0.cornerRadius, 38 * 386 / 402) } == true)
@@ -173,14 +182,14 @@ struct PlayerPullTests {
     @Test func aSheetFarFromItsRestTeachesNothingAndANewRestReplacesTheOld() {
         let screen: CGFloat = 1000
         FloatingSheet.learned[screen] = nil
-        FloatingSheet.learn(frame: CGRect(x: 8, y: 744.4, width: 386, height: 215), screenHeight: screen)
+        Self.learn(frame: CGRect(x: 8, y: 744.4, width: 386, height: 215), screenHeight: screen)
         #expect(FloatingSheet.learned[screen]?.bottom == 959.4)
         // On its way down, or pushed back under another sheet (drawn smaller): no rest.
-        FloatingSheet.learn(frame: CGRect(x: 8, y: 790, width: 386, height: 215), screenHeight: screen)
-        FloatingSheet.learn(frame: CGRect(x: 20, y: 700, width: 362, height: 215), screenHeight: screen)
+        Self.learn(frame: CGRect(x: 8, y: 790, width: 386, height: 215), screenHeight: screen)
+        Self.learn(frame: CGRect(x: 20, y: 700, width: 362, height: 215), screenHeight: screen)
         #expect(FloatingSheet.learned[screen]?.bottom == 959.4)
         // A rest a little off the last one replaces it: a learned bottom no longer only rises.
-        FloatingSheet.learn(frame: CGRect(x: 8, y: 748.4, width: 386, height: 215), screenHeight: screen)
+        Self.learn(frame: CGRect(x: 8, y: 748.4, width: 386, height: 215), screenHeight: screen)
         #expect(FloatingSheet.learned[screen]?.bottom == 963.4)
         FloatingSheet.learned[screen] = nil
     }

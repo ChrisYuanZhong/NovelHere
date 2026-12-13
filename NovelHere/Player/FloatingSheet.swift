@@ -79,15 +79,18 @@ struct FloatingSheet: Equatable {
     /// The sheet's content's drawn frame at rest at compact (floating: inset from the
     /// sides), and its glass as UIKit draws it, when it was found (`SheetOutline`). Without
     /// the glass, its inset is the content's own, measured from the sides.
-    @MainActor static func learn(frame: CGRect, outline: SheetOutline? = nil, screenHeight: CGFloat) {
+    /// `displayCornerRadius` and `bottomSafeArea`: this device's, which tests give as another's.
+    @MainActor static func learn(
+        frame: CGRect, outline: SheetOutline? = nil, screenHeight: CGFloat,
+        displayCornerRadius: CGFloat? = DisplayCorner.radius, bottomSafeArea: CGFloat? = WindowSafeArea.insets?.bottom
+    ) {
         guard frame.minX > 0.5, frame.width > 0, screenHeight > 0 else { return }
         let inset = frame.minX
         let scale = frame.width / (frame.width + 2 * inset)
         let screen = CGSize(width: frame.width + 2 * inset, height: screenHeight)
-        let expected = estimate(
-            screen: screen, displayCornerRadius: DisplayCorner.radius, bottomSafeArea: WindowSafeArea.insets?.bottom)
+        let expected = estimate(screen: screen, displayCornerRadius: displayCornerRadius, bottomSafeArea: bottomSafeArea)
         guard isPlausible(bottom: frame.maxY, scale: scale, expected: expected) else { return }
-        let display = DisplayCorner.radius ?? estimatedDisplayCornerRadius
+        let display = displayCornerRadius ?? estimatedDisplayCornerRadius
         learned[screenHeight] = FloatingSheet(
             scale: scale, bottom: frame.maxY,
             glassBottom: outline?.frame.maxY ?? screenHeight - inset,

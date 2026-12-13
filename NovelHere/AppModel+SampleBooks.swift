@@ -1,32 +1,61 @@
 import Foundation
 import OSLog
 
-// The sample books of a fresh install (decision 116): Aesop's Fables (Townsend's 1867
-// translation) and two essays of 朱自清, public domain, bundled from `NovelHere/SampleBooks`
-// (built by `scripts/samples/make_sample_books.py`).
+// The books of a fresh install (decisions 116 and 122), bundled from `NovelHere/SampleBooks`
+// (built by `scripts/samples/make_sample_books.py`): the public-domain sample books, Aesop's
+// Fables (Townsend's 1867 translation) and two essays of 朱自清, and the tutorial in English
+// and in Simplified Chinese.
 extension AppModel {
-    /// The bundled books' names, without the extension.
-    static let sampleBookNames = (english: "AesopsFables", chinese: "ZhuZiqingEssays")
-
-    /// The sample books in import order: the one in the app's language last, so it is the
-    /// newest and the library's usual orders (Recently Read, Recently Added) show it first.
-    /// A file missing from `bundle` is left out.
-    static func sampleBookFiles(appLanguage: String?, bundle: Bundle = .main) -> [URL] {
-        let chineseFirst = appLanguage?.lowercased().hasPrefix("zh") == true
-        let names = chineseFirst
-            ? [sampleBookNames.english, sampleBookNames.chinese]
-            : [sampleBookNames.chinese, sampleBookNames.english]
-        return names.compactMap { bundle.url(forResource: $0, withExtension: "epub") }
+    /// A localization's own bundled books (each a file's name, without the extension).
+    struct SampleBookSet: Sendable {
+        /// A short public-domain book in its language, if it has one.
+        var sample: String?
+        /// The tutorial in its language, if it has one.
+        var tutorial: String?
     }
 
-    /// Imports the sample books through the library's importer, as any book: its progress
-    /// row shows, and a failure is in its alert. Called after a launch whose
-    /// `claimSampleBooks()` said yes (`onboardingState.addsSampleBooks`).
+    /// The localization every install gets the sample book of, and whose tutorial stands in
+    /// for a localization that has none.
+    static let englishLocalization = "en"
+
+    /// The bundled books by the app's localization, as `Bundle.preferredLocalizations` names
+    /// it ("en", "zh-Hans"; not the books' `dc:language`, "zh-CN").
+    static let sampleBookSets: [String: SampleBookSet] = [
+        englishLocalization: SampleBookSet(sample: "AesopsFables", tutorial: "NovelHereTutorial"),
+        "zh-Hans": SampleBookSet(sample: "ZhuZiqingEssays", tutorial: "NovelHereTutorial-zh-Hans"),
+    ]
+
+    /// The books a fresh install adds for the app's localization (nil, or one with no books
+    /// of its own, is English), in import order: the English sample book, always; the
+    /// localization's own sample book, if it has one; then one tutorial, the localization's
+    /// or else the English one. The tutorial is imported last, so it is the newest and the
+    /// library's usual orders (Recently Read, Recently Added) show it first.
+    static func sampleBookNames(appLanguage: String?) -> [String] {
+        let english = sampleBookSets[englishLocalization]
+        let own = appLanguage.flatMap { sampleBookSets[$0] }
+        var names = [english?.sample]
+        if appLanguage != englishLocalization { names.append(own?.sample) }
+        names.append(own?.tutorial ?? english?.tutorial)
+        return names.compactMap(\.self)
+    }
+
+    /// The bundled files of `names`, in their order; a name missing from `bundle` is left out.
+    static func sampleBookFiles(named names: [String], bundle: Bundle = .main) -> [URL] {
+        names.compactMap { bundle.url(forResource: $0, withExtension: "epub") }
+    }
+
+    /// Imports the app language's books through the library's importer, as any book: its
+    /// progress row shows, and a failure is in its alert. Called after a launch whose
+    /// `claimSampleBooks()` said yes (`onboardingState.addsSampleBooks`); the language is the
+    /// one the app shows then, and a later change of it adds nothing.
     func importSampleBooks() async {
-        let files = Self.sampleBookFiles(appLanguage: Bundle.main.preferredLocalizations.first)
-        if files.count < 2 {
+        let names = Self.sampleBookNames(appLanguage: Bundle.main.preferredLocalizations.first)
+        let files = Self.sampleBookFiles(named: names)
+        if files.count < names.count {
+            let found = Set(files.map { $0.deletingPathExtension().lastPathComponent })
+            let missing = names.filter { !found.contains($0) }.joined(separator: ", ")
             Logger(subsystem: "com.chriszhong.NovelHere", category: "Launch")
-                .error("Sample books missing from the bundle: \(2 - files.count, privacy: .public)")
+                .error("Sample books missing from the bundle: \(missing, privacy: .public)")
         }
         await bookImporter.importFiles(files, into: self)
     }

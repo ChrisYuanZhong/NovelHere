@@ -1,8 +1,9 @@
 import Foundation
 import Storage
 
-// The sample books of a fresh install (decision 116): the app adds its two public-domain
-// books once, through the library's usual import, to a library that has never had any.
+// The books of a fresh install (decisions 116 and 122): the app adds its public-domain sample
+// books and a tutorial once, through the library's usual import, to a library that has never
+// had any (which ones, for the app's language, is the app's `AppModel.sampleBookNames`).
 extension NovelHereServices {
     /// Written the first time a launch asks (`claimSampleBooks`), whatever the answer, and
     /// never removed: the samples are offered once per library.

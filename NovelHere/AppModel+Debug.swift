@@ -11,12 +11,12 @@ import OSLog
 ///
 /// | Argument | Effect |
 /// |---|---|
-/// | `-NHResetData 1` | Deletes everything under Application Support (database, audio, books) and the first-run flag before the launch. Keychain items stay (the launch then removes those no config names). The launch is a fresh install's: it adds the sample books (decision 116) before `-NHImportBook`'s book, which so stays the newest. |
+/// | `-NHResetData 1` | Deletes everything under Application Support (database, audio, books) and the first-run flag before the launch. Keychain items stay (the launch then removes those no config names). The launch is a fresh install's: it adds the sample books and the tutorial (decisions 116, 122), the tutorial last, before `-NHImportBook`'s book, which so stays the newest. |
 /// | `-NHGrantConsent 1` | Gives the cloud consent after the launch. |
 /// | `-NHAddAzureVoice <absolute path>` | Adds each Azure voice of that config file (the stored-config format with a real key, `TestFixtures/azure-tts.local.json`) with Add Voice (`LocalAzureFixture`, decision 87), turned on also under `-NHVoiceListStub` (the key is real), unless a voice with its key, host and voice is listed already, so a relaunch adds none. Nothing of the file is logged. |
 /// | `-NHImportBook <absolute path>` | Imports that book file. |
 /// | `-NHPageTurn slide\|curl\|none\|scroll\|infiniteScroll` | Sets the stored appearance's page turn (the rest of it as stored) before the reader opens. |
-/// | `-NHOpenFirstBook 1` | Opens the newest book in the reader. |
+/// | `-NHOpenFirstBook 1` | Opens the newest book in the reader (after `-NHResetData` with no `-NHImportBook`: the tutorial). |
 /// | `-NHScrollBench 1` | Runs the scrolling reader's bench once, two seconds after its text first comes to rest (`ScrollBench`; log category ScrollBench). |
 /// | `-NHScrollBenchScrub 1` | With `-NHScrollBench 1`: the bench adds a scrub phase after its jumps (the place's chapter scrubbed 0 → 1 over 1 s, back to 0.3 over 0.5 s, then to 1 within 0.1 s, at 120 events a second, then a slow drag back for 1 s, a pixel of the track every 67 ms; frames behind the slider, the slow drag's move per frame and still frames, blank-slice frames, slices drawn at once per frame, renders canceled; log category ScrollBench). |
 /// | `-NHPagedBenchScrub 1` | In a paged turn: two seconds after the reader first comes to rest, a fast and a slow scrub driven through the reader's model as the bottom bar does (`PagedScrubBench`; turns animated and at once, their main-thread start time and duration, dropped frames, main-thread busy time, the wait from the finger's stop to the slider's page; log category PagedBench). |

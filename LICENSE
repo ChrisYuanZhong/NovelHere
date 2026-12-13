@@ -5,9 +5,13 @@ granted to copy, modify, distribute, or use them, except as GitHub's Terms of Se
 for viewing and forking on GitHub.
 
 Exception: these texts are in the public domain, and this notice claims no rights in them:
-the sample book texts (Aesop's Fables in George Fyler Townsend's 1867 translation, and
-朱自清's 《匆匆》 and 《歌声》) in scripts/samples/source/ and in the books made from them in
-NovelHere/SampleBooks/, and the excerpts of 鲁迅's 《故乡》 (1921) in the test fixtures and in
-Spikes/azure-measure/passages.txt.
+the two sample book texts, Aesop's Fables in George Fyler Townsend's 1867 translation
+(scripts/samples/source/aesops-fables.txt and NovelHere/SampleBooks/AesopsFables.epub) and
+朱自清's 《匆匆》 and 《歌声》 (scripts/samples/source/zhu-ziqing-essays.txt and
+NovelHere/SampleBooks/ZhuZiqingEssays.epub), and the excerpts of 鲁迅's 《故乡》 (1921) in the
+test fixtures and in Spikes/azure-measure/passages.txt. The exception does not cover the
+tutorial books (scripts/samples/source/tutorial-*.txt and
+NovelHere/SampleBooks/NovelHereTutorial*.epub): they are NovelHere's own text, and all rights
+in them are reserved.
 
 Third-party notices: see NovelHere/Settings/Acknowledgment.swift.
