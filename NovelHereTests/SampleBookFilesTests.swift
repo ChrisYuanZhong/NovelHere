@@ -2,23 +2,47 @@ import Foundation
 import Testing
 @testable import NovelHere
 
-/// Decision 116: both sample books are in the app's bundle, and the one in the app's
-/// language is imported last, so the library's usual orders show it first. (When they are
-/// added is `SampleBooksTests` in the package; what they hold, `BundledSampleBooksTests`.)
+/// Decisions 116 and 123: which bundled books a fresh install adds for the app's language,
+/// and in what order: the English sample book always, the language's own sample book unless
+/// it is English, and one tutorial, last, so the library's usual orders show it first. (When
+/// they are added is `SampleBooksTests` in the package; what they hold,
+/// `BundledSampleBooksTests`.)
 struct SampleBookFilesTests {
     private func names(_ language: String?) -> [String] {
-        AppModel.sampleBookFiles(appLanguage: language).map { $0.deletingPathExtension().lastPathComponent }
+        AppModel.sampleBookNames(appLanguage: language)
     }
 
-    @Test func bothAreBundledAndTheAppsLanguageComesLast() throws {
-        #expect(names("en") == ["ZhuZiqingEssays", "AesopsFables"])
-        #expect(names("zh-Hans") == ["AesopsFables", "ZhuZiqingEssays"])
-        #expect(names("zh-Hant") == ["AesopsFables", "ZhuZiqingEssays"])
-        // No language, or another one: English last.
+    @Test func englishGetsTheEnglishSampleAndTutorial() {
+        #expect(names("en") == ["AesopsFables", "NovelHereTutorial"])
+        // No language, or one the app has no books in: as English.
         #expect(names(nil) == names("en"))
         #expect(names("fr") == names("en"))
-        for file in AppModel.sampleBookFiles(appLanguage: "en") {
-            #expect(try Data(contentsOf: file).starts(with: Data("PK".utf8)), "\(file.lastPathComponent)")
+    }
+
+    @Test func anotherLanguageAddsItsOwnSampleAndTutorial() {
+        #expect(names("zh-Hans") == ["AesopsFables", "ZhuZiqingEssays", "NovelHereTutorial-zh-Hans"])
+    }
+
+    /// Every language the app runs in gets its books from the bundle, with its own tutorial
+    /// or the English one last.
+    @Test func everyLocalizationGetsABundledTutorial() throws {
+        let localizations = Bundle.main.localizations.filter { $0 != "Base" }
+        #expect(Set(localizations).isSuperset(of: ["en", "zh-Hans"]))
+        let englishTutorial = try #require(AppModel.sampleBookSets[AppModel.englishLocalization]?.tutorial)
+        for localization in localizations {
+            let names = names(localization)
+            #expect(names.last == (AppModel.sampleBookSets[localization]?.tutorial ?? englishTutorial), "\(localization)")
+            let files = AppModel.sampleBookFiles(named: names)
+            #expect(files.map { $0.deletingPathExtension().lastPathComponent } == names, "\(localization)")
+        }
+    }
+
+    @Test func everyBookIsBundledAsAnEPUB() throws {
+        let names = Set(AppModel.sampleBookSets.values.flatMap { [$0.sample, $0.tutorial].compactMap(\.self) })
+        #expect(names.isSuperset(of: ["AesopsFables", "ZhuZiqingEssays", "NovelHereTutorial", "NovelHereTutorial-zh-Hans"]))
+        for name in names.sorted() {
+            let file = try #require(Bundle.main.url(forResource: name, withExtension: "epub"), "\(name)")
+            #expect(try Data(contentsOf: file).starts(with: Data("PK".utf8)), "\(name)")
         }
     }
 }

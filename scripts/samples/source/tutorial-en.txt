@@ -1,0 +1,63 @@
+# Welcome
+
+NovelHere reads your own e-books aloud, sentence by sentence, and highlights each sentence as it’s read. It opens DRM-free books in EPUB, TXT, PDF, MOBI, AZW3 and other formats.
+
+It works right away with the voices on your device. For more natural voices, add a server voice with your own key from a speech service: in the [[Settings]] tab, tap [[Server Voices]]. With a server voice, you can also download a book to listen offline: touch and hold it in the [[Library]], then tap [[Download for Offline]].
+
+To add your books, tap the plus button at the top right of the [[Library]], or open a file in NovelHere from Files, Mail or another app.
+
+Try it now: tap this page, then tap [[Play]] at the bottom.
+
+When you no longer need this book, touch and hold it in the [[Library]], tap [[Delete]], then tap [[Delete]] again to confirm.
+
+# The Basics
+
+Tap the page to show or hide the controls. If you turn pages sideways, tap the middle of the page.
+
+In the middle of the bottom bar is a capsule with [[Play]]. The arrows at the two ends of the bar go to the previous or next chapter. As NovelHere reads, it highlights each sentence and moves the text along with the voice. [[Pause]] keeps your place. The square button next to Play stops listening instead, so the next Play starts from the page you’re looking at.
+
+If you scroll away while listening, [[Back to Listening Position]] appears at the bottom. Tap it to return to the sentence being read.
+
+To listen from somewhere else, touch and hold a sentence, then tap [[Read from Here]]. The same menu has [[Copy]], [[Bookmark]] and [[Look Up]].
+
+To move quickly through a chapter, touch and hold the capsule. It stretches into a line across the screen. Keep your finger down and slide left or right, and the text follows. Let go to stay there. Only the text moves; listening stays where it was. To listen from the new spot, use Read from Here.
+
+Swipe up on the capsule to open the player, or tap the headphones button. In the player, the arrows on either side of [[Play]] go back or forward a short step. For a bigger jump, touch and hold the left arrow and tap [[Jump Back]], or the right arrow and tap [[Jump Forward]]. The speed button makes the voice faster or slower, and [[Sleep Timer]] stops reading after a while. Swipe the player all the way up for [[Previous Chapter]], [[Next Chapter]] and the current voice; swipe down to shrink it, and again to close it.
+
+If you tap the X at the top left to close the book while listening, a mini player stays above the tab bar. Tap it to open the player again.
+
+Tap the chapter title at the top to open [[Contents]]. The icons at the top of that list switch to [[Bookmarks]], [[Search]] and [[Replacements]]. In Replacements, you can change words in the book or how a name is pronounced.
+
+Tap [[Appearance]], the button with two A’s at the top right, to change the theme, font, text size and how pages turn.
+
+Listening keeps going when you lock the screen. You can play, pause and skip from the Lock Screen and from your headphones. On the Home Screen, touch and hold the NovelHere icon for [[Continue Listening]] and [[Sleep Timer]].
+
+# Siri and Shortcuts
+
+A heads-up: when this chapter is read aloud, Siri may hear the examples and answer.
+
+You can use Siri with NovelHere right away; there’s nothing to set up. Say “Hey Siri, <<Audiobook continue>>,” and NovelHere picks up where you left off, even when the app is closed. You can also say “<<Audiobook pause>>,” “<<Audiobook sleep timer>>” or “<<Audiobook where am I>>.” NovelHere works in place of Audiobook, too: “<<NovelHere continue>>.” You’ll find all the commands in the [[Settings]] tab, under [[Siri Shortcuts]].
+
+To use your own words, make a shortcut in the Shortcuts app:
+
+1. Tap the plus button.
+
+2. Tap {{New Shortcut}}, tap {{Rename}}, and name it “Keep Reading.”
+
+3. Tap {{Add Action}}, type NovelHere in the search field, and choose [[Audiobook Continue]].
+
+4. Tap {{Done}}.
+
+Now say “Hey Siri, Keep Reading.”
+
+If your iPhone has an Action button, you can put your shortcut on it. In the iPhone {{Settings}} app, tap {{Action Button}}, swipe to {{Shortcut}}, tap {{Choose a Shortcut}}, and pick yours. Then press and hold the Action button to start listening.
+
+No Action button? Use Back Tap: in the iPhone {{Settings}} app, tap {{Accessibility}}, then {{Touch}}, then {{Back Tap}}. Choose {{Double Tap}} or {{Triple Tap}}, then scroll down to the {{Shortcuts}} section and pick yours. Now double-tap or triple-tap the back of your iPhone, whichever you chose. You can also add your shortcut to Control Center.
+
+One more idea: a shortcut that switches the sound to your AirPods and starts reading. Make it the same way, name it “Listen on AirPods,” and give it two actions:
+
+1. Tap {{Add Action}}, type “playback destination” in the search field, and choose {{Change Playback Destination}}. In the action, tap {{iPhone}} and choose your AirPods. They show up only when they’re nearby and ready, so wear them while you set this up.
+
+2. Swipe up on the search field at the bottom, type NovelHere, and choose [[Audiobook Continue]].
+
+Put your AirPods in, then say “Hey Siri, Listen on AirPods.” If your iPhone can’t find your AirPods, the shortcut stops with an error. You can also put it on the Action button in place of “Keep Reading.”

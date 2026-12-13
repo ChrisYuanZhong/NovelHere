@@ -4,12 +4,14 @@ import ListeningShared
 import Testing
 @testable import BookLibrary
 
-/// The two sample books the app adds at a fresh install (decision 116), as committed in
-/// `NovelHere/SampleBooks` and built by `scripts/samples/make_sample_books.py` from
-/// `scripts/samples/source`: each imports as an EPUB with its title, author and language, a
-/// title page that credits the author (and the translator) and that listening passes over,
-/// and one chapter per source chapter, named in the contents, whose text is the source's
-/// word for word.
+/// The books the app adds at a fresh install, the two public-domain sample books (decision
+/// 116) and the tutorials (decision 123), as committed in `NovelHere/SampleBooks` and built
+/// by `scripts/samples/make_sample_books.py` from `scripts/samples/source`: each imports as an
+/// EPUB with its title, author and language, a title page that credits the author (and the
+/// translator, or the rights) and that listening passes over, and one chapter per source
+/// chapter, named in the contents, whose text is the source's word for word (a tutorial's
+/// without its markup). Every bundled book is listed here, and no two share a title and an
+/// author, so a fresh install never asks whether one replaces another.
 @Suite struct BundledSampleBooksTests {
     struct Sample: Sendable, CustomStringConvertible {
         var file: String
@@ -31,6 +33,12 @@ import Testing
         Sample(
             file: "ZhuZiqingEssays.epub", source: "zhu-ziqing-essays.txt", title: "朱自清散文两篇", author: "朱自清",
             language: "zh-CN", credits: ["朱自清", "《踪迹》（上海亚东图书馆，1924 年）"]),
+        Sample(
+            file: "NovelHereTutorial.epub", source: "tutorial-en.txt", title: "Tutorial", author: "NovelHere",
+            language: "en", credits: ["NovelHere", "© 2026 Chris Zhong. All rights reserved."]),
+        Sample(
+            file: "NovelHereTutorial-zh-Hans.epub", source: "tutorial-zh-hans.txt", title: "使用指南", author: "NovelHere",
+            language: "zh-CN", credits: ["NovelHere", "© 2026 Chris Zhong。保留所有权利。"]),
     ]
 
     /// <repository>/NovelHereCore/Tests/BookLibraryTests/<this file>.
@@ -38,7 +46,8 @@ import Testing
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
     /// The source's chapters: a "# " line names one, every other non-empty line is a
-    /// paragraph (as the script reads it).
+    /// paragraph (as the script reads it), as shown: a tutorial's markup ([[a NovelHere
+    /// label]] and {{an Apple label}}, in bold, and <<a Siri phrase>>) without its brackets.
     static func chapters(of sample: Sample) throws -> [(title: String, paragraphs: [String])] {
         let text = try String(
             contentsOf: repository.appendingPathComponent("scripts/samples/source").appendingPathComponent(sample.source),
@@ -49,15 +58,36 @@ import Testing
             if line.hasPrefix("# ") {
                 chapters.append((String(line.dropFirst(2)), []))
             } else {
-                chapters[chapters.count - 1].paragraphs.append(line)
+                chapters[chapters.count - 1].paragraphs.append(shown(line))
             }
         }
         return chapters
     }
 
+    /// A source paragraph's text as the book shows it: the script turns each mark into its
+    /// text (and refuses a stray bracket).
+    static func shown(_ paragraph: String) -> String {
+        ["[[", "]]", "{{", "}}", "<<", ">>"].reduce(paragraph) { $0.replacingOccurrences(of: $1, with: "") }
+    }
+
     /// A chapter's text as lines, without the empty ones.
     static func lines(_ text: String) -> [String] {
         text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    @Test func everyBundledBookIsListed() throws {
+        let folder = Self.repository.appendingPathComponent("NovelHere/SampleBooks")
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".epub") }
+        #expect(Set(files) == Set(Self.samples.map(\.file)))
+        #expect(Set(Self.samples.map(\.file)).count == Self.samples.count)
+    }
+
+    /// Two bundled books with the same title and author would make a fresh install ask
+    /// whether the newer replaces the earlier (`NovelHereServices.earlierVersion(of:)`);
+    /// `importsAsWritten` checks each book's title and author.
+    @Test func noTwoShareATitleAndAnAuthor() {
+        let books = Self.samples.map { [$0.title, $0.author] }
+        #expect(Set(books).count == books.count)
     }
 
     @Test(arguments: samples)
