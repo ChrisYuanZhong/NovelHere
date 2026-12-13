@@ -25,6 +25,17 @@ import TTSControl
         #expect(bare == ResponseHead(status: 400))
     }
 
+    /// SiliconFlow's "application/audio" (decision 124), as a server would send it: read
+    /// from the header, it is audio; a JSON or HTML answer is not.
+    @Test func applicationAudioFromTheHeaderIsAudio() throws {
+        let siliconFlow = ResponseHeadParser.head(of: try Self.response(200, ["Content-Type": "Application/Audio; charset=binary"]))
+        #expect(siliconFlow == ResponseHead(status: 200, contentType: "application/audio"))
+        #expect(siliconFlow.isAudio)
+        for type in ["application/json; charset=utf-8", "text/html; charset=UTF-8"] {
+            #expect(!ResponseHeadParser.head(of: try Self.response(200, ["Content-Type": type])).isAudio, "\(type)")
+        }
+    }
+
     @Test(arguments: [
         ("audio/mpeg", "audio/mpeg"), (" Audio/MPEG ; codecs=mp3", "audio/mpeg"), ("", nil), ("  ;x=1", nil),
     ] as [(String, String?)])

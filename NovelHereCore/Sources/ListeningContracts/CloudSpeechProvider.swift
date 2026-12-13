@@ -218,12 +218,20 @@ public struct ResponseHead: Sendable, Equatable {
 
     /// False only when the answer names a type that is not audio ("text/html" from a
     /// portal or an intercepting proxy, "application/json"). An answer without a
-    /// `Content-Type`, and "application/octet-stream", get the benefit of the doubt: audio
-    /// that was paid for is never thrown away on a missing header, the decoder judges it.
+    /// `Content-Type`, "application/octet-stream" and "application/audio" get the benefit of
+    /// the doubt: audio that was paid for is never thrown away on a missing or loose header,
+    /// the decoder judges it. "application/audio" is what SiliconFlow's speech API declares
+    /// for its audio (decision 124). Compared without case or parameters.
     public var isAudio: Bool {
         guard let contentType else { return true }
-        return contentType.hasPrefix("audio/") || contentType == "application/octet-stream"
+        let mediaType = contentType.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
+        if mediaType.isEmpty { return true }
+        return mediaType.hasPrefix("audio/") || Self.audioApplicationTypes.contains(mediaType)
     }
+
+    /// The `application/` types taken as audio.
+    private static let audioApplicationTypes: Set<String> = ["application/octet-stream", "application/audio"]
 }
 
 /// Why a request ended before URLSession was asked to send anything.

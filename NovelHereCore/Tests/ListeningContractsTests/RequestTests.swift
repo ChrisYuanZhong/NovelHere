@@ -335,6 +335,25 @@ import TTSControl
         #expect(proven.gate.state(for: GateFixture.configID, now: proven.clock.now()) == .degraded)
     }
 
+    /// SiliconFlow's speech API declares its audio as "application/audio" (decision 124): that
+    /// is audio too, in any case and with parameters, and the decoder judges the bytes. A text
+    /// type stays refused however it is written.
+    @Test(arguments: [
+        "application/audio", "Application/Audio", "APPLICATION/AUDIO", "application/audio; charset=binary",
+        " application/audio ;codecs=mp3", "Audio/MPEG; codecs=mp3", "application/octet-stream; x=1", "",
+    ])
+    func audioTypesAreTakenInAnyCaseWithParameters(contentType: String) {
+        #expect(ResponseHead(status: 200, contentType: contentType).isAudio)
+    }
+
+    @Test(arguments: [
+        "text/html", "Text/HTML; charset=utf-8", "application/json", "APPLICATION/JSON;charset=UTF-8", "text/plain",
+        "application/xml", "application/problem+json", "application/audiobook", "application/audio-x", "image/png",
+    ])
+    func textAndOtherTypesAreNotAudio(contentType: String) {
+        #expect(!ResponseHead(status: 200, contentType: contentType).isAudio)
+    }
+
     @Test func timingGivesLatencyAndCleanSuccess() throws {
         let timing = Self.timing
         #expect(abs(timing.totalSeconds - 3) < 1e-9)
