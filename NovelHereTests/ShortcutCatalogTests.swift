@@ -246,7 +246,7 @@ struct ShortcutCatalogTests {
     @Test func eachLanguageTrainsItsOwnAppName() throws {
         let english = try compiledPhrases("en")
         let chineseIndex = try compiledPhrases("zh-Hans")
-        for phrase in ["书在继续", "继续书在", "用书在继续听", "听书继续", "NovelHere继续"] {
+        for phrase in ["书在继续", "继续书在", "书在接着听", "书在播放", "听书继续", "NovelHere继续"] {
             #expect(Self.storedPhrase(phrase, in: chineseIndex), "\(phrase)")
         }
         #expect(Self.storedPhrase("NovelHere continue", in: english))
