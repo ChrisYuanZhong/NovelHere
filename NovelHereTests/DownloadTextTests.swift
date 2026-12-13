@@ -6,6 +6,7 @@ import ListeningShared
 import Testing
 import TTSControl
 import TTSPlanning
+import UIKit
 @testable import NovelHere
 
 /// The Downloads UI's words (design-3 §4.3, §6.6, §8, §10; the record's note by FINAL v4's
@@ -87,7 +88,11 @@ struct DownloadTextTests {
         (.satellite, "Waiting for a better connection"),
         (.replacements, "Applying replacements…"),
     ])
+    @MainActor
     func eachWaitHasItsLine(wait: DownloadWait, line: String) {
+        // The catalog words the locked wait for the device the tests run on (its iPad variation).
+        let line = UIDevice.current.userInterfaceIdiom == .pad
+            ? line.replacingOccurrences(of: "the iPhone", with: "the iPad") : line
         #expect(DownloadText.stateLine(Self.record(activity: .waiting(wait)), locale: Self.english) == line)
     }
 

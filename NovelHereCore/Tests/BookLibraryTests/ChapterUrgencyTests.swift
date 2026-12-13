@@ -88,6 +88,9 @@ import TTSPlanning
         #expect(Prepared.ttsText(chapter).contains(String(repeating: "a", count: 60)))
         #expect(chapter.text == (try await library.storedContent(bookID: book.id, index: 3)).text)
         #expect(await library.preparing.isEmpty)
+        // The flight the rule change gave up keeps its slot until its matching has
+        // stopped, which may come after the chapter was made again without the regex.
+        await Self.waitUntil { await library.preparationSlots.load == (0, 0) }
         #expect(await library.preparationSlots.load == (0, 0))
     }
 
