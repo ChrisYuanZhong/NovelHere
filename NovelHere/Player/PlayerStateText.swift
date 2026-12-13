@@ -9,7 +9,7 @@ enum PlayerStateText {
     /// What the on-device voice is called next to the chapter.
     static var onDeviceVoice: String { String(localized: "On-device voice") }
 
-    /// `wait`: the chapter of the book shown that a command waits for
+    /// `wait`: the chapter of the book shown that the listener waits for
     /// (`NowPlayingParts.openBookWait`). The play state is still the one of before the
     /// command, so the wait's word takes its place (`waitWord`).
     static func word(for state: PlayState, waitingFor wait: ChapterWait? = nil) -> String? {

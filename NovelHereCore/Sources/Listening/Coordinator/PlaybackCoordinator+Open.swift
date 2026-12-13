@@ -9,7 +9,11 @@ extension PlaybackCoordinator {
     /// Reads everything the new book starts from before it lets go of the open one, so an
     /// open that fails (a book that cannot be read, a listening position that cannot) leaves
     /// playback as it was and writes nothing over a stored position.
-    func performOpen(bookID: String, at start: OpenPosition) async throws(PlaybackError) {
+    ///
+    /// `showsWait`: whether a wait for the chapter is published (`readChapter`). The open
+    /// nobody asked for, of a book the library replaced, shows it only while the old text
+    /// still plays (`listenerWaitsForChapters`).
+    func performOpen(bookID: String, at start: OpenPosition, showsWait: Bool = true) async throws(PlaybackError) {
         let outline: BookOutline
         do throws(BookTextError) {
             outline = try await dependencies.bookText.outline(bookID: bookID)
@@ -19,7 +23,7 @@ extension PlaybackCoordinator {
         let place = try await startPlace(for: start, in: outline)
         let chapter: PreparedChapter
         do throws(BookTextError) {
-            chapter = try await readChapter(bookID: bookID, index: place.chapter)
+            chapter = try await readChapter(bookID: bookID, index: place.chapter, showsWait: showsWait)
         } catch {
             throw .bookUnavailable(error)
         }

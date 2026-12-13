@@ -82,6 +82,43 @@ import Testing
         #expect(PlayerStateText.waitWord(short) == loading)
     }
 
+    /// Every player shows one of the two, the wait's words first (the release check's
+    /// finding): the error left by the play before says what the wait says, in red, beside
+    /// "Applying replacements…". It shows again when no word is said of a wait (none, or a
+    /// short one behind audio that is heard), and a wait of another book's hides nothing.
+    @Test func theWaitsWordsComeAheadOfAnErrorFromBefore() {
+        let parts = NowPlayingParts()
+        let error = PlaybackError.bookUnavailable(.replacementsUnfinished)
+        var snapshot = Self.snapshot(state: .paused)
+        snapshot.lastError = error
+        parts.update(snapshot, now: Self.start)
+        #expect(parts.waitWord == nil)
+        #expect(parts.shownError == error)
+
+        snapshot.chapterWait = ChapterWait(bookID: "b", chapterIndex: 0, isLong: false)
+        parts.update(snapshot, now: Self.start)
+        #expect(parts.waitWord == PlayerStateText.word(for: .loading))
+        #expect(parts.shownError == nil)
+        snapshot.chapterWait?.isLong = true
+        snapshot.lastError = .noVoiceAvailable
+        parts.update(snapshot, now: Self.start)
+        #expect(parts.waitWord == String(localized: "Applying replacements…"))
+        #expect(parts.shownError == nil)
+        #expect(parts.lastError == .noVoiceAvailable)
+
+        snapshot.chapterWait = ChapterWait(bookID: "other", chapterIndex: 0, isLong: true)
+        parts.update(snapshot, now: Self.start)
+        #expect(parts.waitWord == nil)
+        #expect(parts.shownError == .noVoiceAvailable)
+
+        var playing = Self.snapshot(state: .playing)
+        playing.lastError = error
+        playing.chapterWait = ChapterWait(bookID: "b", chapterIndex: 1, isLong: false)
+        parts.update(playing, now: Self.start)
+        #expect(parts.waitWord == nil)
+        #expect(parts.shownError == error)
+    }
+
     /// A view that reads the book and the state is not told of a buffer or clock snapshot,
     /// only of a change of what it reads.
     @Test func aPartChangesOnlyWithItsValue() {

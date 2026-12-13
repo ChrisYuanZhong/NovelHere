@@ -216,6 +216,12 @@ final class ReplacementSlots: Sendable {
     var load: (held: Int, waiting: Int) {
         state.withLock { ($0.holders.count, $0.queue.count) }
     }
+
+    /// The book of each chapter that holds a slot, in order: who has the slots, which the
+    /// counts do not say (a slot asked back is its holder's until the turn has stopped).
+    var heldBooks: [String] {
+        state.withLock { state in state.holders.keys.compactMap { state.claims[$0]?.bookID }.sorted() }
+    }
 }
 
 extension ReplacementSlots.State {

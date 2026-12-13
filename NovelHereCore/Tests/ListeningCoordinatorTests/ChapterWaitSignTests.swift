@@ -1,0 +1,389 @@
+import CoreModel
+import Foundation
+import ListeningContracts
+import ListeningShared
+import Testing
+import TTSPlanning
+@testable import ListeningCoordinator
+
+/// Which chapter reads say that they wait (`NowPlayingSnapshot.chapterWait`, decision 121,
+/// the release check's finding): the ones the listener waits to hear something from. An
+/// open, a play, a seek and a track step do, and so does playback that reaches a chapter
+/// while playing, the next one or the chapters read again after a rule change. A chapter
+/// read ahead while paused, read again after a rule change while paused, or looked at by
+/// the sleep timer at a chapter's end does not: a paused player would else say "Loading"
+/// and then "Applying replacements…" with nobody waiting for anything. It does from the
+/// moment a Play is given that has to wait for that read.
+/// (The open's sign: `ChapterWaitTests.aWaitForAChapterIsPublished`.)
+@MainActor @Suite(.timeLimit(.minutes(1))) struct ChapterWaitSignTests {
+    /// Two chapters of six sentences; the sign comes after 20 ms and is long after 150.
+    private func twoChapters(grace: Duration = .seconds(600)) -> Harness {
+        let harness = Harness(chapters: [Fixture.chapter(0, paragraphs: [3, 3]), Fixture.chapter(1, paragraphs: [3, 3])])
+        harness.coordinator.chapterReadGrace = grace
+        harness.coordinator.chapterWaitShownAfter = .milliseconds(20)
+        harness.coordinator.chapterWaitLongAfter = .milliseconds(150)
+        return harness
+    }
+
+    /// Whether any snapshot from now until the task is canceled says a chapter is waited for.
+    private func watchingForASign(_ harness: Harness) -> Task<Bool, Never> {
+        let coordinator = harness.coordinator!
+        return Task {
+            for await snapshot in coordinator.snapshots() where snapshot.chapterWait != nil { return true }
+            return false
+        }
+    }
+
+    /// Many times the delay of the long sign, with a read held all the while: no sign came.
+    private func expectNoSign(_ harness: Harness, _ watch: Task<Bool, Never>) async throws {
+        #expect(harness.text.heldChapterCalls == 1)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(harness.text.heldChapterCalls == 1)
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+        watch.cancel()
+        #expect(await watch.value == false)
+    }
+
+    /// Waits for the long sign and returns it (nil when none came in ten seconds).
+    private func longSign(_ harness: Harness) async throws -> ChapterWait? {
+        for _ in 0..<5_000 where harness.coordinator.snapshot.chapterWait?.isLong != true {
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        return harness.coordinator.snapshot.chapterWait
+    }
+
+    /// The first half of chapter 0 is stored and its first item plays; chapter 1 is not
+    /// read yet. Returns what is stored.
+    private func playingTheFirstHalf(_ harness: Harness) async throws -> [PieceRecord] {
+        let first = await harness.store(chapter: 0, [0..<3])
+        await harness.start()
+        _ = try await harness.openAndPlay(at: .bookStart)
+        await harness.play(item: 0)
+        #expect(harness.coordinator.book?.chapters[1] == nil)
+        return first
+    }
+
+    /// The rest of chapter 0 arrives (a scheduler event, not a command): the queue goes on
+    /// into chapter 1, which does not come. Returns the event's task.
+    private func theRestArrives(_ harness: Harness, after first: [PieceRecord]) async -> Task<Void, Never> {
+        let chapter0 = await harness.chapter(0)
+        let second = Fixture.piece(chapter0, sentences: 3..<6)
+        harness.pieces.add(second)
+        let audio = Fixture.audio(chapter0, stored: first + [second], revision: 2)
+        harness.setAudio(audio)
+        harness.text.holdChapters(ofBook: Fixture.bookID)
+        let coordinator = harness.coordinator!
+        let event = Task { await coordinator.handleSchedulerEvent(.audio(audio)) }
+        await harness.waitUntil { harness.text.heldChapterCalls == 1 }
+        return event
+    }
+
+    // MARK: - Nobody waits: no sign
+
+    /// The audited case. Paused within the keep-ready window, the queue is filled for an
+    /// instant resume, and the fill reaches a chapter that a rule holds up: the player
+    /// stays "Paused", with no word of a wait.
+    @Test func aChapterReadAheadWhilePausedShowsNoWait() async throws {
+        let harness = twoChapters()
+        let first = try await playingTheFirstHalf(harness)
+        await harness.coordinator.pause()
+        await harness.settle()
+        #expect(harness.coordinator.lifecycle.phase.isPausedReady)
+        let watch = watchingForASign(harness)
+
+        let event = await theRestArrives(harness, after: first)
+        try await expectNoSign(harness, watch)
+        #expect(harness.coordinator.snapshot.state == .paused)
+
+        harness.text.releaseChapters(ofBook: Fixture.bookID)
+        await event.value
+        await harness.settle()
+        #expect(harness.coordinator.book?.chapters[1] != nil)
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+    }
+
+    /// Chapter 0 is stored whole and its first item plays, or is paused; then a rule is
+    /// saved (pronunciations, or the text when `textChanged`) and the read of chapter 0
+    /// again does not come. Returns the change's task.
+    private func aRuleIsSaved(_ harness: Harness, playing: Bool, textChanged: Bool) async throws -> Task<Void, Never> {
+        await harness.store(chapter: 0, [0..<6])
+        await harness.start()
+        _ = try await harness.openAndPlay(at: .bookStart)
+        await harness.play(item: 0)
+        if !playing { await harness.coordinator.pause() }
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.state == (playing ? .playing : .paused))
+        harness.text.holdChapters(ofBook: Fixture.bookID)
+        let coordinator = harness.coordinator!
+        let change: BookTextChange = textChanged ? .textChanged(bookID: Fixture.bookID) : .rulesChanged(bookID: Fixture.bookID)
+        let changed = Task { await coordinator.handleTextChange(change) }
+        await harness.waitUntil { harness.text.heldChapterCalls == 1 }
+        return changed
+    }
+
+    /// A rule saved while paused: the chapters in use are read again without a sign, for a
+    /// change of pronunciations and for one of the text.
+    @Test(arguments: [false, true])
+    func aRuleChangeWhilePausedReadsItsChaptersAgainWithoutASign(textChanged: Bool) async throws {
+        let harness = twoChapters()
+        let changed = try await aRuleIsSaved(harness, playing: false, textChanged: textChanged)
+        // Watched from here: the open and the play before it show their own waits.
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+        let watch = watchingForASign(harness)
+        try await expectNoSign(harness, watch)
+
+        harness.text.releaseChapters(ofBook: Fixture.bookID)
+        await changed.value
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+        #expect(harness.coordinator.snapshot.state == .paused)
+    }
+
+    /// End of Chapter: when the chapter has played out, the next one is read to save where a
+    /// resume goes on, and the pause comes after that read. Until it comes the players still
+    /// say Playing over silence, so the wait is said.
+    @Test func theSleepTimersLookAtTheNextChapterShowsTheWaitUntilItPauses() async throws {
+        let harness = twoChapters()
+        await harness.store(chapter: 0, [0..<6])
+        await harness.start()
+        try await harness.coordinator.open(bookID: Fixture.bookID, at: .bookStart)
+        await harness.coordinator.setSleepTimer(.endOfChapter)
+        _ = try await harness.coordinator.play()
+        await harness.settle()
+        await harness.play(item: 0)
+        #expect(harness.queue.map(\.chapterIndex) == [0])
+        #expect(harness.coordinator.book?.chapters[1] == nil)
+        #expect(harness.coordinator.snapshot.state == .playing)
+
+        harness.text.holdChapters(ofBook: Fixture.bookID)
+        let coordinator = harness.coordinator!
+        let ended = harness.queue[0].id
+        let event = Task { await coordinator.handleRendererEvent(.finished(ended)) }
+        await harness.waitUntil { harness.text.heldChapterCalls == 1 }
+        let sign = try await longSign(harness)
+        #expect(sign?.chapterIndex == 1)
+        #expect(harness.coordinator.snapshot.state == .playing)
+
+        harness.text.releaseChapters(ofBook: Fixture.bookID)
+        await event.value
+        await harness.settle()
+        #expect(harness.lifecycleEvents.contains(.sleepTimerFired))
+        #expect(harness.coordinator.snapshot.state == .paused)
+        #expect(harness.highlighted == SentencePosition(chapterIndex: 1, sentenceIndex: 0))
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+    }
+
+    // MARK: - The listener waits: the sign
+
+    /// While playing, the queue reaches a chapter that does not come: what is queued plays
+    /// out and then there is silence, so the wait is said.
+    @Test func theNextChapterWhilePlayingShowsTheWait() async throws {
+        let harness = twoChapters()
+        let first = try await playingTheFirstHalf(harness)
+        #expect(harness.coordinator.snapshot.state == .playing)
+
+        let event = await theRestArrives(harness, after: first)
+        #expect(try await longSign(harness) == ChapterWait(bookID: Fixture.bookID, chapterIndex: 1, isLong: true))
+        #expect(harness.coordinator.snapshot.state == .playing)
+
+        harness.text.releaseChapters(ofBook: Fixture.bookID)
+        await event.value
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+    }
+
+    /// A rule saved while listening that does not end (the review's finding): the read of
+    /// the chapters again holds the coordinator's work up, so what is queued plays out and
+    /// nothing follows it. The state stays "playing" all the while, and the wait is said,
+    /// or the silence would have no word.
+    @Test(arguments: [false, true])
+    func aRuleChangeWhilePlayingShowsTheWait(textChanged: Bool) async throws {
+        let harness = twoChapters()
+        let changed = try await aRuleIsSaved(harness, playing: true, textChanged: textChanged)
+        #expect(try await longSign(harness) == ChapterWait(bookID: Fixture.bookID, chapterIndex: 0, isLong: true))
+        #expect(harness.coordinator.snapshot.state == .playing)
+
+        harness.text.releaseChapters(ofBook: Fixture.bookID)
+        await changed.value
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+        #expect(harness.coordinator.snapshot.state == .playing)
+    }
+
+    enum SilentRead: CaseIterable {
+        case ruleChange, readAhead
+    }
+
+    /// A read nobody waited for is under way (a rule saved while paused, or the queue kept
+    /// ready reaching the next chapter) when the listener gives a Play. The play waits at
+    /// the gate for that read, which does not give way yet (the grace here is long): the
+    /// read's wait is said from the tap on, though it began without a sign (the review's
+    /// finding: the tap looked as if it did nothing until the read gave way).
+    @Test(arguments: SilentRead.allCases, Start.allCases)
+    func aPlayGivenDuringAReadNobodyWaitedForShowsTheWait(_ read: SilentRead, _ start: Start) async throws {
+        let harness = twoChapters()
+        let watch = watchingForASign(harness)
+        let work: Task<Void, Never>
+        let chapter: Int
+        switch read {
+        case .ruleChange:
+            work = try await aRuleIsSaved(harness, playing: false, textChanged: false)
+            chapter = 0
+        case .readAhead:
+            let first = try await playingTheFirstHalf(harness)
+            await harness.coordinator.pause()
+            await harness.settle()
+            work = await theRestArrives(harness, after: first)
+            chapter = 1
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+
+        let coordinator = harness.coordinator!
+        let playing = Task {
+            switch start {
+            case .play: _ = try? await coordinator.play()
+            case .toggle: try? await coordinator.togglePlayPause()
+            case .remotePlay: await coordinator.handle(.remoteCommand(.play))
+            case .remoteToggle: await coordinator.handle(.remoteCommand(.togglePlayPause))
+            }
+        }
+        #expect(try await longSign(harness) == ChapterWait(bookID: Fixture.bookID, chapterIndex: chapter, isLong: true))
+        // Still the read of before: the play has not had its turn.
+        #expect(harness.text.heldChapterCalls == 1)
+        #expect(harness.coordinator.snapshot.state == .paused)
+        watch.cancel()
+        #expect(await watch.value == true)
+
+        harness.text.releaseChapters(ofBook: Fixture.bookID)
+        await work.value
+        await playing.value
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+    }
+
+    /// A Pause given during such a read is no wait to hear anything: no sign for it.
+    @Test func aPauseGivenDuringAReadNobodyWaitedForShowsNoWait() async throws {
+        let harness = twoChapters()
+        let changed = try await aRuleIsSaved(harness, playing: false, textChanged: false)
+        // Watched from here: the open and the play before it show their own waits.
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+        let watch = watchingForASign(harness)
+        let coordinator = harness.coordinator!
+        let pausing = Task { await coordinator.pause() }
+        try await expectNoSign(harness, watch)
+
+        harness.text.releaseChapters(ofBook: Fixture.bookID)
+        await changed.value
+        await pausing.value
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+    }
+
+    /// A rule saved while paused with two chapters in use, neither of which comes. A Pause
+    /// takes the gate from the first read; the second chapter is not read in its way for a
+    /// grace of its own (the review's finding: each chapter in use held a command up).
+    @Test func aRuleChangeThatGaveWayReadsNoFurtherChapterAheadOfTheCommand() async throws {
+        let harness = twoChapters(grace: .milliseconds(20))
+        let first = try await playingTheFirstHalf(harness)
+        await harness.coordinator.pause()
+        await harness.settle()
+        let event = await theRestArrives(harness, after: first)
+        harness.text.releaseChapters(ofBook: Fixture.bookID)
+        await event.value
+        await harness.settle()
+        #expect(harness.coordinator.chaptersInUse == [0, 1])
+
+        harness.text.holdChapters(ofBook: Fixture.bookID)
+        let coordinator = harness.coordinator!
+        let changed = Task { await coordinator.handleTextChange(.rulesChanged(bookID: Fixture.bookID)) }
+        await harness.waitUntil { harness.text.heldChapterCalls == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        await harness.coordinator.pause()
+        await changed.value
+        // One read was asked for and left when it was canceled; no second one was made.
+        #expect(harness.text.leftChapterUrgencies.count == 1)
+        #expect(harness.text.heldChapterCalls == 0)
+        #expect(harness.coordinator.book?.chapters.isEmpty == true)
+    }
+
+    enum Move: CaseIterable {
+        case seekToAPlace, nextChapter
+    }
+
+    /// Paused, the listener moves to a chapter that does not come (a tap on a sentence, a
+    /// step by a chapter): the playhead stays until it does, and the wait is said.
+    @Test(arguments: Move.allCases) func aMoveToAnotherChapterShowsTheWait(_ move: Move) async throws {
+        let harness = twoChapters()
+        _ = try await playingTheFirstHalf(harness)
+        await harness.coordinator.pause()
+        await harness.settle()
+        #expect(harness.coordinator.book?.chapters[1] == nil)
+
+        harness.text.holdChapters(ofBook: Fixture.bookID)
+        let coordinator = harness.coordinator!
+        let moving = Task {
+            switch move {
+            case .seekToAPlace: try? await coordinator.seek(to: TextPosition(chapterIndex: 1, utf16Offset: 0))
+            case .nextChapter: try? await coordinator.seek(SeekRequest(amount: 1, unit: .chapter, direction: .forward))
+            }
+        }
+        #expect(try await longSign(harness) == ChapterWait(bookID: Fixture.bookID, chapterIndex: 1, isLong: true))
+        #expect(harness.coordinator.snapshot.state == .paused)
+        #expect(harness.highlighted?.chapterIndex == 0)
+
+        harness.text.releaseChapters(ofBook: Fixture.bookID)
+        await moving.value
+        await harness.settle()
+        #expect(harness.highlighted?.chapterIndex == 1)
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+    }
+
+    enum Start: CaseIterable {
+        case play, toggle, remotePlay, remoteToggle
+    }
+
+    /// A rule saved while paused leaves the playhead's chapter unread when a command takes
+    /// the gate from the read (here a second Pause). The Play that follows reads it, from
+    /// the app or from the lock screen: that wait is said, where the rule change's own was
+    /// not.
+    @Test(arguments: Start.allCases) func aPlayThatReadsItsChapterShowsTheWait(_ start: Start) async throws {
+        let harness = twoChapters(grace: .milliseconds(20))
+        await harness.store(chapter: 0, [0..<6])
+        await harness.start()
+        _ = try await harness.openAndPlay(at: .bookStart)
+        await harness.play(item: 0)
+        await harness.coordinator.pause()
+        await harness.settle()
+        let watch = watchingForASign(harness)
+        harness.text.holdChapters(ofBook: Fixture.bookID)
+        let coordinator = harness.coordinator!
+        let changed = Task { await coordinator.handleTextChange(.rulesChanged(bookID: Fixture.bookID)) }
+        await harness.waitUntil { harness.text.heldChapterCalls == 1 }
+        // Past the grace and the sign's delay, then the command that takes the gate.
+        try await Task.sleep(for: .milliseconds(100))
+        await harness.coordinator.pause()
+        await changed.value
+        #expect(harness.coordinator.book?.chapters.isEmpty == true)
+        watch.cancel()
+        #expect(await watch.value == false)
+
+        let playing = Task {
+            switch start {
+            case .play: _ = try? await coordinator.play()
+            case .toggle: try? await coordinator.togglePlayPause()
+            case .remotePlay: await coordinator.handle(.remoteCommand(.play))
+            case .remoteToggle: await coordinator.handle(.remoteCommand(.togglePlayPause))
+            }
+        }
+        #expect(try await longSign(harness) == ChapterWait(bookID: Fixture.bookID, chapterIndex: 0, isLong: true))
+        #expect(harness.coordinator.snapshot.state == .paused)
+
+        harness.text.releaseChapters(ofBook: Fixture.bookID)
+        await playing.value
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(harness.coordinator.snapshot.chapterWait == nil)
+    }
+}

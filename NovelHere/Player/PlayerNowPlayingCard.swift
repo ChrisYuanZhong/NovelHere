@@ -56,7 +56,8 @@ struct PlayerNowPlayingCard: View {
                 HStack(spacing: 24) { buttons }
             }
             PlayerChapterProgress()
-            if let error = playing.lastError {
+            // Not beside the words of a wait above, as in the mini player (`shownError`).
+            if let error = playing.shownError {
                 Label(error.message, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
                     .foregroundStyle(.red)

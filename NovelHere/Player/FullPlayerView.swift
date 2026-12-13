@@ -722,7 +722,8 @@ struct FullPlayerView: View {
 
             speedAndSleepTimer
 
-            if let error = playing.lastError {
+            // Not beside the words of a wait, as in the mini player (`shownError`).
+            if let error = playing.shownError {
                 Label(error.message, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
                     .foregroundStyle(.red)

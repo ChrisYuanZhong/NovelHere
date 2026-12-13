@@ -135,6 +135,8 @@ extension PlaybackCoordinator {
             await beginEndOfBook()
             return
         }
+        // Read to save where a resume goes on, not to play. The pause comes after the read,
+        // so while it lasts the players say Playing over silence: the wait is shown.
         if await preparedChapter(next) != nil {
             resetPlayback(at: SentencePosition(chapterIndex: next, sentenceIndex: 0))
             submitPosition()

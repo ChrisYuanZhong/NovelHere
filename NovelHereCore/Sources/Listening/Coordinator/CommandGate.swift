@@ -25,6 +25,9 @@ final class CommandGate {
     private var yielding: Yielding?
     private var givingWay: Task<Void, Never>?
 
+    /// Urgent work waits to enter: a read inside the gate gives way to it, or just did.
+    var urgentWorkWaits: Bool { urgentWaiting > 0 }
+
     /// Nothing runs and nothing waits.
     var isIdle: Bool { !isBusy && waiters.isEmpty }
 
@@ -82,4 +85,12 @@ final class CommandGate {
             waiters.removeFirst().resume()
         }
     }
+}
+
+/// A chapter read that work inside the gate waits for (`PlaybackCoordinator.readChapter`).
+struct ChapterReadUnderWay {
+    var bookID: String
+    var index: Int
+    /// Publishes the read's wait; nil while nobody waits to hear anything because of it.
+    var sign: Task<Void, Never>?
 }

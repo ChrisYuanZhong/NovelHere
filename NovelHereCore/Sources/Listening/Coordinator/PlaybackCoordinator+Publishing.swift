@@ -236,7 +236,7 @@ extension PlaybackCoordinator {
         snapshotBroadcaster.yield(snapshot)
     }
 
-    /// Tells the screens that a command waits for a chapter, or no longer does
+    /// Tells the screens that the listener waits for a chapter, or no longer does
     /// (`readChapter`). Only that part of the snapshot changes: the command is halfway
     /// through its work, and the rest of what it changed so far is not shown before it is
     /// done.

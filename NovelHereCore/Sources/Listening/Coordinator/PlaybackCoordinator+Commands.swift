@@ -488,11 +488,17 @@ extension PlaybackCoordinator {
     /// playhead that still counted in its sentences from before a change of the text
     /// (`placeTextAnchor(in:)`, decision 121): a caller reads `playhead` and `assembly` after
     /// this, not before.
-    func loadChapter(_ index: Int) async throws(PlaybackError) -> PreparedChapter {
+    ///
+    /// `showsWait`: whether a wait for the read is published (`readChapter`). Nil leaves it
+    /// to what the coordinator is doing (`listenerWaitsForChapters`), which is right for a
+    /// command's reads, the queue's, a rule change's and the sleep timer's look ahead; false
+    /// for a read the listener does not wait to hear anything from even while playing.
+    func loadChapter(_ index: Int, showsWait: Bool? = nil) async throws(PlaybackError) -> PreparedChapter {
         guard let book else { throw .noBookOpen }
         if let chapter = book.chapters[index] { return chapter }
         do throws(BookTextError) {
-            let chapter = try await readChapter(bookID: book.bookID, index: index)
+            let chapter = try await readChapter(
+                bookID: book.bookID, index: index, showsWait: showsWait ?? listenerWaitsForChapters)
             self.book?.hold(chapter)
             placeTextAnchor(in: chapter)
             return chapter
@@ -503,8 +509,8 @@ extension PlaybackCoordinator {
 
     /// `loadChapter` for assembly, which treats a chapter it cannot have as the end of what
     /// it can queue.
-    func preparedChapter(_ index: Int) async -> PreparedChapter? {
-        try? await loadChapter(index)
+    func preparedChapter(_ index: Int, showsWait: Bool? = nil) async -> PreparedChapter? {
+        try? await loadChapter(index, showsWait: showsWait)
     }
 
     /// Asks the scheduler for a chapter's audio as it is now (on open, seek and chapter

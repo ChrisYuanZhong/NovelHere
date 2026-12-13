@@ -154,3 +154,16 @@ extension SystemEvent {
         }
     }
 }
+
+extension RemoteCommand {
+    /// Whether the listener waits to hear something, or to be somewhere else, because of
+    /// this command, as for the app's own play, seek and track step
+    /// (`PlaybackCoordinator.waitedForByTheListener`). Pause, Stop and a speed read no
+    /// chapter anybody waits for.
+    var readsWhatTheListenerWaitsFor: Bool {
+        switch self {
+        case .play, .togglePlayPause, .nextTrack, .previousTrack, .seekForward, .seekBackward: true
+        case .pause, .stop, .changePlaybackRate: false
+        }
+    }
+}

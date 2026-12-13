@@ -202,7 +202,16 @@ extension PlaybackCoordinator {
             book?.chapters = [:]
             speech.rendered = [:]
             speech.nothingToSay = []
-            for chapter in inUse.sorted() { _ = await preparedChapter(chapter) }
+            // Paused, nobody waits for these reads and they show no wait. Playing, they
+            // do (`listenerWaitsForChapters`): the read holds the gate, what is queued plays
+            // out behind it and nothing more is queued, so a rule that does not end is
+            // silence, and the players say why.
+            for chapter in inUse.sorted() where await preparedChapter(chapter) == nil {
+                // The read gave way to a command, which waits at the gate: the chapters
+                // left are not put in its way, each for its own grace. The queue reads a
+                // chapter again when playback needs it.
+                if gate.urgentWorkWaits { break }
+            }
             // The playhead's chapter could not be read again: its stored place is kept, so
             // that a change of the text that follows still knows where the playhead is
             // (`HeldTextAnchor`, decision 121). Its index stays right: the sentences did not
@@ -216,7 +225,7 @@ extension PlaybackCoordinator {
         case .bookReplaced(let replaced):
             guard replaced == bookID else { return }
             do {
-                try await performOpen(bookID: bookID, at: .resume)
+                try await performOpen(bookID: bookID, at: .resume, showsWait: listenerWaitsForChapters)
             } catch {
                 // The new text can't be served: nothing of the old text plays on. Paused
                 // with the reason, as when a chapter can't be read while playing.
@@ -278,6 +287,8 @@ extension PlaybackCoordinator {
         for index in inUse.sorted() {
             let chapter: PreparedChapter
             do {
+                // The wait shows while playing and not while paused, as after a change of
+                // pronunciations (`receive`).
                 chapter = try await loadChapter(index)
             } catch {
                 // A chapter only read ahead is asked for again when playback reaches it.

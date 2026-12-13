@@ -163,8 +163,17 @@ public final class PlaybackCoordinator {
     /// (`ChapterWait.isLong`): as long as the reader waits before it says that replacements
     /// are being applied.
     var chapterWaitLongAfter = Duration.seconds(1)
-    /// The chapter a command waits for, as the snapshot says it.
+    /// The chapter the listener waits for, as the snapshot says it.
     var chapterWait: ChapterWait?
+    /// The commands of the listener that lead to something heard or to another place (an
+    /// open, a play, a seek, a track step; `command`, `handle`) given and not yet carried
+    /// out, counted from the moment they are given and not from their turn at the gate: the
+    /// listener waits for every chapter read until then (`listenerWaitsForChapters`), also
+    /// for one that work ahead of the command reads.
+    var listenerCommands = 0
+    /// The chapter read that work inside the gate waits for now, with the task that
+    /// publishes its wait once it has one (`readChapter`, `showWaitForReadUnderWay`).
+    var readUnderWay: ChapterReadUnderWay?
     let positionWriter: PositionWriter
     let snapshotBroadcaster = StreamBroadcaster<NowPlayingSnapshot>(replay: .latest, buffering: .newest)
     var currentSnapshot = NowPlayingSnapshot.idle
@@ -647,10 +656,21 @@ public final class PlaybackCoordinator {
 
     /// A system event or remote command from the app (PLAN 7).
     public func handle(_ event: SystemEvent) async {
-        await shielded(urgent: event.overtakesChapterReads) {
-            await self.noteActivity()
-            await self.performHandle(event)
-            await self.refreshOutputs()
+        let handle = {
+            await self.shielded(urgent: event.overtakesChapterReads) {
+                await self.noteActivity()
+                await self.performHandle(event)
+                await self.refreshOutputs()
+            }
+        }
+        // A play or a step from the lock screen is waited for as the app's own is
+        // (`command`); Pause, Stop and a speed read nothing the listener waits for, and
+        // neither does a command that will be ignored (`RemoteGate`).
+        if case .remoteCommand(let remote) = event, remote.readsWhatTheListenerWaitsFor,
+           RemoteGate.accepts(remote, isPlaceholder: book != nil && !isOpenBookActive) {
+            await waitedForByTheListener(handle)
+        } else {
+            await handle()
         }
     }
 
@@ -692,8 +712,13 @@ public final class PlaybackCoordinator {
     /// the command is carried out. Read in a task of its own: the command's shield keeps
     /// cancellation from this one, and it is that task the gate cancels.
     ///
-    /// A wait that can be noticed is published (`NowPlayingSnapshot.chapterWait`).
-    func readChapter(bookID: String, index: Int) async throws(BookTextError) -> PreparedChapter {
+    /// A wait that can be noticed is published (`NowPlayingSnapshot.chapterWait`) when
+    /// `showsWait`: when the listener waits to hear something because of this read
+    /// (`listenerWaitsForChapters`). A read nobody waits for stays silent, or a paused player
+    /// would say "Loading" for a chapter read ahead. It gets its sign when somebody starts
+    /// to wait for it: a Play given while it is under way waits at the gate for this read to
+    /// end or give way (`waitedForByTheListener`).
+    func readChapter(bookID: String, index: Int, showsWait: Bool) async throws(BookTextError) -> PreparedChapter {
         let source = dependencies.bookText
         let read = Task { () -> Result<PreparedChapter, BookTextError> in
             do throws(BookTextError) {
@@ -704,24 +729,56 @@ public final class PlaybackCoordinator {
                 return .failure(error)
             }
         }
-        // The play state stays as it was until the chapter comes, so the snapshot says that
-        // a chapter is waited for, and after a while that the wait is long: no limit on the
-        // wait, only a sign of it.
+        readUnderWay = ChapterReadUnderWay(bookID: bookID, index: index)
+        if showsWait { showWaitForReadUnderWay() }
+        defer {
+            readUnderWay?.sign?.cancel()
+            readUnderWay = nil
+            publishChapterWait(nil)
+        }
+        return try await gate.value(of: read, givingWayAfter: chapterReadGrace).get()
+    }
+
+    /// Starts the sign of the chapter read under way, unless it has one. The play state
+    /// stays as it was until the chapter comes, so the snapshot says that a chapter is
+    /// waited for, and after a while that the wait is long: no limit on the wait, only a
+    /// sign of it. The delays count from here: from when somebody began to wait.
+    func showWaitForReadUnderWay() {
+        guard let read = readUnderWay, read.sign == nil else { return }
         let shownAfter = chapterWaitShownAfter
         let longAfter = chapterWaitLongAfter
-        let sign = Task { [weak self] in
+        readUnderWay?.sign = Task { [weak self] in
             for (delay, isLong) in [(shownAfter, false), (longAfter - shownAfter, true)] {
                 do { try await Task.sleep(for: delay) } catch { return }
                 // The chapter may have come as the sleep ended: its sign must not outlive it.
                 guard !Task.isCancelled else { return }
-                self?.publishChapterWait(ChapterWait(bookID: bookID, chapterIndex: index, isLong: isLong))
+                self?.publishChapterWait(ChapterWait(bookID: read.bookID, chapterIndex: read.index, isLong: isLong))
             }
         }
-        defer {
-            sign.cancel()
-            publishChapterWait(nil)
-        }
-        return try await gate.value(of: read, givingWayAfter: chapterReadGrace).get()
+    }
+
+    /// Whether the listener waits to hear something because of a chapter read now, so that
+    /// the read's wait is worth a sign (`readChapter`): while a command that opens, plays or
+    /// moves is given and not yet done, and while playing, where a chapter that does not
+    /// come is silence soon, whatever reads it then (the queue, or a rule saved while
+    /// listening, whose read holds the queue's work up until it ends). Not while paused with
+    /// no such command (the queue kept ready for a resume, a rule saved while paused).
+    var listenerWaitsForChapters: Bool {
+        listenerCommands > 0 || lifecycle.phase == .playing
+    }
+
+    /// Runs `work` as a command the listener waits for the chapters of (`listenerCommands`),
+    /// from before its turn at the gate. A chapter read under way then, which nobody waited
+    /// for (read ahead while paused, read again after a rule change), is in this command's
+    /// way for as long as it takes to give way (`CommandGate`): it shows its wait from now
+    /// on, or the tap would look as if it did nothing.
+    func waitedForByTheListener<Value, Failure: Error>(
+        _ work: () async throws(Failure) -> Value
+    ) async throws(Failure) -> Value {
+        listenerCommands += 1
+        defer { listenerCommands -= 1 }
+        showWaitForReadUnderWay()
+        return try await work()
     }
 
     /// Runs a command inside the gate (`shielded`): the first event after a suspension is
@@ -729,21 +786,29 @@ public final class PlaybackCoordinator {
     /// command decides; `endsActivationRetry` false: a play, which decides in
     /// `performPlay`), the error (if any) is kept for the snapshot until the next command
     /// succeeds, and the demand, Now Playing and the snapshot are brought up to date.
+    ///
+    /// These are the commands that can fail, and the ones the listener waits to hear or
+    /// see the result of: an open, a play, a seek, a track step. A chapter one of them reads
+    /// is waited for with a sign, and so is one read ahead of them while they wait for
+    /// their turn (`waitedForByTheListener`). The others (`infallibleCommand`: Pause, Stop,
+    /// a speed, the sleep timer) put no sign over a paused player.
     func command<Value>(
         endsActivationRetry: Bool = true, _ body: () async throws(PlaybackError) -> Value
     ) async throws(PlaybackError) -> Value {
-        try await shielded { () async throws(PlaybackError) -> Value in
-            await noteActivity()
-            if endsActivationRetry { await cancelActivationRetry() }
-            do throws(PlaybackError) {
-                let value = try await body()
-                lastError = nil
-                await refreshOutputs()
-                return value
-            } catch {
-                lastError = error
-                await refreshOutputs()
-                throw error
+        try await waitedForByTheListener { () async throws(PlaybackError) -> Value in
+            try await shielded { () async throws(PlaybackError) -> Value in
+                await noteActivity()
+                if endsActivationRetry { await cancelActivationRetry() }
+                do throws(PlaybackError) {
+                    let value = try await body()
+                    lastError = nil
+                    await refreshOutputs()
+                    return value
+                } catch {
+                    lastError = error
+                    await refreshOutputs()
+                    throw error
+                }
             }
         }
     }

@@ -57,7 +57,7 @@ import TTSPlanning
         let library = fixture.library
 
         let download = Task { try await library.chapter(bookID: book.id, index: 3, urgency: .background) }
-        await Self.waitUntil { await library.preparationSlots.load.held == 1 }
+        await Self.waitUntil { library.preparationSlots.load.held == 1 }
         // Time for the expression to be deep in its sixty a's.
         try await Task.sleep(for: .milliseconds(100))
         let flight = try #require(await library.preparing[Prepared.key(book, 3)]?.id)
@@ -77,8 +77,8 @@ import TTSPlanning
         // the slot again.
         #expect(await library.preparing[Prepared.key(book, 3)]?.id == flight)
         #expect(await library.preparing[Prepared.key(book, 3)]?.waiters.count == 1)
-        await Self.waitUntil { await library.preparationSlots.load.held == 1 }
-        #expect(await library.preparationSlots.load == (1, 0))
+        await Self.waitUntil { library.preparationSlots.load.held == 1 }
+        #expect(library.preparationSlots.load == (1, 0))
 
         // Put right: prepared, under the new rules and in full.
         slow.isEnabled = false
@@ -88,46 +88,60 @@ import TTSPlanning
         #expect(Prepared.ttsText(chapter).contains(String(repeating: "a", count: 60)))
         #expect(chapter.text == (try await library.storedContent(bookID: book.id, index: 3)).text)
         #expect(await library.preparing.isEmpty)
-        #expect(await library.preparationSlots.load == (0, 0))
+        // A flight that gave way gives its slot back only when its matching has stopped.
+        await Self.waitUntil { library.preparationSlots.load == (0, 0) }
+        #expect(library.preparationSlots.load == (0, 0))
     }
 
-    /// A chapter that gave way and can be made in a moment is made when its turn comes,
-    /// by itself: here the download's chapter of another book, which gives the only slot
-    /// to the listener's runaway chapter and has it back when the listener leaves.
+    /// A chapter that gave way is made when its turn comes, by itself. A download's chapter
+    /// holds the only slot under a rule that does not end, and gives it to the listener's
+    /// chapter of another book, whose rule does not end either. The download's rule is put
+    /// right, to an expression that is done in a moment: its chapter still needs a slot,
+    /// and less urgent, takes none from the listener's. It is made when the listener
+    /// leaves, for the request that waited all along.
     @Test func aChapterThatGaveWayIsPreparedWhenTheSlotIsFreeAgain() async throws {
         let fixture = try LibraryFixture(concurrentPreparations: 1)
-        let book = try await Prepared.slowBook(fixture)
-        let other = try await ShownChapterTests.otherBook(fixture)
-        fixture.rules.set([
-            Prepared.pronunciation(Prepared.runawayPattern, "y", bookID: book.id, isRegex: true),
-            Prepared.pronunciation("老(槐)树", "老$1木", bookID: other.id, isRegex: true),
-        ])
+        let book = try await Self.slowBook(fixture)
+        let other = try await Self.otherSlowBook(fixture)
+        let held = Prepared.pronunciation(Prepared.runawayPattern, "y", bookID: book.id, isRegex: true)
+        fixture.rules.set([held, Prepared.pronunciation(Prepared.runawayPattern, "y", bookID: other.id, isRegex: true)])
         let library = fixture.library
-        // The download's chapter is held before its turn, so that it is still waited for
-        // when the listener's comes.
-        let gate = ReplacementGate()
-        await library.holdPreparing { key in
-            if key.bookID == other.id { await gate.hold(key) }
-        }
-        let download = Task { try await library.chapter(bookID: other.id, index: 1, urgency: .background) }
-        for await _ in gate.started { break }
-        let listening = Task { try await library.chapter(bookID: book.id, index: 3, urgency: .interactive) }
-        await Self.waitUntil { await library.preparationSlots.load.held == 1 }
-        gate.open()
-        // It waits for the slot the listener's chapter keeps: less urgent, it takes none.
-        await Self.waitUntil { await library.preparationSlots.load.waiting == 1 }
+        let slots = library.preparationSlots
+
+        let download = Task { try await library.chapter(bookID: other.id, index: 3, urgency: .background) }
+        await Self.waitUntil { slots.heldBooks == [other.id] }
+        // Time for the expression to be deep in its sixty a's.
         try await Task.sleep(for: .milliseconds(50))
-        #expect(await library.preparationSlots.load == (1, 1))
+        let listening = Task { try await library.chapter(bookID: book.id, index: 3, urgency: .interactive) }
+        // The download's chapter gave way: the slot is the listener's, and it waits.
+        await Self.waitUntil { slots.heldBooks == [book.id] && slots.load == (1, 1) }
+        #expect(slots.heldBooks == [book.id])
+        #expect(slots.load == (1, 1))
+        #expect(await library.preparing[Prepared.key(other, 3)]?.waiters.count == 1)
+
+        fixture.rules.set([held, Prepared.pronunciation("老(槐)树", "老$1木", bookID: other.id, isRegex: true)])
+        await library.rulesChanged(bookID: nil)
+        // It waits for the slot the listener's chapter keeps.
+        await Self.waitUntil { slots.heldBooks == [book.id] && slots.load == (1, 1) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(slots.heldBooks == [book.id])
+        #expect(slots.load == (1, 1))
+        #expect(await library.preparing[Prepared.key(other, 3)]?.waiters.count == 1)
 
         listening.cancel()
         await #expect(throws: BookTextError.replacementsUnfinished) { try await listening.value }
-        #expect(Prepared.ttsText(try await download.value).contains("老槐木"))
-        #expect(await library.preparationSlots.load == (0, 0))
+        let chapter = try await download.value
+        #expect(Prepared.ttsText(chapter).contains("老槐木"))
+        #expect(Prepared.ttsText(chapter).contains(String(repeating: "a", count: 60)))
+        // A flight that gave way gives its slot back only when its matching has stopped.
+        await Self.waitUntil { slots.load == (0, 0) }
+        #expect(slots.load == (0, 0))
     }
 
     /// A chapter is as urgent as the most urgent request waiting for it: the chapter a
     /// download asked for is the listener's once playback reaches it, and takes the slot
-    /// from another book's download; when the listener leaves it is the download's again.
+    /// from another book's download; when the listener leaves it is the download's again,
+    /// and keeps the slot it has (as urgent as the other, it gives none up).
     @Test func aChapterIsAsUrgentAsItsMostUrgentRequest() async throws {
         let fixture = try LibraryFixture(concurrentPreparations: 1)
         let book = try await Self.slowBook(fixture)
@@ -137,32 +151,40 @@ import TTSPlanning
             Prepared.pronunciation(Prepared.runawayPattern, "y", bookID: other.id, isRegex: true),
         ])
         let library = fixture.library
+        let slots = library.preparationSlots
 
         let first = Task { try await library.chapter(bookID: book.id, index: 3, urgency: .background) }
-        await Self.waitUntil { await library.preparationSlots.load.held == 1 }
+        await Self.waitUntil { slots.heldBooks == [book.id] }
         let second = Task { try await library.chapter(bookID: other.id, index: 3, urgency: .background) }
-        await Self.waitUntil { await library.preparationSlots.load.waiting == 1 }
+        await Self.waitUntil { slots.load.waiting == 1 }
         #expect(await library.preparing[Prepared.key(other, 3)]?.urgency == .background)
+        // As urgent as the first, the second takes nothing from it.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(slots.heldBooks == [book.id])
+        #expect(slots.load == (1, 1))
 
         // Playback reaches the second download's chapter.
         let listening = Task { try await library.chapter(bookID: other.id, index: 3, urgency: .interactive) }
         await Self.waitUntil { await library.preparing[Prepared.key(other, 3)]?.waiters.count == 2 }
         #expect(await library.preparing[Prepared.key(other, 3)]?.urgency == .interactive)
-        // The first gave way: it waits, and the slot is held (by the second).
-        await Self.waitUntil { await library.preparationSlots.load == (1, 1) }
+        // The first gave way: the slot is the second's, and the first waits.
+        await Self.waitUntil { slots.heldBooks == [other.id] && slots.load == (1, 1) }
         try await Task.sleep(for: .milliseconds(50))
-        #expect(await library.preparationSlots.load == (1, 1))
+        #expect(slots.heldBooks == [other.id])
+        #expect(slots.load == (1, 1))
         #expect(await library.preparing[Prepared.key(book, 3)]?.waiters.count == 1)
 
         listening.cancel()
         await #expect(throws: BookTextError.replacementsUnfinished) { try await listening.value }
         #expect(await library.preparing[Prepared.key(other, 3)]?.urgency == .background)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(slots.heldBooks == [other.id])
         for request in [first, second] {
             request.cancel()
             await #expect(throws: BookTextError.replacementsUnfinished) { try await request.value }
         }
-        await Self.waitUntil { await library.preparationSlots.load == (0, 0) }
-        #expect(await library.preparationSlots.load == (0, 0))
+        await Self.waitUntil { slots.load == (0, 0) }
+        #expect(slots.load == (0, 0))
     }
 
     /// Never stale, never part of a chapter: a chapter that gave way while its book's rule
@@ -176,19 +198,24 @@ import TTSPlanning
         let held = Prepared.pronunciation(Prepared.runawayPattern, "y", bookID: other.id, isRegex: true)
         fixture.rules.set([slow, held])
         let library = fixture.library
+        let slots = library.preparationSlots
 
         let download = Task { try await library.chapter(bookID: book.id, index: 3, urgency: .background) }
-        await Self.waitUntil { await library.preparationSlots.load.held == 1 }
+        await Self.waitUntil { slots.heldBooks == [book.id] }
         try await Task.sleep(for: .milliseconds(50))
         let listening = Task { try await library.chapter(bookID: other.id, index: 3, urgency: .interactive) }
-        await Self.waitUntil { await library.preparationSlots.load == (1, 1) }
+        // The download's chapter gave way: the slot is the listener's, and it waits.
+        await Self.waitUntil { slots.heldBooks == [other.id] && slots.load == (1, 1) }
+        #expect(slots.heldBooks == [other.id])
+        #expect(slots.load == (1, 1))
 
         fixture.rules.set([Prepared.pronunciation("母亲", "妈妈", bookID: book.id), held])
         await library.rulesChanged(bookID: nil)
         let chapter = try await download.value
         #expect(Prepared.ttsText(chapter).contains("妈妈"))
         #expect(Prepared.ttsText(chapter).contains(String(repeating: "a", count: 60)))
-        #expect(await library.preparationSlots.load.held == 1)
+        #expect(slots.heldBooks == [other.id])
+        #expect(slots.load == (1, 0))
 
         listening.cancel()
         await #expect(throws: BookTextError.replacementsUnfinished) { try await listening.value }
@@ -211,7 +238,7 @@ import TTSPlanning
         let library = fixture.library
 
         let download = Task { try await library.chapter(bookID: book.id, index: 3, urgency: .background) }
-        await Self.waitUntil { await library.replacementSlots.load.held == 1 }
+        await Self.waitUntil { library.replacementSlots.load.held == 1 }
         try await Task.sleep(for: .milliseconds(100))
         #expect(await library.showing[Prepared.key(book, 3)]?.urgency == .background)
 
@@ -227,7 +254,7 @@ import TTSPlanning
 
         // Still waited for, and replacing again.
         #expect(await library.isApplyingReplacements(bookID: book.id, index: 3))
-        await Self.waitUntil { await library.replacementSlots.load.held == 1 }
+        await Self.waitUntil { library.replacementSlots.load.held == 1 }
 
         fixture.rules.set([ShownChapterTests.textRule("老槐树", "老柳树", bookID: book.id), fine])
         await library.rulesChanged(bookID: nil)
@@ -235,7 +262,9 @@ import TTSPlanning
         #expect(chapter.text.contains("老柳树"))
         #expect(chapter.text.contains(String(repeating: "a", count: 60)))
         #expect(!chapter.text.contains("老槐树"))
-        #expect(await library.replacementSlots.load == (0, 0))
+        // A flight that gave way gives its slot back only when its matching has stopped.
+        await Self.waitUntil { library.replacementSlots.load == (0, 0) }
+        #expect(library.replacementSlots.load == (0, 0))
     }
 
     // MARK: - Books
@@ -255,7 +284,7 @@ import TTSPlanning
         let library = fixture.library
 
         let pages = [3, 4].map { index in Task { try await library.shownChapter(bookID: book.id, index: index) } }
-        await Self.waitUntil { await library.replacementSlots.load.held == 2 }
+        await Self.waitUntil { library.replacementSlots.load.held == 2 }
         try await Task.sleep(for: .milliseconds(100))
 
         let clock = ContinuousClock()
@@ -269,7 +298,7 @@ import TTSPlanning
         for index in [3, 4] {
             #expect(await library.showing[Prepared.key(book, index)]?.waiters.count == 1)
         }
-        await Self.waitUntil { await library.replacementSlots.load == (2, 0) }
+        await Self.waitUntil { library.replacementSlots.load == (2, 0) }
 
         fixture.rules.set([ShownChapterTests.textRule("老槐树", "老柳树", bookID: book.id), fine])
         await library.rulesChanged(bookID: nil)
@@ -278,7 +307,9 @@ import TTSPlanning
             #expect(shown.content.text.contains("老柳树"))
             #expect(shown.content.text.contains(String(repeating: "a", count: 60)))
         }
-        #expect(await library.replacementSlots.load == (0, 0))
+        // A flight that gave way gives its slot back only when its matching has stopped.
+        await Self.waitUntil { library.replacementSlots.load == (0, 0) }
+        #expect(library.replacementSlots.load == (0, 0))
     }
 
     // MARK: - The counts

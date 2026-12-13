@@ -101,14 +101,30 @@ final class NowPlayingParts {
     /// The book whose listening is the active listening progress (decision 91): what the
     /// reader's Play, Pause and Stop act on in any book. Nil when none is.
     private(set) var activeBookID: String?
-    /// The chapter a command waits for (`NowPlayingSnapshot.chapterWait`): of the open
-    /// book, or of one being opened.
+    /// The chapter the listener waits to hear something from
+    /// (`NowPlayingSnapshot.chapterWait`): of the open book, or of one being opened. The
+    /// coordinator sets it only for a read somebody waits for (an open, a play, a move, the
+    /// next chapter while playing), so the players show it as it comes, with no check of
+    /// their own for a command under way.
     private(set) var chapterWait: ChapterWait?
     /// `chapterWait` when it is the open book's: what the players, which show that book,
     /// say in place of the play state (`PlayerStateText.word`).
     var openBookWait: ChapterWait? {
         guard let chapterWait, chapterWait.bookID == book?.bookID else { return nil }
         return chapterWait
+    }
+    /// What the players say of the wait now (`PlayerStateText.waitWord`); nil with no wait
+    /// of the open book's, and for a short one while audio is heard.
+    var waitWord: String? {
+        openBookWait.flatMap { PlayerStateText.waitWord($0, state: state) }
+    }
+    /// The error the players show: `lastError`, but not while they word a wait. The error
+    /// is of a command before the one that waits now (it stays until a command succeeds),
+    /// and most often says the very thing the wait does: that the chapter's replacements
+    /// are not done. What the wait ends in says the rest: a failure brings its own error,
+    /// and with no command an error from before shows again.
+    var shownError: PlaybackError? {
+        waitWord == nil ? lastError : nil
     }
 
     /// How far the deadline may drift (the snapshot's delivery delay) before it is moved.
