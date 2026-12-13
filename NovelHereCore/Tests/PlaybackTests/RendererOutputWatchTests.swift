@@ -175,12 +175,14 @@ import Testing
         #expect(Run.runs(in: output) == [.ramp(first: 4_800, count: 4_800)])
         snapshot = await rig.renderer.snapshot()
         #expect(snapshot.isPlaying && snapshot.graphsBuilt == 4)
+        // Events reach the list through a stream and a consumer task, so wait for the
+        // last one before reading the list: under load it can lag behind the renderer.
+        #expect(await eventually { events.values.last == .started(third) })
         let resets = events.values.filter { if case .engineReset = $0 { true } else { false } }
         #expect(resets.count == 2)
         let losses = events.values.compactMap { if case .outputLost(let inARow) = $0 { inARow } else { nil } }
         #expect(losses == [1, 2])
         #expect(events.values.first == .started(first))
-        #expect(events.values.last == .started(third))
         #expect(!events.values.contains(.started(second)))
     }
 
