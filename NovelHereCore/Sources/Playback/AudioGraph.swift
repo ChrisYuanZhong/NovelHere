@@ -92,7 +92,7 @@ final class AudioGraph {
     }
 
     deinit {
-        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        shutDown()
     }
 
     /// Reported when the output has no usable format.
@@ -121,7 +121,9 @@ final class AudioGraph {
 
     /// The end of this graph: nothing may be called after it.
     func shutDown() {
-        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        // The observer is installed last in init and removed on explicit shutdown.
+        guard let observer = configurationObserver else { return }
+        NotificationCenter.default.removeObserver(observer)
         configurationObserver = nil
         player.stop()
         engine.stop()

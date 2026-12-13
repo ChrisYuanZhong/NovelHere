@@ -57,7 +57,7 @@ Modules in `NovelHereCore` (one target each under `Sources/`, tests under `Tests
 
 ## Requirements
 
-Xcode 27.1 or later with the iOS 27 SDK (Swift 6.4). Deployment target iOS 18.4 (decision 126). Third-party dependencies: ZIPFoundation and GRDB (both MIT), fetched by Swift Package Manager.
+Xcode 27.1 or later with the iOS 27 SDK (Swift 6.4). Deployment target iOS 18.0 (decision 127). Third-party dependencies: ZIPFoundation and GRDB (both MIT), fetched by Swift Package Manager.
 
 ## Build and test
 

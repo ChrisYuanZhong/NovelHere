@@ -196,7 +196,7 @@ let modules = logicModules + listeningModules + readerModules + layerModules + a
 let package = Package(
     name: "NovelHereCore",
     platforms: [
-        .iOS("18.4"),
+        .iOS("18.0"),
         // Same OS generation as the iOS target, so `swift test` on the Mac sees the same APIs.
         .macOS("15.4"),
     ],

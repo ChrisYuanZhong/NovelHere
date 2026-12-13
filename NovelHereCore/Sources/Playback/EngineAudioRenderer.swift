@@ -129,10 +129,9 @@ public actor EngineAudioRenderer: AudioRenderer {
         self.uptime = uptime
     }
 
-    isolated deinit {
+    deinit {
         ticker?.cancel()
         for item in queue { item.endPull() }
-        graph?.shutDown()
     }
 
     // MARK: AudioRenderer
