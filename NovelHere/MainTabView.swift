@@ -273,13 +273,15 @@ extension View {
 /// The mini player above the tab bar before iOS 26.1.
 private struct MiniPlayerBar: ViewModifier {
     @Environment(AppModel.self) private var model
+    /// About the bottom accessory's height above the tab bar.
+    private static let height: CGFloat = 56
 
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
             if model.playing.isListened {
+                // It fills the accessory's height (`MiniPlayerView`), so the bar sets one.
                 MiniPlayerView()
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                    .frame(height: Self.height)
                     .background(.regularMaterial, in: .capsule)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 6)
