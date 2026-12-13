@@ -80,8 +80,18 @@ struct ReaderContentsSheet: View {
             }
             .navigationTitle(book.metadata.title)
             .navigationBarTitleDisplayMode(.inline)
+            // The title names the page for VoiceOver and the back menu; the bar does not
+            // draw it (a wide bar, an iPad's or a turned iPhone's, has room for it beside
+            // the control).
+            .toolbar(removing: .title)
             .toolbar {
-                ToolbarItem(placement: .principal) {
+                // A leading item, not the principal one: the control is too wide to sit in
+                // the middle beside Done, so the bar put it at the leading edge anyway, and
+                // while a pushed page (the replacement editor, the guide) went back the bar
+                // laid it out beside that page's back button, squeezed and under it, and
+                // moved it into place only when the transition ended. As a leading item it
+                // takes the back button's place as that goes.
+                ToolbarItem(placement: .topBarLeading) {
                     // Symbols, not words (the owner's call; HIG allows either, never a mix).
                     // VoiceOver reads each segment's name. Sized to its symbols the control
                     // gave each segment about 38 points (measured, iOS 27), under the 44-point
@@ -96,6 +106,8 @@ struct ReaderContentsSheet: View {
                     .pickerStyle(.segmented)
                     .frame(width: CGFloat(Segment.allCases.count) * Self.segmentWidth)
                 }
+                // The control is its own capsule: the bar's would be a second ring around it.
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                         // Esc on a hardware keyboard closes the sheet.

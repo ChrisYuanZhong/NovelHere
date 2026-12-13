@@ -75,7 +75,32 @@ struct RuleTextField: UIViewRepresentable {
             focusesWhenShown = false
             // After the pass that put it in the window: a field can't take the keyboard
             // during it.
-            Task { [weak self] in self?.becomeFirstResponder() }
+            Task { [weak self] in self?.focusAfterTransition() }
+        }
+
+        /// Takes the keyboard once the page that holds the field has come in. Taken while
+        /// the page still slides in, the keyboard's arrival lays the page out again in the
+        /// middle of the push, and the slide visibly jumps back.
+        private func focusAfterTransition() {
+            guard let coordinator = pageTransition else {
+                becomeFirstResponder()
+                return
+            }
+            coordinator.animate(alongsideTransition: nil) { [weak self] context in
+                // A push taken back (the swipe let go) leaves the field off screen.
+                guard !context.isCancelled, self?.window != nil else { return }
+                self?.becomeFirstResponder()
+            }
+        }
+
+        /// The transition bringing in the page that holds the field, while it runs.
+        private var pageTransition: (any UIViewControllerTransitionCoordinator)? {
+            var responder = next
+            while let current = responder {
+                if let controller = current as? UIViewController { return controller.transitionCoordinator }
+                responder = current.next
+            }
+            return nil
         }
     }
 
