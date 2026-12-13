@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import Listening
 
-/// Decisions 116 and 123: the books of a fresh install (the sample books and a tutorial) are
+/// Decisions 116 and 122: the books of a fresh install (the sample books and a tutorial) are
 /// added once per library, at a fresh install, and never again: not to a library that has
 /// books, not after they are deleted, not twice.
 @MainActor

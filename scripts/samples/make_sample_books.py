@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the books NovelHere adds at a fresh install (PLAN decisions 116 and 123): the two
+"""Builds the books NovelHere adds at a fresh install (PLAN decisions 116 and 122): the two
 public-domain sample books and the tutorial in English and in Simplified Chinese.
 
     python3 -I scripts/samples/make_sample_books.py          # writes NovelHere/SampleBooks/*.epub

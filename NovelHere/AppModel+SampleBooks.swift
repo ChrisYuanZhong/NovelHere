@@ -1,7 +1,7 @@
 import Foundation
 import OSLog
 
-// The books of a fresh install (decisions 116 and 123), bundled from `NovelHere/SampleBooks`
+// The books of a fresh install (decisions 116 and 122), bundled from `NovelHere/SampleBooks`
 // (built by `scripts/samples/make_sample_books.py`): the public-domain sample books, Aesop's
 // Fables (Townsend's 1867 translation) and two essays of 朱自清, and the tutorial in English
 // and in Simplified Chinese.

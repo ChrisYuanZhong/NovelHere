@@ -11,7 +11,7 @@ import OSLog
 ///
 /// | Argument | Effect |
 /// |---|---|
-/// | `-NHResetData 1` | Deletes everything under Application Support (database, audio, books) and the first-run flag before the launch. Keychain items stay (the launch then removes those no config names). The launch is a fresh install's: it adds the sample books and the tutorial (decisions 116, 123), the tutorial last, before `-NHImportBook`'s book, which so stays the newest. |
+/// | `-NHResetData 1` | Deletes everything under Application Support (database, audio, books) and the first-run flag before the launch. Keychain items stay (the launch then removes those no config names). The launch is a fresh install's: it adds the sample books and the tutorial (decisions 116, 122), the tutorial last, before `-NHImportBook`'s book, which so stays the newest. |
 /// | `-NHGrantConsent 1` | Gives the cloud consent after the launch. |
 /// | `-NHAddAzureVoice <absolute path>` | Adds each Azure voice of that config file (the stored-config format with a real key, `TestFixtures/azure-tts.local.json`) with Add Voice (`LocalAzureFixture`, decision 87), turned on also under `-NHVoiceListStub` (the key is real), unless a voice with its key, host and voice is listed already, so a relaunch adds none. Nothing of the file is logged. |
 /// | `-NHImportBook <absolute path>` | Imports that book file. |

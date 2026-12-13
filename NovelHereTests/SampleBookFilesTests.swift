@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import NovelHere
 
-/// Decisions 116 and 123: which bundled books a fresh install adds for the app's language,
+/// Decisions 116 and 122: which bundled books a fresh install adds for the app's language,
 /// and in what order: the English sample book always, the language's own sample book unless
 /// it is English, and one tutorial, last, so the library's usual orders show it first. (When
 /// they are added is `SampleBooksTests` in the package; what they hold,
