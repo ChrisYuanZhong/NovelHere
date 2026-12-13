@@ -276,6 +276,48 @@ import TTSPlanning
         #expect(capped.startTextHash == (try await rig.chapter(capped.range.start.chapterIndex, of: book.id)).textHash)
     }
 
+    /// The allowance warning says what happens when the allowance runs out only where
+    /// something makes it so (PLAN 6.6: nothing in NovelHere enforces an allowance). An
+    /// Azure voice's is Azure's own, which turns the key away (its 429s make the voice
+    /// `quotaSuspected`, and the download moves on or waits); an OpenAI-compatible voice's
+    /// is a number only NovelHere counts, so the sheet says nothing stops at it.
+    @Test func theAllowanceWarningFollowsWhoEnforcesTheAllowance() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        try await rig.importConfig()
+        let book = try await rig.importBook()
+        func isAzureWording(_ warning: DownloadEstimate.Warning) -> Bool {
+            if case .moreThanLeftThisMonth = warning { true } else { false }
+        }
+
+        guard case .ready(var azurePlan) = await rig.services.downloadPlan(bookID: book.id) else {
+            Issue.record("an Azure plan")
+            return
+        }
+        #expect(azurePlan.serviceEnforcesAllowance)
+        let hours = 1_000 * azurePlan.pace.secondsPerCharacter / 3600
+        azurePlan.monthlyAllowance = 1
+        let azure = try #require(await rig.services.downloadEstimate(azurePlan, hours: hours, exact: false))
+        #expect(azure.figures.warnings.contains(where: isAzureWording))
+        #expect(!azure.figures.warnings.contains(.moreThanLeftThisMonthNotEnforced))
+
+        let id = try await rig.services.addOpenAICompatibleVoice(OpenAICompatibleVoiceSetup(
+            name: "Alloy", key: "", config: Self.server, monthlyAllowance: .characters(1)))
+        try await rig.services.setConfigEnabled(false, id: TestContent.configID)
+        await rig.settle()
+        guard case .ready(let serverPlan) = await rig.services.downloadPlan(bookID: book.id) else {
+            Issue.record("a plan with the server's voice")
+            return
+        }
+        #expect(serverPlan.voice.configID == id)
+        #expect(serverPlan.monthlyAllowance == 1)
+        #expect(!serverPlan.serviceEnforcesAllowance)
+        let server = try #require(await rig.services.downloadEstimate(serverPlan, hours: hours, exact: false))
+        #expect(server.figures.warnings.contains(.moreThanLeftThisMonthNotEnforced))
+        #expect(!server.figures.warnings.contains(where: isAzureWording))
+    }
+
     /// The sheet's estimate runs at every slider stop: it takes the free space and the
     /// chapter titles from the plan, read when the sheet opened, not from the volume and the
     /// outline again.

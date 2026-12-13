@@ -119,6 +119,10 @@ public struct DownloadPlan: Sendable, Equatable {
     public var requestSize: Int
     /// The key's allowance; nil for a key with none (S0).
     public var monthlyAllowance: Int?
+    /// The service turns the key away when that allowance runs out (Azure); false for an
+    /// OpenAI-compatible voice's, which only NovelHere counts
+    /// (`DownloadEstimate.Inputs.serviceEnforcesAllowance`).
+    public var serviceEnforcesAllowance: Bool
     /// Committed + lost + pending this month on the key.
     public var usedThisMonth: Int
     /// Of the voice's output format.
@@ -147,7 +151,8 @@ public struct DownloadPlan: Sendable, Equatable {
     public init(
         bookID: String, bookTitle: String, starts: [Start], defaultStart: Start.Kind, voice: Voice,
         failoverCandidates: [DownloadFailover.Candidate], speed: Double, book: DownloadBook, pace: DownloadPace,
-        countedRatio: Double, markupPerRequest: Int, requestSize: Int, monthlyAllowance: Int?, usedThisMonth: Int,
+        countedRatio: Double, markupPerRequest: Int, requestSize: Int, monthlyAllowance: Int?,
+        serviceEnforcesAllowance: Bool = true, usedThisMonth: Int,
         bytesPerSecond: Int, background: BackgroundAvailability, downloadsAhead: Int, isOnDeviceVoiceChosen: Bool,
         playFirstOrder: PlayFirstOrder = .default, bookLanguage: String? = nil, chapterTitles: [Int: String] = [:],
         freeBytes: Int64? = nil, maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute, maxRequestsAtOnce: Int? = nil,
@@ -166,6 +171,7 @@ public struct DownloadPlan: Sendable, Equatable {
         self.markupPerRequest = markupPerRequest
         self.requestSize = requestSize
         self.monthlyAllowance = monthlyAllowance
+        self.serviceEnforcesAllowance = serviceEnforcesAllowance
         self.usedThisMonth = usedThisMonth
         self.bytesPerSecond = bytesPerSecond
         self.background = background

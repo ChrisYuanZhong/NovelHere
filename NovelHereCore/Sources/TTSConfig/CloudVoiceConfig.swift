@@ -101,6 +101,19 @@ public enum CloudVoiceConfig: Sendable, Equatable {
         }
     }
 
+    /// The service itself turns the key away when the monthly allowance the usage meter
+    /// counts against runs out: Azure's Free (F0) 500,000 characters, after which its
+    /// persistent 429s make the voice `quotaSuspected` (`ProviderHealth`). An
+    /// OpenAI-compatible voice's Monthly Allowance is a number the user set that nothing
+    /// stops at (decision 96); only the server's own refusals do. Nothing in NovelHere
+    /// enforces either allowance (PLAN 6.6): the Download sheet words its warning by this.
+    public var serviceEnforcesMonthlyAllowance: Bool {
+        switch self {
+        case .azure: true
+        case .openAICompatible: false
+        }
+    }
+
     /// "Requests at Once" of the voice (`KeyTerms.maxRequestsAtOnce`); nil for Azure.
     public var maxRequestsAtOnce: Int? {
         openAICompatible?.maxRequestsAtOnce

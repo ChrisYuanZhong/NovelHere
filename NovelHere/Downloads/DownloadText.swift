@@ -135,6 +135,10 @@ enum DownloadText {
             return canFailOver
                 ? string("That's more than this month has left. When it runs out, the download goes on with the next voice in your list, or waits for next month.", locale, "Download sheet warning: more characters than the monthly allowance has left (\"it\" is the allowance), and another voice can take over (design-3 §3.5).")
                 : string("That's more than this month has left. When it runs out, the download waits for next month.", locale, "Download sheet warning: more characters than the monthly allowance has left (\"it\" is the allowance), and no other voice can take over (design-3 §3.5).")
+        case .moreThanLeftThisMonthNotEnforced:
+            // An OpenAI-compatible voice's allowance is only counted (PLAN 6.6): what stops a
+            // download is the service's own refusal, as the Server Guide says.
+            return string("That's more than this month has left. NovelHere doesn't stop the download when it runs out; the service's own limits apply.", locale, "Download sheet warning: more characters than the monthly allowance has left (\"it\" is the allowance) on an OpenAI-compatible voice, whose allowance NovelHere only counts: nothing stops at it, and the service's own limits apply (decision 124).")
         case .lowSpace:
             return string("There may not be enough free space. The download pauses if the iPhone runs low on storage.", locale, "Download sheet warning: the download is larger than the free space less 500 MB (design-3 §3.5).")
         case .slowRequestSize:

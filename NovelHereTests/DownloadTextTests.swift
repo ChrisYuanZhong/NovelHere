@@ -327,6 +327,14 @@ struct DownloadTextTests {
             DownloadText.warning(.largeShare(1.08), locale: Self.english)
                 == "This download uses about 108% of the monthly allowance.")
         #expect(DownloadText.warning(.moreThanLeftThisMonth(canFailOver: false), locale: Self.english).hasSuffix("the download waits for next month."))
+        // What happens when the allowance runs out, by who enforces it: Azure turns the key
+        // away; an OpenAI-compatible voice's allowance only NovelHere counts (PLAN 6.6).
+        #expect(
+            DownloadText.warning(.moreThanLeftThisMonth(canFailOver: true), locale: Self.english)
+                == "That's more than this month has left. When it runs out, the download goes on with the next voice in your list, or waits for next month.")
+        #expect(
+            DownloadText.warning(.moreThanLeftThisMonthNotEnforced, locale: Self.english)
+                == "That's more than this month has left. NovelHere doesn't stop the download when it runs out; the service's own limits apply.")
         #expect(DownloadText.warning(.queued, locale: Self.english) == "Starts after the downloads before it finish.")
         #expect(
             DownloadText.warning(.startingVoiceMayBeOut(voice: "Yunxi"), locale: Self.english)
@@ -358,6 +366,21 @@ struct DownloadTextTests {
         var chinese = DownloadText.charactersLabel
         chinese.locale = Self.chinese
         #expect(String(localized: chinese) == "字符数")
+    }
+
+    /// The allowance warnings in Chinese: one word for the allowance, 额度, and only the
+    /// Azure ones say the download moves on or waits.
+    @Test(.enabled(if: catalogHasLaneStrings))
+    func chineseAllowanceWarnings() {
+        #expect(
+            DownloadText.warning(.moreThanLeftThisMonth(canFailOver: true), locale: Self.chinese)
+                == "这超过了本月剩余额度。额度用完后，会改用列表中的下一个语音继续下载，或等到下个月。")
+        #expect(
+            DownloadText.warning(.moreThanLeftThisMonth(canFailOver: false), locale: Self.chinese)
+                == "这超过了本月剩余额度。额度用完后，下载会等到下个月。")
+        #expect(
+            DownloadText.warning(.moreThanLeftThisMonthNotEnforced, locale: Self.chinese)
+                == "这超过了本月剩余额度。额度用完后，NovelHere 不会停止下载，以服务自身的限制为准。")
     }
 
     @Test(.enabled(if: catalogHasLaneStrings))

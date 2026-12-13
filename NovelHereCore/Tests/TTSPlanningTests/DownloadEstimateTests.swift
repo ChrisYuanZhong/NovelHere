@@ -88,6 +88,7 @@ import Testing
         #expect(billed.leftThisMonth == nil)
         #expect(!billed.warnings.contains { if case .largeShare = $0 { true } else { false } })
         #expect(!billed.warnings.contains { if case .moreThanLeftThisMonth = $0 { true } else { false } })
+        #expect(!billed.warnings.contains(.moreThanLeftThisMonthNotEnforced))
     }
 
     @Test func sizeFollowsTheFormatAndThePaddingPerRequest() {
@@ -164,6 +165,24 @@ import Testing
         withFailover.canFailOver = true
         #expect(has(DownloadEstimate(withFailover)) { $0 == .moreThanLeftThisMonth(canFailOver: true) })
         #expect(!has(DownloadEstimate(inputs(hours: 1, used: 400_000))) { if case .moreThanLeftThisMonth = $0 { true } else { false } })
+        // An allowance the service doesn't enforce (an OpenAI-compatible voice's): the sheet
+        // says nothing stops at it, failover or not, and never that the download moves on
+        // or waits when it runs out.
+        for canFailOver in [false, true] {
+            var counted = inputs(hours: 1, used: 480_000)
+            counted.serviceEnforcesAllowance = false
+            counted.canFailOver = canFailOver
+            let estimate = DownloadEstimate(counted)
+            #expect(has(estimate) { $0 == .moreThanLeftThisMonthNotEnforced })
+            #expect(!has(estimate) { if case .moreThanLeftThisMonth = $0 { true } else { false } })
+        }
+        var countedWithRoom = inputs(hours: 1, used: 400_000)
+        countedWithRoom.serviceEnforcesAllowance = false
+        #expect(!has(DownloadEstimate(countedWithRoom)) { $0 == .moreThanLeftThisMonthNotEnforced })
+        // Its share still warns.
+        var countedHalf = inputs(hours: nil, holes: 125_000)
+        countedHalf.serviceEnforcesAllowance = false
+        #expect(has(DownloadEstimate(countedHalf)) { $0 == .largeShare(0.5) })
         // Free space less 500 MB.
         let size = DownloadEstimate(inputs(hours: 1)).downloadBytes
         #expect(has(DownloadEstimate(inputs(hours: 1, free: size + 400_000_000))) { $0 == .lowSpace })

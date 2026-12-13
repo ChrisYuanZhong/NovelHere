@@ -62,6 +62,12 @@ public struct DownloadEstimate: Sendable, Hashable {
         /// The key's monthly allowance in counted characters; nil for a key with none
         /// (Standard S0, or the allowance off).
         public var monthlyAllowance: Int?
+        /// The service itself turns the key away when the allowance runs out, so the voice's
+        /// quota state then moves the download on or makes it wait: Azure, whose Free (F0)
+        /// allowance is the 500,000 the sheet counts against. False for the number set on an
+        /// OpenAI-compatible voice, which NovelHere only counts against and never stops at
+        /// (decision 96; PLAN 6.6).
+        public var serviceEnforcesAllowance: Bool
         /// Counted characters used this month on the key: committed + lost + pending.
         public var usedThisMonth: Int
         /// The output format's bytes per second (6,000 at 48 kbit/s, 12,000 at 96).
@@ -89,7 +95,8 @@ public struct DownloadEstimate: Sendable, Hashable {
             requestedSeconds: Double?, restOfBookCharacters: Double, holeCharacters: Int,
             alreadyDownloadedSeconds: TimeInterval = 0, pace: DownloadPace, countedRatio: Double,
             markupPerRequest: Int = 0, requestSize: Int, monthlyAllowance: Int? = ProviderLimitDefaults.monthlyAllowance,
-            usedThisMonth: Int = 0, bytesPerSecond: Int = 6_000, freeBytes: Int64? = nil, isAudioPlaying: Bool = false,
+            serviceEnforcesAllowance: Bool = true, usedThisMonth: Int = 0, bytesPerSecond: Int = 6_000,
+            freeBytes: Int64? = nil, isAudioPlaying: Bool = false,
             maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute, maxRequestsAtOnce: Int? = nil,
             hasUnfinishedDownload: Bool = false, startingVoiceMayBeOut: String? = nil,
             canFailOver: Bool = false, synthesisTime: SynthesisTime = .azure
@@ -103,6 +110,7 @@ public struct DownloadEstimate: Sendable, Hashable {
             self.markupPerRequest = markupPerRequest
             self.requestSize = requestSize
             self.monthlyAllowance = monthlyAllowance
+            self.serviceEnforcesAllowance = serviceEnforcesAllowance
             self.usedThisMonth = usedThisMonth
             self.bytesPerSecond = bytesPerSecond
             self.freeBytes = freeBytes
@@ -120,9 +128,14 @@ public struct DownloadEstimate: Sendable, Hashable {
     public enum Warning: Sendable, Hashable {
         /// "This download uses about 108% of the monthly allowance." (share ≥ 50%).
         case largeShare(Double)
-        /// More than this month has left. `canFailOver`: "…goes on with the next voice in
-        /// your list, or waits for next month"; otherwise "…waits for next month".
+        /// More than this month has left of an allowance the service enforces (Azure's).
+        /// `canFailOver`: "…goes on with the next voice in your list, or waits for next
+        /// month"; otherwise "…waits for next month".
         case moreThanLeftThisMonth(canFailOver: Bool)
+        /// More than this month has left of an allowance only NovelHere counts (an
+        /// OpenAI-compatible voice's): "NovelHere doesn't stop the download when it runs
+        /// out; the service's own limits apply."
+        case moreThanLeftThisMonthNotEnforced
         /// The size is more than the free space less 500 MB.
         case lowSpace
         /// Over 45 minutes at a request size under 700 (only with a known time).
@@ -198,7 +211,8 @@ public struct DownloadEstimate: Sendable, Hashable {
         var warnings: [Warning] = []
         if let share = allowanceShare, share >= Self.largeShareWarning { warnings.append(.largeShare(share)) }
         if let left = leftThisMonth, countedCharacters > left {
-            warnings.append(.moreThanLeftThisMonth(canFailOver: inputs.canFailOver))
+            warnings.append(inputs.serviceEnforcesAllowance
+                ? .moreThanLeftThisMonth(canFailOver: inputs.canFailOver) : .moreThanLeftThisMonthNotEnforced)
         }
         if let free = inputs.freeBytes, downloadBytes > free - Self.freeSpaceMarginBytes { warnings.append(.lowSpace) }
         if let downloadSeconds, downloadSeconds > Self.slowDownloadSeconds, inputs.requestSize < Self.slowRequestSize {

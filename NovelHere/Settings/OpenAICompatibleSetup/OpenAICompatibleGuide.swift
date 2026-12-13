@@ -142,7 +142,7 @@ enum OpenAICompatibleGuide {
             id: "intro", header: nil,
             blocks: [
                 .paragraph("intro.what", LocalizedStringResource("An OpenAI-compatible server is a speech program you run on your own computer, or an online speech service, that takes the same requests as OpenAI's speech API. NovelHere sends it the book's text, and it sends the speech back as MP3 audio.", comment: "Server guide: the intro, what the server type is. The only Chinese text in the app that names OpenAI (decision 124); the Chinese also names the interface 标准语音接口, the term the Add Voice line and the not-compatible failure use.")),
-                .englishOnly("intro.openai", .paragraph("OpenAI's own service (https://api.openai.com/v1) is one, but OpenAI has set January 6, 2027 as the shutdown date of its speech API's models, and it doesn't serve China mainland, Hong Kong or Macau.")),
+                .englishOnly("intro.openai", .paragraph("OpenAI's own service (https://api.openai.com/v1) takes these requests only until January 6, 2027, the shutdown date OpenAI set for its speech API's models, and it doesn't serve China mainland, Hong Kong or Macau.")),
                 .paragraph("intro.need", LocalizedStringResource("You don't need one to listen: without a server voice, NovelHere reads with the voices on this device.", comment: "Server guide: the intro, whether the reader needs one.")),
             ]),
         Written(

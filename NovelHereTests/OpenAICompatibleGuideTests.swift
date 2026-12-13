@@ -141,9 +141,11 @@ import Testing
         for phrase in ["自定义语音服务器", "兼容 OpenAI 语音接口", "标准语音接口"] {
             #expect(chinese.contains(phrase), "\(phrase)")
         }
-        // English only: OpenAI's own service, with its shutdown date.
+        // English only: OpenAI's own service, with its shutdown date, worded
+        // so it stays true after that date.
         let openAI = try #require(Self.paragraph("intro.openai", Self.english))
-        #expect(openAI.contains("January 6, 2027"))
+        #expect(openAI.contains("only until January 6, 2027"))
+        #expect(!openAI.contains(" is one"))
         #expect(Self.block("intro.openai", Self.chinese) == nil)
         #expect(Self.block("link.openrouter", Self.chinese) == nil)
     }
@@ -259,13 +261,20 @@ import Testing
 
     /// Decision 124: no zh-Hans value of the three catalogs names OpenAI, in any case,
     /// variations included, except the guide's (comment "Server guide:"), and of those only
-    /// its first sentence.
+    /// its first sentence. A key whose key or English value names OpenAI must have a zh-Hans
+    /// entry: without one the Chinese UI shows the English.
     @Test func noOtherChineseTextNamesOpenAI() throws {
         var allowed: [String] = []
         for name in ["Localizable.xcstrings", "InfoPlist.xcstrings", "AppShortcuts.xcstrings"] {
             for (key, value) in try Self.catalog(name) {
                 let entry = try #require(value as? [String: Any], "\(key)")
-                guard let chinese = (entry["localizations"] as? [String: Any])?["zh-Hans"] else { continue }
+                let localizations = entry["localizations"] as? [String: Any]
+                let chinese = localizations?["zh-Hans"]
+                let english = localizations?["en"].map(Self.values(in:)) ?? []
+                if chinese == nil, ([key] + english).contains(where: { $0.lowercased().contains("openai") }) {
+                    Issue.record("\(name): “\(key)” names OpenAI and has no zh-Hans")
+                }
+                guard let chinese else { continue }
                 guard Self.values(in: chinese).contains(where: { $0.lowercased().contains("openai") }) else { continue }
                 if (entry["comment"] as? String)?.hasPrefix("Server guide:") == true {
                     allowed.append(key)

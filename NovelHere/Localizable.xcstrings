@@ -11667,6 +11667,17 @@
         }
       }
     },
+    "That's more than this month has left. NovelHere doesn't stop the download when it runs out; the service's own limits apply." : {
+      "comment" : "Download sheet warning: more characters than the monthly allowance has left (\"it\" is the allowance) on an OpenAI-compatible voice, whose allowance NovelHere only counts: nothing stops at it, and the service's own limits apply (decision 124).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这超过了本月剩余额度。额度用完后，NovelHere 不会停止下载，以服务自身的限制为准。"
+          }
+        }
+      }
+    },
     "That's more than this month has left. When it runs out, the download goes on with the next voice in your list, or waits for next month." : {
       "comment" : "Download sheet warning: more characters than the monthly allowance has left (\"it\" is the allowance), and another voice can take over (design-3 §3.5).",
       "localizations" : {
