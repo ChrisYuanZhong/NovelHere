@@ -18,9 +18,9 @@ reserved, decision 122), and their paragraphs may also hold:
                 of the app's App Shortcut phrases in the book's language
                 (NovelHere/Intents/NovelHereShortcuts.swift, NovelHere/AppShortcuts.xcstrings)
                 with the app's name in it, as that language has it: NovelHere (书在 in Chinese,
-                decision 125), or an alternative name (Audiobook, 听书); case and trailing
-                punctuation don't count, and a phrase with an option (a move, a timer:
-                "Audiobook go back") is not among them
+                decision 125), or an alternative name (Audiobook in English, 听书 in Chinese);
+                case and trailing punctuation don't count, and a phrase with an option (a
+                move, a timer: "Audiobook go back") is not among them
 
 A label or phrase the app doesn't have, a stray bracket, or a symbol a voice would read oddly
 (an arrow, "<", ">") stops the build and --check with the book and the label named, so the
@@ -216,7 +216,9 @@ def app_labels(localization):
 def app_names(localization):
     """The names a Siri phrase may give the app in `localization`: its display name and the
     alternative names (Info.plist `INAlternativeAppNames`) as InfoPlist.xcstrings has them
-    there (NovelHere and Audiobook in English, 书在 and 听书 in Chinese)."""
+    there (NovelHere and Audiobook in English, 书在 and 听书 in Chinese). The third name,
+    NovelHere, has no catalog entry, so a Chinese tutorial quotes 书在, never NovelHere
+    (decision 125)."""
     info = plistlib.loads((APP / "Info.plist").read_bytes())
     keys = ["CFBundleDisplayName"] + [name["INAlternativeAppName"] for name in info.get("INAlternativeAppNames", [])]
     strings = catalog("InfoPlist.xcstrings")["strings"]

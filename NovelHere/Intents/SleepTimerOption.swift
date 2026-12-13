@@ -55,7 +55,7 @@ enum SleepTimerOption: String, AppEnum {
             if countsListeningOnly {
                 return LocalizedStringResource(
                     "NovelHere will stop after \(time) of listening.",
-                    comment: "Sleep timer reply with Count Only Listening Time on (decision 119); %@ is a duration such as '15 minutes' / '15分钟'.")
+                    comment: "Sleep timer reply with Count Only Listening Time on (decision 119); %@ is a duration such as '15 minutes' / '15分钟'. In Chinese the reply has no subject: Siri says it aloud, and “书在”将在… would be heard as shū zài jiāng zài (decision 125).")
             }
             return "NovelHere will stop in \(time)."
         case .endOfChapter?, .chapters?:

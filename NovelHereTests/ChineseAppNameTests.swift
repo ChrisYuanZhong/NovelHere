@@ -4,7 +4,7 @@ import Testing
 /// Decision 125: in Chinese the app is 书在 (the owner: "the app name on the home screen when
 /// system language is chinese should show as 书在"). The zh-Hans build names it so on the Home
 /// Screen, in Settings, in notifications and to Siri and VoiceOver, English keeps NovelHere,
-/// and no Chinese string of the app says NovelHere.
+/// and no Chinese string of the app says NovelHere except the Siri page's footer (`allowed`).
 @MainActor struct ChineseAppNameTests {
     /// The built app's InfoPlist.strings in `language`.
     private static func infoPlistStrings(_ language: String) throws -> [String: String] {

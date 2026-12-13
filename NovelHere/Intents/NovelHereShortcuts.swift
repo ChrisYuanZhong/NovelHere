@@ -3,11 +3,10 @@ import AppIntents
 /// PLAN 8's App Shortcuts: seven of the ten slots, usable by voice with no setup, in the
 /// order people use them most (requests-4 decision 24; Settings → Siri Shortcuts lists them
 /// the same way). Every title and short title starts with "Audiobook" / 听书 (decision 22),
-/// and every phrase names the app ("Audiobook", "听书" and "NovelHere" are registered as
-/// alternative names next to the display name, NovelHere, 书在 in Chinese (decision 125),
-/// Info.plist `INAlternativeAppNames`; Apple's rule for App Shortcuts), holds at most one
-/// option, and no number: step sizes are set in the app, and the sleep timer's own length on
-/// the Siri Shortcuts page. English is primary; the Chinese phrases are the translations in
+/// and every phrase names the app, by its display name (NovelHere; 书在 in Chinese, decision
+/// 125) or an alternative name from Info.plist's `INAlternativeAppNames` ("Audiobook", "听书",
+/// "NovelHere"), Apple's rule for App Shortcuts; it holds at most one option, and no number:
+/// step sizes are set in the app, and the sleep timer's own length on the Siri Shortcuts page. English is primary; the Chinese phrases are the translations in
 /// AppShortcuts.xcstrings.
 ///
 /// An option's title is the words said after the app name ("Last Paragraph" / 上一段): the

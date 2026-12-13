@@ -133,7 +133,7 @@ struct JustificationTests {
         #expect(LineJustification.gaps(in: indented, 0..<indented.length) == [2..<3])
     }
 
-    // MARK: - The tutorial's paragraphs
+    // MARK: - The tutorial's paragraphs (the Chinese one as worded before decision 125, kept for its Latin words)
 
     /// "the iPhone Settings app, tap" ended short before the bold "Accessibility", which
     /// did not fit: CoreText letter-spaced it so far that it was left ragged. It is flush

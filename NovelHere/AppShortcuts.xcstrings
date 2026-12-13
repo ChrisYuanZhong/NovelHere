@@ -2,14 +2,15 @@
   "sourceLanguage" : "en",
   "strings" : {
     "${applicationName} ${move}" : {
-      "comment" : "Navigate: ${move} is 后退, 前进, 跳回, 跳过, 上一句, 下一句, 重听本句, 上一段, 下一段, 上一章 or 下一章 (“听书上一章”). No “在…里” form: “在书在里后退” reads badly, and no third form suits both the verb options (后退) and the noun options (上一章) (decision 125). The first phrase, 听书 and the option with no space, is what the Siri Shortcuts page shows (“嘿 Siri，听书%@”).",
+      "comment" : "Navigate: ${move} is 后退, 前进, 跳回, 跳过, 上一句, 下一句, 重听本句, 上一段, 下一段, 上一章 or 下一章 (“听书上一章”). No “在…里” form: “在书在里后退” reads badly; 用 + the app suits both the verb options (用书在后退) and the noun options (用书在上一章), like the English “${move} with ${applicationName}” (decision 125). The first phrase, 听书 and the option with no space, is what the Siri Shortcuts page shows (“嘿 Siri，听书%@”).",
       "localizations" : {
         "zh-Hans" : {
           "stringSet" : {
             "state" : "translated",
             "values" : [
               "${applicationName}${move}",
-              "让${applicationName}${move}"
+              "让${applicationName}${move}",
+              "用${applicationName}${move}"
             ]
           }
         }
@@ -31,7 +32,7 @@
       }
     },
     "${applicationName} continue" : {
-      "comment" : "Audiobook Continue (requests-4 decision 21): plays the book listened to (the active listening), else the book read last (decision 91). ${applicationName} is the app's name, NovelHere (书在 in Chinese, decision 125), or an alternative name, Audiobook, 听书 or NovelHere (“书在继续”, “听书继续”). With 书在 a phrase must read as a command, not as a sentence about a book (书在播放 is “the book is playing”), so the Chinese phrases put the name first or after 用, 让, 把, 问, 查看 or 继续 (decision 125). One phrase per line; no options, no numbers.",
+      "comment" : "Audiobook Continue (requests-4 decision 21): plays the book listened to (the active listening), else the book read last (decision 91). ${applicationName} is the app's name, NovelHere (书在 in Chinese, decision 125), or an alternative name, Audiobook, 听书 or NovelHere (“书在继续”, “听书继续”). With 书在 a phrase must read as a command, not as a sentence about a book (书在播放 is “the book is playing”), so the Chinese phrases put the name first, or after 用, 让, 把, 问, 查看 or a verb (继续, 继续播放, 暂停) (decision 125). One phrase per line; no options, no numbers.",
       "localizations" : {
         "zh-Hans" : {
           "stringSet" : {
