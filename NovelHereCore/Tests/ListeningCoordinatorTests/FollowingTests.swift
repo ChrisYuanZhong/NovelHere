@@ -232,7 +232,7 @@ import TTSPlanning
         let harness = Harness(chapters: [
             Fixture.chapter(0, paragraphs: [2]), Fixture.chapter(1, paragraphs: [2], frontMatter: true),
             Fixture.chapter(2, paragraphs: [2]),
-        ])
+        ], preferences: ListeningPreferences(skipsFrontMatter: true))
         await harness.store(chapter: 0, [0..<2])
         await harness.store(chapter: 2, [0..<2])
         await harness.start()

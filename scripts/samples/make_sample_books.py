@@ -9,7 +9,7 @@ Each book is a small EPUB 3 made from a source text in scripts/samples/source/: 
 starts with "# " begins a chapter (its title), and every other non-empty line is a paragraph.
 The sample texts are public domain and are used exactly as they are; the credits, sources and
 reasoning are in PLAN decision 116. The tutorials are NovelHere's own text (all rights
-reserved, decision 123), and their paragraphs may also hold:
+reserved, decision 122), and their paragraphs may also hold:
 
     [[Label]]   a NovelHere label, shown in bold; it must be a string the app shows in the
                 book's language (NovelHere/Localizable.xcstrings or InfoPlist.xcstrings)
@@ -95,7 +95,7 @@ BOOKS = [
         "rights": "公有领域。",
         "stylesheet": "p { text-indent: 2em; }\n.titlepage p { text-indent: 0; }\n",
     },
-    # The tutorials (decision 123): NovelHere's own text, so the rights are reserved and there
+    # The tutorials (decision 122): NovelHere's own text, so the rights are reserved and there
     # is no printed source. "localization" is the app localization whose labels and Siri
     # phrases the text names (the markup above); only these books may hold markup.
     {

@@ -5,7 +5,7 @@ import Testing
 @testable import BookLibrary
 
 /// The books the app adds at a fresh install, the two public-domain sample books (decision
-/// 116) and the tutorials (decision 123), as committed in `NovelHere/SampleBooks` and built
+/// 116) and the tutorials (decision 122), as committed in `NovelHere/SampleBooks` and built
 /// by `scripts/samples/make_sample_books.py` from `scripts/samples/source`: each imports as an
 /// EPUB with its title, author and language, a title page that credits the author (and the
 /// translator, or the rights) and that listening passes over, and one chapter per source

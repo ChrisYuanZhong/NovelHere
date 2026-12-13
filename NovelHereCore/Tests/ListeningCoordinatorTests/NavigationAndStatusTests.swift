@@ -185,8 +185,8 @@ import TTSPlanning
             Fixture.chapter(0, paragraphs: [2]), Fixture.chapter(1, paragraphs: [4], frontMatter: true),
             Fixture.chapter(2, paragraphs: [2]),
         ]
-        let skipping = Harness(chapters: chapters)
-        let keeping = Harness(chapters: chapters, preferences: ListeningPreferences(skipsFrontMatter: false))
+        let skipping = Harness(chapters: chapters, preferences: ListeningPreferences(skipsFrontMatter: true))
+        let keeping = Harness(chapters: chapters)
         var lefts: [TimeInterval] = []
         for harness in [skipping, keeping] {
             await harness.start()

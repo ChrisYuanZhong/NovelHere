@@ -98,7 +98,7 @@ import TTSPlanning
         let harness = Harness(chapters: [
             Fixture.chapter(0, paragraphs: [2], frontMatter: true), Fixture.chapter(1, paragraphs: [2]),
             Fixture.chapter(2, paragraphs: [2]),
-        ])
+        ], preferences: ListeningPreferences(skipsFrontMatter: true))
         await harness.start()
         try await harness.coordinator.open(bookID: Fixture.bookID, at: .bookStart)
         #expect(harness.highlighted == harness.sentence(1, 0))
