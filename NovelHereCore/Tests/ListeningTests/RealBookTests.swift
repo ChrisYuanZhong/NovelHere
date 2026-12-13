@@ -2,6 +2,7 @@ import CoreModel
 import Foundation
 import ListeningContracts
 import ListeningShared
+import Storage
 import Testing
 @testable import Listening
 
@@ -38,6 +39,7 @@ enum LocalTestBook {
         let wall = ContinuousClock()
         try await rig.launch()
         try await rig.importConfig()
+        try await rig.services.update(ListeningSettings.skipsFrontMatter, to: true)
 
         let importStart = wall.now
         let book = try await rig.services.importBook(from: LocalTestBook.url).book

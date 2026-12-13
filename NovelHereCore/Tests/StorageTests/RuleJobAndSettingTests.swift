@@ -208,8 +208,8 @@ import TTSPlanning
         #expect(try await database.settings.value(for: ListeningSettings.localVoiceID) == nil)
         #expect(try await database.settings.value(for: ListeningSettings.downloadsOnWiFiOnly) == false)
         #expect(try await database.settings.value(for: ListeningSettings.speaksChapterTitles) == true)
-        // PLAN 6.11: front matter "is skipped when listening from the start".
-        #expect(try await database.settings.value(for: ListeningSettings.skipsFrontMatter) == true)
+        // decision 123: front matter is read aloud unless Skip Front Matter is turned on.
+        #expect(try await database.settings.value(for: ListeningSettings.skipsFrontMatter) == false)
         // PLAN 6.6: the reminder "is off by default".
         #expect(try await database.settings.value(for: ListeningSettings.usageReminderPercent) == nil)
         // requests-6 decision 51: Play First is Current, Short-term Buffer, Downloads;

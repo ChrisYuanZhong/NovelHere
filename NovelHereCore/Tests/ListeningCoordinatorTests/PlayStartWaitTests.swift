@@ -36,7 +36,10 @@ import TTSPlanning
     /// Plays stored sentences 0-1 of chapter 0 (paragraphs of 3 and 3; the rest, and chapter
     /// 1's 3 sentences, have no audio) from 100, with the clock at 101.
     static func playingStored() async throws -> Harness {
-        let harness = Harness(chapters: [Fixture.chapter(0, paragraphs: [3, 3]), Fixture.chapter(1, paragraphs: [3])])
+        // Next steps 3 sentences, past the stored audio, as the sentence step does.
+        let harness = Harness(
+            chapters: [Fixture.chapter(0, paragraphs: [3, 3]), Fixture.chapter(1, paragraphs: [3])],
+            preferences: ListeningPreferences(steps: StepSettings(skip: SkipStep(amount: 3, unit: .sentence))))
         await harness.store(chapter: 0, [0..<2])
         await harness.start()
         _ = try await harness.openAndPlay()

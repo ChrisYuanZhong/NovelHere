@@ -175,7 +175,7 @@ public struct ListeningPreferences: Sendable, Equatable {
     public init(
         localVoiceGrace: LocalVoiceGrace = .default, playStartGrace: LocalVoiceGrace = .playStartDefault,
         fallsBackToOnDeviceVoice: Bool = true, speeds: VoiceSpeeds = VoiceSpeeds(), localVoiceID: String? = nil,
-        speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, steps: StepSettings = StepSettings(),
+        speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = false, steps: StepSettings = StepSettings(),
         shortUnits: ShortUnitSkipping = .default,
         behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20,
         playFirstOrder: PlayFirstOrder = .default, resumesAfterBriefInterruptions: Bool = false,

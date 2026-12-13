@@ -303,8 +303,8 @@ import TTSPlanning
         var skip = SkipStep(.skip, unit: .second, amounts: [.second: 45, .sentence: 3])
         let steps = StepSettings(
             skip: skip, bigSkip: SkipStep(.bigSkip, unit: .minute),
-            siriSkip: SkipStep(.skip, unit: .paragraph, amounts: [.paragraph: 2]),
-            siriBigSkip: SkipStep(.bigSkip, unit: .sentence, amounts: [.minute: 7]))
+            siriSkip: SkipStep(.siriSkip, unit: .paragraph, amounts: [.paragraph: 2]),
+            siriBigSkip: SkipStep(.siriBigSkip, unit: .sentence, amounts: [.minute: 7]))
         try await rig.services.update(ListeningSettings.steps, to: steps)
         await rig.settle()
         #expect(rig.services.coordinator.preferences.steps == steps)
@@ -314,7 +314,7 @@ import TTSPlanning
         #expect(skip.amount == 3)
         skip.unit = .paragraph
         #expect(skip.amount == 1)
-        #expect(steps.bigSkip.amount == 5)
+        #expect(steps.bigSkip.amount == 1)
         #expect(steps.siriBigSkip.amount(in: .minute) == 7)
 
         let next = rig.relaunched()

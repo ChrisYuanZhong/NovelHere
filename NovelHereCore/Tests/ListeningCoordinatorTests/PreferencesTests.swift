@@ -15,13 +15,15 @@ import ListeningShared
         let preferences = ListeningPreferences()
         #expect(preferences.localVoiceGrace == .seconds4)
         #expect(preferences.playStartGrace == .seconds10)
-        #expect(preferences.steps.skip == SkipStep(amount: 30, unit: .second))
-        #expect(preferences.steps.bigSkip == SkipStep(amount: 5, unit: .minute, kind: .bigSkip))
-        #expect(preferences.steps.siriSkip == SkipStep(amount: 30, unit: .second))
-        #expect(preferences.steps.siriBigSkip == SkipStep(amount: 5, unit: .minute, kind: .bigSkip))
+        // decision 123: the buttons 1 sentence and 1 minute, Siri 2 sentences and 2 minutes.
+        #expect(preferences.steps.skip == SkipStep(amount: 1, unit: .sentence))
+        #expect(preferences.steps.bigSkip == SkipStep(amount: 1, unit: .minute, kind: .bigSkip))
+        #expect(preferences.steps.siriSkip == SkipStep(amount: 2, unit: .sentence, kind: .siriSkip))
+        #expect(preferences.steps.siriBigSkip == SkipStep(amount: 2, unit: .minute, kind: .siriBigSkip))
         #expect(preferences.keepReadySeconds == 20)
         #expect(preferences.speaksChapterTitles)
-        #expect(preferences.skipsFrontMatter)
+        // decision 123: front matter is read aloud unless the user turns skipping on.
+        #expect(!preferences.skipsFrontMatter)
     }
 
     @Test func theRateIsKeptInItsRange() {
