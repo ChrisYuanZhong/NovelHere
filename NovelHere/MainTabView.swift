@@ -42,16 +42,19 @@ struct MainTabView: View {
         TabView(selection: $model.selectedTab) {
             Tab("Library", systemImage: "books.vertical", value: AppTab.library) {
                 LibraryView()
+                    .miniPlayerBar()
             }
             Tab("Listen", systemImage: "headphones", value: AppTab.listen) {
                 ListenView()
+                    .miniPlayerBar()
             }
             Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
                 SettingsView()
+                    .miniPlayerBar()
             }
         }
         // The tab bar never folds into its minimized pill on a scroll (decision 111).
-        .tabBarMinimizeBehavior(.never)
+        .tabBarNeverMinimizes()
         // The status bar shows here: its place is known before the reader opens at this size,
         // where the text keeps it with the bars hidden too (`StatusBarPlace`).
         .background { StatusBarPlace.Recorder().ignoresSafeArea().accessibilityHidden(true) }
@@ -69,10 +72,12 @@ struct MainTabView: View {
                     bottomSafeArea = metrics.bottomSafeArea
                 }
         }
-        .tabViewBottomAccessory(isEnabled: model.playing.isListened) {
+        .miniPlayerAccessory(isEnabled: model.playing.isListened) {
             // Hosted by the tab bar, outside this view's tree, as a presentation is.
-            MiniPlayerView()
-                .withAppEnvironment(model, miniPlayer: miniPlayer)
+            if #available(iOS 26.1, *) {
+                AccessoryMiniPlayer()
+                    .withAppEnvironment(model, miniPlayer: miniPlayer)
+            }
         }
         // The panel the mini player's tap grows, with the player laid out ahead of time,
         // over the tab bar and the accessory.
@@ -235,4 +240,52 @@ private nonisolated struct ScreenMetrics: Equatable, Sendable {
     var width: CGFloat
     var height: CGFloat
     var bottomSafeArea: CGFloat
+}
+
+extension View {
+    /// `tabBarMinimizeBehavior(.never)`; before iOS 26 the tab bar never minimizes.
+    @ViewBuilder
+    fileprivate func tabBarNeverMinimizes() -> some View {
+        if #available(iOS 26, *) { tabBarMinimizeBehavior(.never) } else { self }
+    }
+
+    /// The tab view's bottom accessory (iOS 26.1, which can turn it off). Before iOS 26.1 each
+    /// tab shows the mini player as a bar of its own (`miniPlayerBar`).
+    @ViewBuilder
+    fileprivate func miniPlayerAccessory<Content: View>(
+        isEnabled: Bool, @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        if #available(iOS 26.1, *) {
+            tabViewBottomAccessory(isEnabled: isEnabled, content: content)
+        } else {
+            self
+        }
+    }
+
+    /// Before iOS 26.1: the mini player as a bar above the tab bar while the open book is
+    /// listened to, in place of the tab view's bottom accessory.
+    @ViewBuilder
+    fileprivate func miniPlayerBar() -> some View {
+        if #available(iOS 26.1, *) { self } else { modifier(MiniPlayerBar()) }
+    }
+}
+
+/// The mini player above the tab bar before iOS 26.1.
+private struct MiniPlayerBar: ViewModifier {
+    @Environment(AppModel.self) private var model
+    /// About the bottom accessory's height above the tab bar.
+    private static let height: CGFloat = 56
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            if model.playing.isListened {
+                // It fills the accessory's height (`MiniPlayerView`), so the bar sets one.
+                MiniPlayerView()
+                    .frame(height: Self.height)
+                    .background(.regularMaterial, in: .capsule)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+            }
+        }
+    }
 }

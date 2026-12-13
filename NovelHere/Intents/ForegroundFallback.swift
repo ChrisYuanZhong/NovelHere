@@ -8,6 +8,23 @@ import ListeningCoordinator
 // background shows as the session refusing to activate (`.sessionActivationFailed`); then,
 // if the system allows it, the app comes forward and plays once more.
 extension AppIntent {
+    /// Before iOS 26 the system does not say: an intent that may come forward
+    /// (`ForegroundContinuableIntent`) asks, and the request may be refused.
+    @MainActor
+    private var canContinueInForeground: Bool {
+        if #available(iOS 26, *) {
+            systemContext.currentMode.canContinueInForeground
+        } else {
+            self is any ForegroundContinuableIntent
+        }
+    }
+
+    /// The locale the intent's reply is spoken in: before iOS 27, the app's.
+    @MainActor
+    var intentLocale: Locale {
+        if #available(iOS 27, *) { systemContext.locale } else { .current }
+    }
+
     /// `start` within the deadline; on a refused session, the foreground and `play()`.
     ///
     /// `start` gets whether its play should wait out a `'!pla'` refusal
@@ -26,15 +43,19 @@ extension AppIntent {
         _ provider: ServicesProvider, intent: IntentDiagnostic.Intent,
         _ start: @escaping @MainActor (NovelHereServices, _ retryingRefusal: Bool) async throws(IntentFailure) -> Value
     ) async throws {
-        let retryingRefusal = !systemContext.currentMode.canContinueInForeground
+        let retryingRefusal = !canContinueInForeground
         do throws(IntentFailure) {
             _ = try await provider.perform(intent) { services throws(IntentFailure) in
                 try await start(services, retryingRefusal)
             }
         } catch .playback(.gaveWay) {
             return
-        } catch .playback(.sessionActivationFailed) where systemContext.currentMode.canContinueInForeground {
-            try await continueInForeground(nil, alwaysConfirm: false)
+        } catch .playback(.sessionActivationFailed) where canContinueInForeground {
+            if #available(iOS 26, *) {
+                try await continueInForeground(nil, alwaysConfirm: false)
+            } else if let continuable = self as? any ForegroundContinuableIntent {
+                try await continuable.requestToContinueInForeground()
+            }
             _ = try await IntentFailure.quietlyIfGaveWay {
                 try await provider.perform(intent, inForeground: true) { services throws(IntentFailure) in
                     try await IntentFailure.command { () async throws(PlaybackError) in try await services.coordinator.play() }

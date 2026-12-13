@@ -243,7 +243,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         scrollView.backgroundColor = .clear
         // The text runs under the island and the home indicator; nothing blurs it there.
         scrollView.contentInsetAdjustmentBehavior = .never
-        scrollView.topEdgeEffect.isHidden = true
+        if #available(iOS 26, *) { scrollView.topEdgeEffect.isHidden = true }
         // The status bar's tap goes to the chapter's start, never the strip's top (an earlier
         // chapter or part): `scrollViewShouldScrollToTop` moves the text itself and refuses.
         scrollView.scrollsToTop = true

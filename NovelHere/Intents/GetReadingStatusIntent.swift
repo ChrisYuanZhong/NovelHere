@@ -9,7 +9,9 @@ import ListeningCoordinator
 struct GetReadingStatusIntent: AppIntent {
     static let title: LocalizedStringResource = "Audiobook Where Am I"
     static let description = IntentDescription("Tells you the book and chapter you're listening to, how far you are, and the time left in the chapter.")
+    @available(iOS 26, *)
     static let supportedModes: IntentModes = .background
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Dependency private var provider: ServicesProvider
@@ -20,6 +22,6 @@ struct GetReadingStatusIntent: AppIntent {
             guard let status = await services.readingStatus() else { throw .playback(.noBookOpen) }
             return StatusSummary(status)
         }
-        return .result(dialog: IntentDialog(summary.sentence(in: systemContext.locale)))
+        return .result(dialog: IntentDialog(summary.sentence(in: intentLocale)))
     }
 }

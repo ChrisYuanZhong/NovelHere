@@ -73,7 +73,13 @@ final class AudioGraph {
                 offlineBuffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: capacity)
             }
             engine.attach(player)
-            try engine.connectNode(player, to: engine.mainMixerNode, format: format)
+            if #available(iOS 27, macOS 27, *) {
+                try engine.connectNode(player, to: engine.mainMixerNode, format: format)
+            } else {
+                // Before iOS 27 the connection cannot throw; the hardware format was checked
+                // above, which is what makes it raise.
+                engine.connect(player, to: engine.mainMixerNode, format: format)
+            }
         } catch let error as RendererError {
             throw error
         } catch {
@@ -133,7 +139,16 @@ final class AudioGraph {
         #if DEBUG
         if debugOutputIsLost { throw NSError(domain: NSOSStatusErrorDomain, code: Self.lostOutputCode) }
         #endif
-        try player.playAudio()
+        if #available(iOS 27, macOS 27, *) {
+            try player.playAudio()
+        } else {
+            // Before iOS 27 `play()` raises an exception instead of throwing when the engine
+            // is not running.
+            guard engine.isRunning else {
+                throw NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioUnitErr_Uninitialized))
+            }
+            player.play()
+        }
         playerStartCount += 1
         buffersAtLastStart = buffersOnStoppedPlayer
     }
@@ -220,8 +235,12 @@ final class AudioGraph {
     private func stopOutputUnit() {
         guard offlineBuffer == nil else { return }
         // `withAudioUnit` lends the unit for the call (`audioUnit` is deprecated in iOS 27).
-        engine.outputNode.withAudioUnit { unit in
-            if let unit { AudioOutputUnitStop(unit) }
+        if #available(iOS 27, macOS 27, *) {
+            engine.outputNode.withAudioUnit { unit in
+                if let unit { AudioOutputUnitStop(unit) }
+            }
+        } else if let unit = engine.outputNode.audioUnit {
+            AudioOutputUnitStop(unit)
         }
     }
     #endif

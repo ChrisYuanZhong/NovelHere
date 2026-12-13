@@ -39,19 +39,19 @@ struct ConsentPage: View {
             .padding()
         }
         // A bar, so the text scrolling under the buttons fades (the scroll edge effect).
-        .safeAreaBar(edge: .bottom) {
+        .safeAreaBarOrInset(edge: .bottom) {
             VStack(spacing: 12) {
                 Button(action: agree) {
                     Text(agreeTitle)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .glassProminentButtonStyle()
                 .disabled(isAgreeing)
                 Button(action: onDecline) {
                     Text("Not Now")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glass)
+                .glassButtonStyle()
                 .disabled(isAgreeing)
             }
             .controlSize(.large)

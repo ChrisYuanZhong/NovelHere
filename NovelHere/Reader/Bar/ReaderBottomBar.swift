@@ -98,7 +98,7 @@ struct ReaderBottomBar: View {
 
     var body: some View {
         let scrubbing = reader.isScrubbing
-        GlassEffectContainer(spacing: 8) {
+        GlassContainer(spacing: 8) {
             ZStack {
                 previousChapter
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -152,8 +152,8 @@ struct ReaderBottomBar: View {
                 .frame(width: Self.circleSize, height: Self.circleSize)
                 .contentShape(.circle)
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .glassEffectTransition(.materialize)
+                .glassOrMaterial(in: .circle, interactive: true)
+                .glassMaterializes()
                 .dynamicTypeSize(.large)
                 .accessibilityShowsLargeContentViewer()
                 .modifier(ChapterPush(
@@ -175,18 +175,16 @@ struct ReaderBottomBar: View {
                 ScrubTrackView(reader: reader)
                     .frame(maxWidth: .infinity)
                     .frame(height: Self.capsuleItem.height)
-                    .glassEffect(.regular, in: .capsule)
-                    .glassEffectID(reduceMotion ? "track" : "center", in: glass)
-                    .glassEffectTransition(reduceMotion ? .materialize : .matchedGeometry)
+                    .glassOrMaterial(in: .capsule)
+                    .glassID(reduceMotion ? "track" : "center", in: glass, matchedGeometry: !reduceMotion)
             } else {
                 // While the pull's panel shows it is the capsule's glass and draws its icons
                 // (`PlayerPullPanel`); under an iPad's sheet nothing is drawn.
                 let isHidden = pull.isActive || hidesCapsule
                 capsule
                     .opacity(isHidden ? 0 : 1)
-                    .glassEffect(isHidden ? .identity : .regular.interactive(), in: .capsule)
-                    .glassEffectID("center", in: glass)
-                    .glassEffectTransition(reduceMotion ? .materialize : .matchedGeometry)
+                    .glassOrMaterial(in: .capsule, interactive: true, hidden: isHidden)
+                    .glassID("center", in: glass, matchedGeometry: !reduceMotion)
                     // Stop's coming and going: the glass's width animates with the items it
                     // holds, so its edges and the items move in one motion.
                     .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.3), value: showsStop)

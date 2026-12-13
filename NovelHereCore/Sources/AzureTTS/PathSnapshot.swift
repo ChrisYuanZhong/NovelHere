@@ -80,7 +80,12 @@ extension PathSnapshot {
             isConstrained: path.isConstrained,
             isExpensive: path.isExpensive,
             unavailableReason: NetworkUnavailableReason(path.unsatisfiedReason),
-            isUltraConstrained: path.isUltraConstrained)
+            isUltraConstrained: Self.isUltraConstrained(path))
+    }
+
+    /// Before iOS 26 there is no ultra-constrained (satellite) path.
+    private static func isUltraConstrained(_ path: NWPath) -> Bool {
+        if #available(iOS 26, macOS 26, *) { path.isUltraConstrained } else { false }
     }
 }
 

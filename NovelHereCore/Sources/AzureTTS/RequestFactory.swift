@@ -269,7 +269,10 @@ enum RequestFactory {
         request.allowsExpensiveNetworkAccess = allowance.allowsExpensive
         request.allowsConstrainedNetworkAccess = allowance.allowsConstrained
         // design-3 §6.3: satellite is never used (NovelHere does not opt in).
-        request.allowsUltraConstrainedNetworkAccess = false
+        // Before iOS 26.1 there is no such access to opt out of.
+        if #available(iOS 26.1, macOS 26.1, *) {
+            request.allowsUltraConstrainedNetworkAccess = false
+        }
         // The idle timeout. There is no total one (rule 5).
         request.timeoutInterval = idleSeconds
         request.cachePolicy = .reloadIgnoringLocalCacheData

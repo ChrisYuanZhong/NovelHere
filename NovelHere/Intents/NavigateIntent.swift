@@ -12,7 +12,9 @@ struct NavigateIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Audiobook Move"
     static let description = IntentDescription(
         "Moves back or forward by the steps set for shortcuts in NovelHere, or to the last or next sentence, paragraph or chapter.")
+    @available(iOS 26, *)
     static let supportedModes: IntentModes = .background
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Parameter(title: "Move")

@@ -115,12 +115,17 @@ import TTSControl
         #expect(TransportFailure.unavailableReason(of: URLError(.notConnectedToInternet)) == nil)
         let reasons: [(URLError.NetworkUnavailableReason, NetworkUnavailableReason)] = [
             (.cellular, .requestForbidsCellular), (.expensive, .requestForbidsExpensive),
-            (.constrained, .requestForbidsConstrained), (.ultraConstrained, .requestForbidsConstrained),
-        ]
+            (.constrained, .requestForbidsConstrained),
+        ] + ultraConstrainedReason
         for (system, expected) in reasons {
             let error = URLError(.notConnectedToInternet, userInfo: [NSURLErrorNetworkUnavailableReasonKey: system.rawValue])
             #expect(TransportFailure.unavailableReason(of: error) == expected)
             #expect(expected.isRequestRestriction)
         }
     }
+}
+
+/// The ultra-constrained (satellite) reason, which the system names from iOS 26.1 on.
+private var ultraConstrainedReason: [(URLError.NetworkUnavailableReason, NetworkUnavailableReason)] {
+    if #available(iOS 26.1, macOS 26.1, *) { [(.ultraConstrained, .requestForbidsConstrained)] } else { [] }
 }

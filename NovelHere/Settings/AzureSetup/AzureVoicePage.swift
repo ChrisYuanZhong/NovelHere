@@ -58,7 +58,7 @@ struct AzureVoicePage: View {
                     setup.sample.stop()
                     setup.showsNamePage = true
                 }
-                .buttonStyle(.glassProminent)
+                .glassProminentButtonStyle()
                 .disabled(setup.voice == nil)
             }
         }

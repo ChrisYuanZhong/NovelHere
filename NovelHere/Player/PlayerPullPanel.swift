@@ -78,7 +78,7 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
             if let geometry {
                 geometry.dimColor.opacity(geometry.dim(top: top, drop: drop))
                 shape.fill(.clear)
-                    .glassEffect(.regular, in: shape)
+                    .glassOrMaterial(in: shape)
                     .opacity(geometry.glassOpacity(top: top))
                     // The sheet's glass, lighter, as the panel widens to it.
                     .overlay(shape.fill(.white.opacity(

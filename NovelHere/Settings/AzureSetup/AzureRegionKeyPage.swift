@@ -82,7 +82,7 @@ struct AzureRegionKeyPage: View {
                     ProgressView()
                 } else {
                     Button("Next") { setup.goOn(model) }
-                        .buttonStyle(.glassProminent)
+                        .glassProminentButtonStyle()
                         .disabled(!setup.canGoOn)
                 }
             }

@@ -13,6 +13,7 @@ import ListeningShared
 /// No default value is offered: the Shortcuts app would write it into the action, and a
 /// `PlayBook` left empty is meant to play whatever book is current when it runs.
 struct BookQuery: EntityStringQuery {
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Dependency private var provider: ServicesProvider

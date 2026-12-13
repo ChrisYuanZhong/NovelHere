@@ -13,7 +13,9 @@ import ListeningCoordinator
 struct SetRateIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Audiobook Speed"
     static let description = IntentDescription("Reads faster or slower, at normal speed, or at a speed from 0.5× to 2×.")
+    @available(iOS 26, *)
     static let supportedModes: IntentModes = .background
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Parameter(title: "Speed")

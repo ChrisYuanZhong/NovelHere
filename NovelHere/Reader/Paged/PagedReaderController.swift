@@ -142,7 +142,7 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
         pageContainer.isScrollEnabled = false
         pageContainer.contentInsetAdjustmentBehavior = .never
         pageContainer.showsVerticalScrollIndicator = false
-        pageContainer.topEdgeEffect.isHidden = true
+        if #available(iOS 26, *) { pageContainer.topEdgeEffect.isHidden = true }
         view.addSubview(pageContainer)
         installGestures()
         install(pageController)

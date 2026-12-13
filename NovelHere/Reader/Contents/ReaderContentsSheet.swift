@@ -107,7 +107,7 @@ struct ReaderContentsSheet: View {
                     .frame(width: CGFloat(Segment.allCases.count) * Self.segmentWidth)
                 }
                 // The control is its own capsule: the bar's would be a second ring around it.
-                .sharedBackgroundVisibility(.hidden)
+                .sharedBackgroundHidden()
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                         // Esc on a hardware keyboard closes the sheet.

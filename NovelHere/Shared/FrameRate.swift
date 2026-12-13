@@ -16,8 +16,13 @@ enum FrameRate {
     /// to the main run loop's common modes (it runs while a finger is down). It keeps
     /// `target` until it is invalidated.
     @MainActor static func displayLink(target: Any, selector: Selector, in scene: UIWindowScene?) -> CADisplayLink {
-        let link = (scene ?? AppWindow.current?.windowScene)?.displayLink(target: target, selector: selector)
-            ?? CADisplayLink(target: target, selector: selector)
+        let link: CADisplayLink
+        if #available(iOS 27, *), let scene = scene ?? AppWindow.current?.windowScene,
+           let sceneLink = scene.displayLink(target: target, selector: selector) {
+            link = sceneLink
+        } else {
+            link = CADisplayLink(target: target, selector: selector)
+        }
         link.preferredFrameRateRange = range
         link.add(to: .main, forMode: .common)
         return link

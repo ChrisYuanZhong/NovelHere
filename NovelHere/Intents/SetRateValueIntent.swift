@@ -10,7 +10,9 @@ import ListeningCoordinator
 struct SetRateValueIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Audiobook Set Speed"
     static let description = IntentDescription("Sets the reading speed to a number from 0.25 to 4, within the voice's range.")
+    @available(iOS 26, *)
     static let supportedModes: IntentModes = .background
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Parameter(title: "Speed", default: 1, inclusiveRange: (0.25, 4))

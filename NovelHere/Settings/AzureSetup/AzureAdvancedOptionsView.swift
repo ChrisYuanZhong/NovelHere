@@ -288,17 +288,30 @@ struct PumpedSlider: View {
                     .foregroundStyle(.secondary)
             }
             .accessibilityHidden(true)
-            Slider(
-                value: Binding(get: { shown }, set: { pump?.change(Self.snapped($0, step: step, in: range)) }),
-                in: range,
-                // No ticks or `step:` on iOS 27 (check VP1): ticks hold the value on them,
-                // and a step draws a mark per step. The binding snaps to the grid.
-                neutralValue: neutral,
-                label: { Text(title) },
-                onEditingChanged: { editing in
-                    if editing { pump?.beginEditing() } else if let pump { pump.endEditing(pump.shown) }
+            Group {
+                if #available(iOS 26, *) {
+                    Slider(
+                        value: Binding(get: { shown }, set: { pump?.change(Self.snapped($0, step: step, in: range)) }),
+                        in: range,
+                        // No ticks or `step:` on iOS 27 (check VP1): ticks hold the value on them,
+                        // and a step draws a mark per step. The binding snaps to the grid.
+                        neutralValue: neutral,
+                        label: { Text(title) },
+                        onEditingChanged: { editing in
+                            if editing { pump?.beginEditing() } else if let pump { pump.endEditing(pump.shown) }
+                        }
+                    )
+                } else {
+                    Slider(
+                        value: Binding(get: { shown }, set: { pump?.change(Self.snapped($0, step: step, in: range)) }),
+                        in: range,
+                        label: { Text(title) },
+                        onEditingChanged: { editing in
+                            if editing { pump?.beginEditing() } else if let pump { pump.endEditing(pump.shown) }
+                        }
+                    )
                 }
-            )
+            }
             .accessibilityValue(Text(verbatim: format(shown)))
             .accessibilityAdjustableAction { direction in
                 switch direction {

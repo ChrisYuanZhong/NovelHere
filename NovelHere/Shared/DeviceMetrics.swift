@@ -144,8 +144,9 @@ enum DisplayCorner {
 
     static var radius: CGFloat? {
         if let known { return known }
-        // A square display reads 0, an answer too; no window yet is none.
-        guard let window = AppWindow.current else { return nil }
+        // A square display reads 0, an answer too; no window yet is none. Before iOS 26
+        // there is no concentric corner to read: none (callers estimate it).
+        guard #available(iOS 26, *), let window = AppWindow.current else { return nil }
         let probe = UIView(frame: window.bounds)
         probe.isUserInteractionEnabled = false
         probe.cornerConfiguration = .corners(radius: .containerConcentric())

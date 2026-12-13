@@ -65,9 +65,9 @@ struct PlayerSpeedPopover: View {
                 // draws a mark for each of the 31 steps whatever the `tick` closure returns. The
                 // grid comes from the binding (`PlayerSpeedStep`), and 1× is marked by the fill,
                 // which grows from it (`neutralValue`), and the detent.
-                Slider(
+                NeutralSlider(
                     value: Binding(get: { display.sliderValue(shown) }, set: { editor.drag($0, in: range) }),
-                    in: range,
+                    range: range,
                     neutralValue: range.contains(1) ? 1 : nil,
                     label: { Text("Playback Speed") },
                     minimumValueLabel: {

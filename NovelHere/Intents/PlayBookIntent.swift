@@ -8,11 +8,14 @@ import ListeningCoordinator
 /// Continue" (`ContinueListeningIntent`, requests-4 decision 21), which has nothing to pick.
 /// Works from a terminated app: the launch restores the book listened to last, and audio
 /// is started inside the intent (PLAN 7). Returns once playback is committed.
-struct PlayBookIntent: AudioPlaybackIntent {
+/// `ForegroundContinuableIntent`: `supportedModes`' `.foreground(.dynamic)` before iOS 26.
+struct PlayBookIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
     static let title: LocalizedStringResource = "Audiobook Play Book"
     static let description = IntentDescription(
         "Plays a book from where you left off, from the start of its chapter, or from the start of the book.")
+    @available(iOS 26, *)
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Parameter(title: "Book", description: "Leave empty for the book you were listening to.")

@@ -19,7 +19,9 @@ struct MiniPlayerView: View {
 
     @Environment(AppModel.self) private var model
     @Environment(MiniPlayerExpansion.self) private var expansion: MiniPlayerExpansion?
-    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    /// The accessory is inline beside the minimized tab bar (`AccessoryMiniPlayer`); never
+    /// before iOS 26.1, where the mini player is a bar above the tab bar.
+    var isInlinePlacement = false
 
     /// The player's panel over the accessory's own content (not over the panel's picture).
     private var underPanel: PlayerPull? {
@@ -29,7 +31,7 @@ struct MiniPlayerView: View {
 
     var body: some View {
         let playing = model.playing
-        let isInline = picture?.isInline ?? (placement == .inline)
+        let isInline = picture?.isInline ?? isInlinePlacement
         HStack(spacing: 12) {
             Button {
                 if let expansion {
@@ -101,9 +103,19 @@ struct MiniPlayerView: View {
         }
         // As it is placed now, for a close's picture of it too (the player opens from the
         // Listen tab's card and the Home Screen as well as from here).
-        .onChange(of: placement, initial: true) {
-            if picture == nil { expansion?.isInline = placement == .inline }
+        .onChange(of: isInlinePlacement, initial: true) {
+            if picture == nil { expansion?.isInline = isInlinePlacement }
         }
+    }
+}
+
+/// The mini player in the tab view's bottom accessory, told how the accessory is placed.
+@available(iOS 26.1, *)
+struct AccessoryMiniPlayer: View {
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+    var body: some View {
+        MiniPlayerView(isInlinePlacement: placement == .inline)
     }
 }
 

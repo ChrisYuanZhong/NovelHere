@@ -422,7 +422,7 @@ struct ReaderPage: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .glassEffect(.regular, in: .capsule)
+        .glassOrMaterial(in: .capsule)
         .padding(.top, 8)
         .frame(maxHeight: .infinity, alignment: .top)
         .allowsHitTesting(false)
@@ -608,7 +608,7 @@ struct ReaderPage: View {
                     }
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassOrMaterial(in: .capsule, interactive: true)
             .disabled(!isReading && !isHeldOpening)
             .allowsHitTesting(!reader.isBarHeld)
             .accessibilityLabel(Text("Contents"))
@@ -616,7 +616,7 @@ struct ReaderPage: View {
             .accessibilityHint(Text("Shows the contents"))
             .accessibilityInputLabels([Text("Contents"), Text(capsuleTitle)])
         }
-        .sharedBackgroundVisibility(.hidden)
+        .sharedBackgroundHidden()
         ToolbarItemGroup(placement: .topBarTrailing) {
             bookmarkButton
                 .allowsHitTesting(!reader.isBarHeld)

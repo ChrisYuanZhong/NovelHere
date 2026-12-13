@@ -79,7 +79,7 @@ struct ConfigListView: View {
                     Text("Add a Microsoft Azure voice with your own key, or a voice of an OpenAI-compatible server. Until then, books are read with on-device voices.")
                 } actions: {
                     Button("Add Voice") { isAddingVoice = true }
-                        .buttonStyle(.glassProminent)
+                        .glassProminentButtonStyle()
                 }
                 .opacity(isAddingVoice ? 0 : 1)
                 .allowsHitTesting(!isAddingVoice)

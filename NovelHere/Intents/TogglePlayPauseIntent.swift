@@ -5,10 +5,13 @@ import ListeningCoordinator
 
 /// PLAN 8 `TogglePlayPause` (Shortcuts app, the Action button): pauses while audio plays,
 /// else plays the open book from its playhead.
-struct TogglePlayPauseIntent: AudioPlaybackIntent {
+/// `ForegroundContinuableIntent`: `supportedModes`' `.foreground(.dynamic)` before iOS 26.
+struct TogglePlayPauseIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
     static let title: LocalizedStringResource = "Audiobook Play or Pause"
     static let description = IntentDescription("Pauses listening, or continues it when paused.")
+    @available(iOS 26, *)
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Dependency private var provider: ServicesProvider

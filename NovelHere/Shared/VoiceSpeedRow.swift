@@ -32,9 +32,9 @@ struct VoiceSpeedRow: View {
                 Text("Speed")
             }
             .accessibilityHidden(true)
-            Slider(
+            NeutralSlider(
                 value: Binding(get: { min(max(value, range.lowerBound), range.upperBound) }, set: drag),
-                in: range,
+                range: range,
                 neutralValue: PlaybackRate.normal,
                 label: { Text("Speed") },
                 minimumValueLabel: {

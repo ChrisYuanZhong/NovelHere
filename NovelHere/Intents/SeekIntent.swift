@@ -10,7 +10,9 @@ import TTSPlanning
 struct SeekIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Audiobook Skip"
     static let description = IntentDescription("Goes back or forward by a number of sentences, paragraphs, characters, words, seconds, minutes or chapters.")
+    @available(iOS 26, *)
     static let supportedModes: IntentModes = .background
+    @available(iOS 27, *)
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
     @Parameter(title: "Direction", default: .back)
