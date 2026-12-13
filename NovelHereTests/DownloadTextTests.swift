@@ -380,7 +380,7 @@ struct DownloadTextTests {
                 == "这超过了本月剩余额度。额度用完后，下载会等到下个月。")
         #expect(
             DownloadText.warning(.moreThanLeftThisMonthNotEnforced, locale: Self.chinese)
-                == "这超过了本月剩余额度。额度用完后，NovelHere 不会停止下载，以服务自身的限制为准。")
+                == "这超过了本月剩余额度。额度用完后，“书在”不会停止下载，以服务自身的限制为准。")
     }
 
     @Test(.enabled(if: catalogHasLaneStrings))

@@ -149,6 +149,10 @@
 			<key>INAlternativeAppName</key>
 			<string>听书</string>
 		</dict>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>NovelHere</string>
+		</dict>
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>

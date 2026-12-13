@@ -41,8 +41,8 @@ import Testing
             file: "NovelHereTutorial.epub", source: "tutorial-en.txt", title: "Tutorial", author: "NovelHere",
             language: "en", credits: ["NovelHere"], closing: ["© 2026 Chris Zhong. All rights reserved."]),
         Sample(
-            file: "NovelHereTutorial-zh-Hans.epub", source: "tutorial-zh-hans.txt", title: "使用指南", author: "NovelHere",
-            language: "zh-CN", credits: ["NovelHere"], closing: ["© 2026 Chris Zhong。保留所有权利。"]),
+            file: "NovelHereTutorial-zh-Hans.epub", source: "tutorial-zh-hans.txt", title: "使用指南", author: "书在",
+            language: "zh-CN", credits: ["书在"], closing: ["© 2026 Chris Zhong。保留所有权利。"]),
     ]
 
     /// <repository>/NovelHereCore/Tests/BookLibraryTests/<this file>.

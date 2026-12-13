@@ -159,7 +159,7 @@ struct ShortcutCatalogTests {
         return bundle.localizedString(forKey: key, value: nil, table: nil)
     }
 
-    private static let appNames = ["Audiobook", "NovelHere", "听书"]
+    private static let appNames = ["Audiobook", "NovelHere", "听书", "书在"]
 
     /// Whether the compiled index stores `phrase` as a phrase of its own, not only inside a
     /// longer one ("听书后退" inside "让听书后退"). The decompressed nlu.lzfse (an undocumented
@@ -235,6 +235,26 @@ struct ShortcutCatalogTests {
             #expect(english.contains(title), "\(option)")
             #expect(chineseValues.contains(chineseTitle), "\(option)")
         }
+    }
+
+    /// Siri hears the app's name in each language (decision 125): the build trains each
+    /// language's phrases with its display name from InfoPlist.strings (书在 in Chinese,
+    /// NovelHere in English) and the alternative names as Info.plist lists them, untranslated
+    /// (Audiobook, 听书, NovelHere). So "书在继续" is a Chinese phrase and English has no 书在;
+    /// NovelHere stays a Chinese name through the third alternative name, for Siri set to
+    /// Mandarin on a phone whose Home Screen says NovelHere.
+    @Test func eachLanguageTrainsItsOwnAppName() throws {
+        let english = try compiledPhrases("en")
+        let chineseIndex = try compiledPhrases("zh-Hans")
+        for phrase in ["书在继续", "继续书在", "用书在继续听", "听书继续", "NovelHere继续"] {
+            #expect(Self.storedPhrase(phrase, in: chineseIndex), "\(phrase)")
+        }
+        #expect(Self.storedPhrase("NovelHere continue", in: english))
+        #expect(Self.storedPhrase("Audiobook continue", in: english))
+        #expect(english.range(of: Data("书在".utf8)) == nil)
+        let names = try #require(Bundle.main.object(forInfoDictionaryKey: "INAlternativeAppNames") as? [[String: String]])
+        // Apple's limit is three per localization.
+        #expect(names.map { $0["INAlternativeAppName"] } == ["Audiobook", "听书", "NovelHere"])
     }
 
     /// "Audiobook Play Book" stays a Shortcuts-app action with its book and start, not an

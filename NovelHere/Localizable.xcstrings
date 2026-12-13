@@ -1122,7 +1122,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "地址：服务器或服务的文档中给出的接口基础 URL，通常以 /v1 结尾。只填写 api.example.com 这样的名称时，NovelHere 会自动补全为 https://api.example.com/v1。"
+            "value" : "地址：服务器或服务的文档中给出的接口基础 URL，通常以 /v1 结尾。只填写 api.example.com 这样的名称时，“书在”会自动补全为 https://api.example.com/v1。"
           }
         }
       }
@@ -1225,7 +1225,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 的所有语音均为计算机合成，并非真人朗读。"
+            "value" : "“书在”的所有语音均为计算机合成，并非真人朗读。"
           }
         }
       }
@@ -1275,7 +1275,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自定义语音服务器，指兼容 OpenAI 语音接口（API）的语音服务，可以是在你自己电脑上运行的程序，也可以是在线服务。许多语音程序和服务都支持这种接口，在 NovelHere 中称为“标准语音接口”。NovelHere 把书的文字发给它，它将文字转为语音，以 MP3 音频传回。"
+            "value" : "自定义语音服务器，指兼容 OpenAI 语音接口（API）的语音服务，可以是在你自己电脑上运行的程序，也可以是在线服务。许多语音程序和服务都支持这种接口，在“书在”中称为“标准语音接口”。“书在”把书的文字发给它，它将文字转为语音，以 MP3 音频传回。"
           }
         }
       }
@@ -1297,7 +1297,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在线服务按自己的价格从你在该服务的账户扣费，可能按字节或 token 计费，而不是按字符数，所以与 NovelHere 统计的数字可能不同。“高级”中的“每月额度”不会阻止发送：它对照你设定的数字，显示 NovelHere 本月已发送的字符数。"
+            "value" : "在线服务按自己的价格从你在该服务的账户扣费，可能按字节或 token 计费，而不是按字符数，所以与“书在”统计的数字可能不同。“高级”中的“每月额度”不会阻止发送：它对照你设定的数字，显示“书在”本月已发送的字符数。"
           }
         }
       }
@@ -1368,7 +1368,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apple 的本地语音、Siri 和快捷指令、可下载的中文字体、通知、照片选择器以及 App Store 下载由 Apple 提供，适用 Apple 的隐私政策。你通过 Siri 或快捷指令使用 NovelHere 时，你的请求和 NovelHere 的回答（例如书名或正在朗读的句子）由 Apple 处理。你为主题选择图片时，NovelHere 只会得到这张图片，它保存在本机。如果你在 iOS 设置中选择与 App 开发者共享分析数据，Apple 可能会把崩溃报告转交给开发者。"
+            "value" : "Apple 的本地语音、Siri 和快捷指令、可下载的中文字体、通知、照片选择器以及 App Store 下载由 Apple 提供，适用 Apple 的隐私政策。你通过 Siri 或快捷指令使用“书在”时，你的请求和“书在”的回答（例如书名或正在朗读的句子）由 Apple 处理。你为主题选择图片时，“书在”只会得到这张图片，它保存在本机。如果你在 iOS 设置中选择与 App 开发者共享分析数据，Apple 可能会把崩溃报告转交给开发者。"
           }
         }
       }
@@ -1878,7 +1878,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 的“后台 App 刷新”已关闭，只有 NovelHere 打开时才会继续下载。"
+            "value" : "“书在”的“后台 App 刷新”已关闭，只有“书在”打开时才会继续下载。"
           }
         }
       }
@@ -2284,7 +2284,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已在“设置”中关闭 NovelHere 的蜂窝数据。"
+            "value" : "已在“设置”中关闭“书在”的蜂窝数据。"
           }
         }
       }
@@ -2300,7 +2300,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已为 NovelHere 关闭蜂窝数据。"
+            "value" : "已为“书在”关闭蜂窝数据。"
           }
         }
       }
@@ -3034,7 +3034,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开 NovelHere 后继续"
+            "value" : "打开“书在”后继续"
           }
         }
       }
@@ -3770,7 +3770,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除 NovelHere 会删除它保存在本机的所有内容，但 iOS 可能会保留钥匙串中的密钥；下次安装并打开 NovelHere 时，它会删除这些遗留的密钥。如果想立即删除，请在删除 App 之前先删除你的服务器语音。"
+            "value" : "删除“书在”会删除它保存在本机的所有内容，但 iOS 可能会保留钥匙串中的密钥；下次安装并打开“书在”时，它会删除这些遗留的密钥。如果想立即删除，请在删除 App 之前先删除你的服务器语音。"
           }
         }
       }
@@ -4090,7 +4090,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下载已暂停：打开 NovelHere"
+            "value" : "下载已暂停：打开“书在”"
           }
         }
       }
@@ -4555,7 +4555,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请输入服务商显示的本月已用字符数。NovelHere 已统计 %@ 个字符。"
+            "value" : "请输入服务商显示的本月已用字符数。“书在”已统计 %@ 个字符。"
           }
         }
       }
@@ -5479,7 +5479,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器不支持 https 时，请在地址开头填写 http://。NovelHere 会提示：书的文字（以及密钥，如有）将以未加密的方式发送，请只在你信任的网络中使用。"
+            "value" : "服务器不支持 https 时，请在地址开头填写 http://。“书在”会提示：书的文字（以及密钥，如有）将以未加密的方式发送，请只在你信任的网络中使用。"
           }
         }
       }
@@ -5490,7 +5490,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "如果当前网络需要登录，请先登录。否则，请填写服务器给出的准确地址：NovelHere 不会跟随重定向，也只接受本机信任的证书。"
+            "value" : "如果当前网络需要登录，请先登录。否则，请填写服务器给出的准确地址：“书在”不会跟随重定向，也只接受本机信任的证书。"
           }
         }
       }
@@ -5523,7 +5523,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你在“服务器语音与隐私”页面同意之前，NovelHere 不会发送任何内容。同意后，书的文字只会发送到你添加的服务器；密钥保存在本机的钥匙串中，也只会发送给该服务器。"
+            "value" : "你在“服务器语音与隐私”页面同意之前，“书在”不会发送任何内容。同意后，书的文字只会发送到你添加的服务器；密钥保存在本机的钥匙串中，也只会发送给该服务器。"
           }
         }
       }
@@ -5539,7 +5539,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 无法启动"
+            "value" : "“书在”无法启动"
           }
         }
       }
@@ -5555,7 +5555,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 可以打开 TXT、EPUB、MOBI、AZW3、PDF、FB2、DOCX、RTF、HTML 和 Markdown 格式的书。"
+            "value" : "“书在”可以打开 TXT、EPUB、MOBI、AZW3、PDF、FB2、DOCX、RTF、HTML 和 Markdown 格式的书。"
           }
         }
       }
@@ -5566,7 +5566,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 不向任何人（包括儿童）收集数据。"
+            "value" : "“书在”不向任何人（包括儿童）收集数据。"
           }
         }
       }
@@ -5576,7 +5576,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 不收集任何信息，也没有自己的服务器。你的密钥保存在本机的钥匙串中，只会发送给它所属的服务器。"
+            "value" : "“书在”不收集任何信息，也没有自己的服务器。你的密钥保存在本机的钥匙串中，只会发送给它所属的服务器。"
           }
         }
       }
@@ -5614,19 +5614,19 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "NovelHere 无法保存这个离线下载。请在此 iPad 上腾出空间后重试。"
+                  "value" : "“书在”无法保存这个离线下载。请在此 iPad 上腾出空间后重试。"
                 }
               },
               "iphone" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "NovelHere 无法保存这个离线下载。请在此 iPhone 上腾出空间后重试。"
+                  "value" : "“书在”无法保存这个离线下载。请在此 iPhone 上腾出空间后重试。"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "NovelHere 无法保存这个离线下载。请在此设备上腾出空间后重试。"
+                  "value" : "“书在”无法保存这个离线下载。请在此设备上腾出空间后重试。"
                 }
               }
             }
@@ -5645,7 +5645,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 无法启动。请打开 App 查看原因。"
+            "value" : "“书在”无法启动。请打开 App 查看原因。"
           }
         }
       }
@@ -5656,7 +5656,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 不收集你的数据。开发者没有服务器、账户、分析工具、广告或跟踪。除非你自己选择发送，否则开发者不会收到任何关于你或你的书籍的信息。"
+            "value" : "“书在”不收集你的数据。开发者没有服务器、账户、分析工具、广告或跟踪。除非你自己选择发送，否则开发者不会收到任何关于你或你的书籍的信息。"
           }
         }
       }
@@ -5673,7 +5673,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 使用了以下开源库，均依据下方所列的许可证使用。"
+            "value" : "“书在”使用了以下开源库，均依据下方所列的许可证使用。"
           }
         }
       }
@@ -5684,7 +5684,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "离开 App 后仍会继续下载。如果约 20 秒收不到音频（例如没有网络或服务繁忙），下载会暂停，再次打开 NovelHere 后继续。"
+            "value" : "离开 App 后仍会继续下载。如果约 20 秒收不到音频（例如没有网络或服务繁忙），下载会暂停，再次打开“书在”后继续。"
           }
         }
       }
@@ -5700,7 +5700,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 会按书的语言选用已安装的最佳语音。"
+            "value" : "“书在”会按书的语言选用已安装的最佳语音。"
           }
         }
       }
@@ -5711,7 +5711,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "除非你添加服务器语音并同意向它发送文字，NovelHere 都用本机上的语音朗读。只有在你同意之后，并且只在你使用服务器语音收听或下载书籍以便离线收听时，NovelHere 才会把书的文字发送到该语音的服务，由它转为语音："
+            "value" : "除非你添加服务器语音并同意向它发送文字，“书在”都用本机上的语音朗读。只有在你同意之后，并且只在你使用服务器语音收听或下载书籍以便离线收听时，“书在”才会把书的文字发送到该语音的服务，由它转为语音："
           }
         }
       }
@@ -5721,7 +5721,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 为你朗读图书。有服务器语音（用你自己的密钥的 Microsoft Azure，或自定义语音服务器）时，由自然的语音朗读；没有时，由本机的语音朗读。"
+            "value" : "“书在”为你朗读图书。有服务器语音（用你自己的密钥的 Microsoft Azure，或自定义语音服务器）时，由自然的语音朗读；没有时，由本机的语音朗读。"
           }
         }
       }
@@ -5732,7 +5732,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下载完成或暂停时，NovelHere 会通知你。"
+            "value" : "下载完成或暂停时，“书在”会通知你。"
           }
         }
       }
@@ -5742,7 +5742,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 会一直等待服务器语音，即使无法连接网络或该语音的服务器。只有在没有可用的服务器语音、已存音频无法在某一句处顺畅衔接，或该语音的服务器对某一句两次返回的都不是音频时，本地语音才会朗读。后台播放在静音一分钟后会暂停，直到你再次按下播放。"
+            "value" : "“书在”会一直等待服务器语音，即使无法连接网络或该语音的服务器。只有在没有可用的服务器语音、已存音频无法在某一句处顺畅衔接，或该语音的服务器对某一句两次返回的都不是音频时，本地语音才会朗读。后台播放在静音一分钟后会暂停，直到你再次按下播放。"
           }
         }
       }
@@ -5753,7 +5753,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 将在收听%@后停止。"
+            "value" : "“书在”将在收听%@后停止。"
           }
         }
       }
@@ -5769,7 +5769,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 将在本章结束后停止。"
+            "value" : "“书在”将在本章结束后停止。"
           }
         }
       }
@@ -5780,7 +5780,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 将在%@后停止。"
+            "value" : "“书在”将在%@后停止。"
           }
         }
       }
@@ -5791,7 +5791,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 的 MOBI 和 AZW3 阅读功能参照了以下采用 MIT 许可证的项目中的格式说明。"
+            "value" : "“书在”的 MOBI 和 AZW3 阅读功能参照了以下采用 MIT 许可证的项目中的格式说明。"
           }
         }
       }
@@ -5802,7 +5802,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法创建 NovelHere 的文件夹（错误 %lld）。"
+            "value" : "无法创建“书在”的文件夹（错误 %lld）。"
           }
         }
       }
@@ -5873,7 +5873,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 等待服务器语音多久后改用本地语音朗读。“播放或跳转时”也包括更改语速或语音。NovelHere 发现无法连接网络或该语音的服务器时，本地语音会立即朗读。选择“永不使用本地语音”或等待一分钟及以上时，后台播放在静音一分钟后会暂停，直到你再次按下播放。"
+            "value" : "“书在”等待服务器语音多久后改用本地语音朗读。“播放或跳转时”也包括更改语速或语音。“书在”发现无法连接网络或该语音的服务器时，本地语音会立即朗读。选择“永不使用本地语音”或等待一分钟及以上时，后台播放在静音一分钟后会暂停，直到你再次按下播放。"
           }
         }
       }
@@ -5927,7 +5927,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "如果你添加的服务器在本地网络中，iOS 会请求使用本地网络的权限。NovelHere 只用本地网络连接该服务器。"
+            "value" : "如果你添加的服务器在本地网络中，iOS 会请求使用本地网络的权限。“书在”只用本地网络连接该服务器。"
           }
         }
       }
@@ -6421,7 +6421,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 打开时继续下载。"
+            "value" : "“书在”打开时继续下载。"
           }
         }
       }
@@ -6651,7 +6651,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "留空则使用 NovelHere 中设定的定时关闭时长。"
+            "value" : "留空则使用“书在”中设定的定时关闭时长。"
           }
         }
       }
@@ -6897,7 +6897,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已为 NovelHere 关闭本地网络。"
+            "value" : "已为“书在”关闭本地网络。"
           }
         }
       }
@@ -6925,7 +6925,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "低数据模式已开启，离开 NovelHere 后下载可能会暂停。"
+            "value" : "低数据模式已开启，离开“书在”后下载可能会暂停。"
           }
         }
       }
@@ -6936,7 +6936,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "低电量模式已开启，离开 NovelHere 后下载可能会暂停。"
+            "value" : "低电量模式已开启，离开“书在”后下载可能会暂停。"
           }
         }
       }
@@ -7242,7 +7242,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按 NovelHere 中为快捷指令设定的步长后退或前进，或跳到上一句、下一句、上一段、下一段、上一章或下一章。"
+            "value" : "按“书在”中为快捷指令设定的步长后退或前进，或跳到上一句、下一句、上一段、下一段、上一章或下一章。"
           }
         }
       }
@@ -7991,7 +7991,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已在“设置”中关闭 NovelHere 的通知。"
+            "value" : "已在“设置”中关闭“书在”的通知。"
           }
         }
       }
@@ -8374,7 +8374,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 NovelHere 的阅读器中打开一本书。"
+            "value" : "在“书在”的阅读器中打开一本书。"
           }
         }
       }
@@ -8719,7 +8719,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已暂停：NovelHere 已关闭"
+            "value" : "已暂停：“书在”已关闭"
           }
         }
       }
@@ -9234,7 +9234,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "如对本政策或 NovelHere 有任何问题，欢迎发邮件联系。你发来的邮件只用于回复你。"
+            "value" : "如对本政策或“书在”有任何问题，欢迎发邮件联系。你发来的邮件只用于回复你。"
           }
         }
       }
@@ -11369,7 +11369,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 NovelHere 中设定的时长后、15、30 或 60 分钟后，或在本章结束时停止收听，也可以关闭定时。"
+            "value" : "在“书在”中设定的时长后、15、30 或 60 分钟后，或在本章结束时停止收听，也可以关闭定时。"
           }
         }
       }
@@ -11673,7 +11673,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这超过了本月剩余额度。额度用完后，NovelHere 不会停止下载，以服务自身的限制为准。"
+            "value" : "这超过了本月剩余额度。额度用完后，“书在”不会停止下载，以服务自身的限制为准。"
           }
         }
       }
@@ -11817,7 +11817,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这本书太长，NovelHere 无法导入。"
+            "value" : "这本书太长，“书在”无法导入。"
           }
         }
       }
@@ -11996,7 +11996,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "诊断日志记录 NovelHere 的运行情况，例如服务器语音请求和播放的情况。其中没有书籍文字和密钥，只保留最近 5,000 条记录；只有你自己用“导出日志”分享时才会离开本机。"
+            "value" : "诊断日志记录“书在”的运行情况，例如服务器语音请求和播放的情况。其中没有书籍文字和密钥，只保留最近 5,000 条记录；只有你自己用“导出日志”分享时才会离开本机。"
           }
         }
       }
@@ -12050,7 +12050,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文件大于 %@，超出了 NovelHere 可导入的上限。"
+            "value" : "文件大于 %@，超出了“书在”可导入的上限。"
           }
         }
       }
@@ -12364,7 +12364,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器使用的名称，以及 NovelHere 显示的名称（可选）。"
+            "value" : "服务器使用的名称，以及“书在”显示的名称（可选）。"
           }
         }
       }
@@ -12453,7 +12453,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "播放器和主屏幕 NovelHere 图标菜单中的“定时关闭”也使用此时长。"
+            "value" : "播放器和主屏幕“书在”图标菜单中的“定时关闭”也使用此时长。"
           }
         }
       }
@@ -12565,7 +12565,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "发送给服务器的是语音名称；NovelHere 显示你为它起的名字。请添加你的服务器支持的名称。"
+            "value" : "发送给服务器的是语音名称；“书在”显示你为它起的名字。请添加你的服务器支持的名称。"
           }
         }
       }
@@ -12606,7 +12606,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器的回答不是 NovelHere 能播放的 MP3 音频。"
+            "value" : "服务器的回答不是“书在”能播放的 MP3 音频。"
           }
         }
       }
@@ -12827,7 +12827,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "安装 NovelHere 后即可使用：说“嘿 Siri”（或“Siri”）再加上指令。每条指令都必须包含“听书”、Audiobook 或 NovelHere，这是 Apple 对 App 快捷指令的规定。想用其他说法，可以在“快捷指令”App 中自建快捷指令。"
+            "value" : "安装“书在”后即可使用：说“嘿 Siri”（或“Siri”）再加上指令。每条指令都必须包含“听书”、“书在”、Audiobook 或 NovelHere，这是 Apple 对 App 快捷指令的规定。想用其他说法，可以在“快捷指令”App 中自建快捷指令。"
           }
         }
       }
@@ -12871,7 +12871,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此 PDF 由页面图片组成（如扫描件），没有可读的文字。NovelHere 无法识别图片中的文字。"
+            "value" : "此 PDF 由页面图片组成（如扫描件），没有可读的文字。“书在”无法识别图片中的文字。"
           }
         }
       }
@@ -12981,7 +12981,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此文件不是 NovelHere 能显示的图片。"
+            "value" : "此文件不是“书在”能显示的图片。"
           }
         }
       }
@@ -13013,7 +13013,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这次比平时慢一些，NovelHere 会在后台完成。"
+            "value" : "这次比平时慢一些，“书在”会在后台完成。"
           }
         }
       }
@@ -13093,7 +13093,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此书库由更新版本的 NovelHere 保存。请更新 App 后再打开。"
+            "value" : "此书库由更新版本的“书在”保存。请更新 App 后再打开。"
           }
         }
       }
@@ -13591,7 +13591,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用量从每月这一天（UTC）起计。若该密钥也在 NovelHere 以外使用，可用“校准用量”将本月用量设为服务商显示的数字。"
+            "value" : "用量从每月这一天（UTC）起计。若该密钥也在“书在”以外使用，可用“校准用量”将本月用量设为服务商显示的数字。"
           }
         }
       }
@@ -14229,7 +14229,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "欢迎使用 NovelHere"
+            "value" : "欢迎使用“书在”"
           }
         }
       }
@@ -14371,19 +14371,19 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "收听只被打断片刻时（例如打开车门），即使 iOS 建议保持暂停，NovelHere 也会继续播放。不会通过 iPad 扬声器继续外放。"
+                  "value" : "收听只被打断片刻时（例如打开车门），即使 iOS 建议保持暂停，“书在”也会继续播放。不会通过 iPad 扬声器继续外放。"
                 }
               },
               "iphone" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "收听只被打断片刻时（例如打开车门），即使 iOS 建议保持暂停，NovelHere 也会继续播放。不会通过 iPhone 扬声器继续外放。"
+                  "value" : "收听只被打断片刻时（例如打开车门），即使 iOS 建议保持暂停，“书在”也会继续播放。不会通过 iPhone 扬声器继续外放。"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "收听只被打断片刻时（例如打开车门），即使 iOS 建议保持暂停，NovelHere 也会继续播放。不会通过内置扬声器继续外放。"
+                  "value" : "收听只被打断片刻时（例如打开车门），即使 iOS 建议保持暂停，“书在”也会继续播放。不会通过内置扬声器继续外放。"
                 }
               }
             }
@@ -14539,7 +14539,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已为 NovelHere 关闭无线数据。"
+            "value" : "已为“书在”关闭无线数据。"
           }
         }
       }
@@ -14550,7 +14550,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在你同意之后，NovelHere 还会从该服务获取语音列表、用它检查你的密钥、短暂连接它以确认能否连通，并在你轻点“试听”时向它发送一句简短的示例文字。与任何联网请求一样，该服务会看到你设备的 IP 地址。如果你填写的是 http:// 地址，书的文字（以及你的密钥，如有）会以未加密的方式发送；你填写时 NovelHere 会提示。"
+            "value" : "在你同意之后，“书在”还会从该服务获取语音列表、用它检查你的密钥、短暂连接它以确认能否连通，并在你轻点“试听”时向它发送一句简短的示例文字。与任何联网请求一样，该服务会看到你设备的 IP 地址。如果你填写的是 http:// 地址，书的文字（以及你的密钥，如有）会以未加密的方式发送；你填写时“书在”会提示。"
           }
         }
       }
@@ -14664,7 +14664,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "听书并不需要它：没有服务器语音时，NovelHere 会用本机的语音朗读。"
+            "value" : "听书并不需要它：没有服务器语音时，“书在”会用本机的语音朗读。"
           }
         }
       }
@@ -14675,7 +14675,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这些服务由你自己注册或搭建。NovelHere 的开发者无法访问你发送给它们的内容，也没有与它们就你的数据达成任何协议。各服务按照它自己的条款、隐私政策和你在该服务的账户处理收到的内容，请在同意之前阅读。"
+            "value" : "这些服务由你自己注册或搭建。“书在”的开发者无法访问你发送给它们的内容，也没有与它们就你的数据达成任何协议。各服务按照它自己的条款、隐私政策和你在该服务的账户处理收到的内容，请在同意之前阅读。"
           }
         }
       }
@@ -14796,7 +14796,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的书籍、阅读位置和朗读位置、书签、设置、主题和你为主题选择的图片、导入的字体、已存储的音频以及诊断日志，都由 NovelHere 保存在本机上。你备份设备（iCloud 或电脑）时，这些内容会包含在备份中，但已存储的音频不包含在内。"
+            "value" : "你的书籍、阅读位置和朗读位置、书签、设置、主题和你为主题选择的图片、导入的字体、已存储的音频以及诊断日志，都由“书在”保存在本机上。你备份设备（iCloud 或电脑）时，这些内容会包含在备份中，但已存储的音频不包含在内。"
           }
         }
       }
@@ -14829,7 +14829,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的密钥保存在本机的 iOS 钥匙串中，仅限本机（不在 iCloud 钥匙串中），只会发送给它所属的服务。“设置 → 隐私”会列出 NovelHere 发送内容的服务器。"
+            "value" : "你的密钥保存在本机的 iOS 钥匙串中，仅限本机（不在 iCloud 钥匙串中），只会发送给它所属的服务。“设置 → 隐私”会列出“书在”发送内容的服务器。"
           }
         }
       }
@@ -15082,7 +15082,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iOS 会询问是否允许 NovelHere 使用本地网络，请允许。如果随后检查服务器时显示“没有网络连接”，请在允许后再轻点一次“下一步”；如果没有允许，请在“设置”App 中为 NovelHere 打开“本地网络”。"
+            "value" : "iOS 会询问是否允许“书在”使用本地网络，请允许。如果随后检查服务器时显示“没有网络连接”，请在允许后再轻点一次“下一步”；如果没有允许，请在“设置”App 中为“书在”打开“本地网络”。"
           }
         }
       }
@@ -15109,7 +15109,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iOS 无法让 NovelHere 使用此字体。"
+            "value" : "iOS 无法让“书在”使用此字体。"
           }
         }
       }
@@ -15169,19 +15169,19 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "“iPad 储存空间”中会把这些合计显示为 NovelHere 的“文稿与数据”。"
+                  "value" : "“iPad 储存空间”中会把这些合计显示为“书在”的“文稿与数据”。"
                 }
               },
               "iphone" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "“iPhone 储存空间”中会把这些合计显示为 NovelHere 的“文稿与数据”。"
+                  "value" : "“iPhone 储存空间”中会把这些合计显示为“书在”的“文稿与数据”。"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "设备的储存空间设置中会把这些合计显示为 NovelHere 的“文稿与数据”。"
+                  "value" : "设备的储存空间设置中会把这些合计显示为“书在”的“文稿与数据”。"
                 }
               }
             }
@@ -15286,7 +15286,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "《%1$@》尚未开始下载，另有 %2$lld 个排队。打开 NovelHere 继续。"
+            "value" : "《%1$@》尚未开始下载，另有 %2$lld 个排队。打开“书在”继续。"
           }
         }
       }
@@ -15296,7 +15296,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "《%@》尚未开始下载。打开 NovelHere 继续。"
+            "value" : "《%@》尚未开始下载。打开“书在”继续。"
           }
         }
       }
@@ -15317,7 +15317,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@”由 NovelHere 设置，不能作为额外字段。"
+            "value" : "“%@”由“书在”设置，不能作为额外字段。"
           }
         }
       }
@@ -15371,7 +15371,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "《%1$@》：已下载 %2$@，共 %3$@，另有 %4$lld 个排队。打开 NovelHere 继续。"
+                  "value" : "《%1$@》：已下载 %2$@，共 %3$@，另有 %4$lld 个排队。打开“书在”继续。"
                 }
               }
             }
@@ -15385,7 +15385,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "《%1$@》：已下载 %2$@，共 %3$@。打开 NovelHere 继续。"
+            "value" : "《%1$@》：已下载 %2$@，共 %3$@。打开“书在”继续。"
           }
         }
       }
@@ -15506,7 +15506,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“服务器的回答不是 NovelHere 能播放的 MP3 音频。”"
+            "value" : "“服务器的回答不是‘书在’能播放的 MP3 音频。”"
           }
         }
       }

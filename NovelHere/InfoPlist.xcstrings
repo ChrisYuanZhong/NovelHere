@@ -20,7 +20,7 @@
       }
     },
     "Audiobook" : {
-      "comment" : "Spoken app name for Siri, the first INAlternativeAppNames entry in Info.plist; the name is also its key, as SiriKit's \"Specifying Synonyms for Your App Name\" describes. The build's App Shortcut training does not read this translation (measured with Xcode 27.1), so Info.plist lists 听书 as a second name too.",
+      "comment" : "Spoken app name for Siri, the first INAlternativeAppNames entry in Info.plist; the name is also its key, as SiriKit's \"Specifying Synonyms for Your App Name\" describes. The build's App Shortcut training does not read this translation (measured with Xcode 27.1), so Info.plist lists 听书 as a second name too. It trains each language with its own display name (NovelHere; 书在 in Chinese, decision 125) and with these names as Info.plist has them, so Info.plist lists NovelHere as a third name (Apple allows three), untranslated, for Chinese Siri: in English it repeats the display name, which only stores each English phrase with NovelHere twice.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -50,7 +50,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere"
+            "value" : "书在"
           }
         }
       }
@@ -68,7 +68,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere"
+            "value" : "书在"
           }
         }
       }
@@ -86,7 +86,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Novel Here"
+            "value" : "书在"
           }
         }
       }
@@ -176,7 +176,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere 会连接你在本地网络中添加的语音服务器，用它提供的语音为你朗读。"
+            "value" : "“书在”会连接你在本地网络中添加的语音服务器，用它提供的语音为你朗读。"
           }
         }
       }

@@ -185,12 +185,17 @@ import Testing
         return text
     }
 
-    /// A quoted message without its quotes and the "…" that says it goes on.
-    static func unquoted(_ quote: String) -> String {
+    /// A quoted message without its quotes and the "…" that says it goes on. In Chinese a quote
+    /// inside the quote is ‘ ’ (“服务器的回答不是‘书在’能播放的 MP3 音频。”, decision 125), so it
+    /// is given back the message's own “ ”.
+    static func unquoted(_ quote: String, language: String = "en") -> String {
         var text = quote
         if text.hasPrefix("“") { text.removeFirst() }
         if text.hasSuffix("”") { text.removeLast() }
         if text.hasSuffix("…") { text.removeLast() }
+        if language.hasPrefix("zh") {
+            text = text.replacingOccurrences(of: "‘", with: "“").replacingOccurrences(of: "’", with: "”")
+        }
         return text
     }
 
@@ -234,17 +239,20 @@ import Testing
                 continue
             }
             #expect(message.hasPrefix("“") && message.hasSuffix("”"), "\(id)")
-            let quote = Self.unquoted(message)
+            let quote = Self.unquoted(message, language: language)
             #expect(quote.count > 5, "\(id)")
             #expect(try Self.catalogText(key, language).hasPrefix(quote), "\(id) (\(language)): \(quote)")
         }
-        // The local network paragraph quotes "No internet connection." without its period.
+        // The local network paragraph quotes "No internet connection." without its period (in
+        // Chinese after the app's quoted name, “书在”, decision 125).
         let permission = try #require(Self.paragraph("network.permission", locale))
-        let open = try #require(permission.firstIndex(of: "“"))
-        let close = try #require(permission[open...].firstIndex(of: "”"))
-        let quote = String(permission[permission.index(after: open)..<close])
         let offline = try Self.catalogText("No internet connection.", language)
-        #expect(offline.hasPrefix(quote) && offline.count == quote.count + 1, "\(language): \(quote)")
+        let quotes = permission.components(separatedBy: "“").dropFirst().compactMap { part in
+            part.firstIndex(of: "”").map { String(part[..<$0]) }
+        }
+        #expect(
+            quotes.contains { offline.hasPrefix($0) && offline.count == $0.count + 1 },
+            "\(language): \(quotes)")
     }
 
     /// The message in semibold, then the fix: after a space in English, straight after the
