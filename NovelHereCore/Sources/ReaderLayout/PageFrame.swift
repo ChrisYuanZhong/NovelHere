@@ -30,11 +30,9 @@ public struct PageLine: Hashable, Sendable {
 /// inside a paragraph is): the same lines the paginator found, at a fraction of the cost
 /// of the whole chapter's layout.
 ///
-/// Justification is capped: a line CoreText would spread by more than
-/// `maximumJustification` em between each two characters, because what follows cannot
-/// start a line (a run of digits, a character kept with the …… after it), is left ragged at
-/// its natural spacing instead of letter-spaced across the column. The lines break where
-/// they did, so the pages stay the paginator's.
+/// Justified lines share their room among their word spaces and the gaps beside CJK
+/// characters, never between the letters of a word (`LineJustification`). The lines break
+/// where they did, so the pages stay the paginator's.
 public final class PageFrame {
     public let page: Page
     public let pageSize: CGSize
@@ -67,9 +65,6 @@ public final class PageFrame {
     static let trailingContext = 64
     /// Characters before the page laid out with it, when it begins inside a paragraph.
     static let leadingContext = 16
-    /// The most space justification adds between two characters, in em of the body font.
-    static let maximumJustification: CGFloat = 0.15
-
     public init(text: ChapterText, page: Page, spec: PageSpec) {
         self.text = text
         self.page = page
@@ -102,11 +97,10 @@ public final class PageFrame {
             frame = CTFramesetterCreateFrame(framesetter, range, CGPath(rect: tall, transform: nil), nil)
             lift = Self.overflowHeight - column.height
         }
-        let typesetter = CTFramesetterGetTypesetter(framesetter)
-        let laidOut = (CTFrameGetLines(frame) as? [CTLine] ?? []).map { line in
-            (line: line, capped: Self.capped(line, typesetter: typesetter, em: CTFontGetSize(text.style.body)))
-        }
-        let ctLines = laidOut.map(\.capped)
+        let frameLines = CTFrameGetLines(frame) as? [CTLine] ?? []
+        let fitted = LineJustification.fit(
+            frameLines, of: string, typesetter: CTFramesetterGetTypesetter(framesetter), em: CTFontGetSize(text.style.body))
+        let ctLines = fitted.map(\.line)
         var origins = [CGPoint](repeating: .zero, count: ctLines.count)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
         origins = origins.map { CGPoint(x: $0.x, y: $0.y - lift) }
@@ -114,9 +108,9 @@ public final class PageFrame {
             // A right-to-left line left at its natural spacing ends where the justified line's
             // glyphs end, on the right. Its trailing spaces are on its left, so all of its
             // width goes before that edge.
-            for (index, pair) in laidOut.enumerated() where pair.capped !== pair.line {
-                let natural = CGFloat(CTLineGetTypographicBounds(pair.capped, nil, nil, nil))
-                origins[index].x += Self.visibleWidth(of: pair.line) - natural
+            for index in fitted.indices where fitted[index].fit == .natural {
+                let natural = CGFloat(CTLineGetTypographicBounds(fitted[index].line, nil, nil, nil))
+                origins[index].x += LineJustification.visibleWidth(of: frameLines[index]) - natural
             }
         }
         if text.style.isRightToLeft, !text.blocks.isEmpty {
@@ -158,16 +152,6 @@ public final class PageFrame {
         self.lines = lines
         self.pictures = pictures
         self.pictureRects = pictureRects
-    }
-
-    /// The line as laid out, or at its natural spacing when justification spreads it by
-    /// more than `maximumJustification` em between characters.
-    private static func capped(_ line: CTLine, typesetter: CTTypesetter, em: CGFloat) -> CTLine {
-        let range = CTLineGetStringRange(line)
-        let natural = CTTypesetterCreateLine(typesetter, range)
-        let spread = visibleWidth(of: line) - visibleWidth(of: natural)
-        let gaps = max(CTLineGetGlyphCount(natural) - 1, 1)
-        return spread > CGFloat(gaps) * em * maximumJustification ? natural : line
     }
 
     /// CoreText gives a paragraph of natural direction the direction of the first strong
@@ -219,11 +203,6 @@ public final class PageFrame {
             }
         }
         return nil
-    }
-
-    /// A line's width without the spaces it ends with.
-    private static func visibleWidth(of line: CTLine) -> CGFloat {
-        CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) - CGFloat(CTLineGetTrailingWhitespaceWidth(line))
     }
 
     /// The text range the page's lines show (the page's range, once laid out).
