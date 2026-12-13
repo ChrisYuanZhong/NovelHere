@@ -29,6 +29,15 @@ struct ReplacementGuideView: View {
         }
         .navigationTitle("Replacement Guide")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // An empty trailing item. With no bar item on this page, an iPad's bar drew the
+            // Contents page's control without its capsule all the way back and added the
+            // capsule when the transition had ended; with an item it comes with the control.
+            ToolbarItem(placement: .topBarTrailing) {
+                Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
     }
 }
 
