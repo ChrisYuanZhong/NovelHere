@@ -16,8 +16,9 @@ import ListeningCoordinator
 /// `activate` sets the category when it is not set already and then always asks for
 /// activation: the system may have deactivated the session since (an interruption), and
 /// asking an active session again changes nothing. Both calls use iOS 27's asynchronous
-/// activation, so no thread blocks on the audio server (before iOS 27, `setActive`). `deactivate` lets an interrupted
-/// app resume (`notifyOthersOnDeactivation`); the coordinator calls it only on an explicit
+/// activation, so no thread blocks on the audio server. Before iOS 27, and on a Mac (an
+/// iPad app there: the asynchronous activation fails with -4 and no play starts), both use
+/// `setActive`. `deactivate` lets an interrupted app resume (`notifyOthersOnDeactivation`); the coordinator calls it only on an explicit
 /// stop and on closing the book (PLAN 7).
 public struct SystemAudioSession: AudioSessionControlling {
     public init() {}
@@ -28,7 +29,7 @@ public struct SystemAudioSession: AudioSessionControlling {
             if session.category != .playback || session.mode != .spokenAudio || session.routeSharingPolicy != .default {
                 try session.setCategory(.playback, mode: .spokenAudio, policy: .default)
             }
-            if #available(iOS 27, *) {
+            if #available(iOS 27, *), !ProcessInfo.processInfo.isiOSAppOnMac {
                 guard try await session.activate(options: []) else { throw AudioSessionError.activationFailed(code: 0) }
             } else {
                 try session.setActive(true)
@@ -41,7 +42,7 @@ public struct SystemAudioSession: AudioSessionControlling {
     }
 
     public func deactivate() async {
-        if #available(iOS 27, *) {
+        if #available(iOS 27, *), !ProcessInfo.processInfo.isiOSAppOnMac {
             _ = try? await AVAudioSession.sharedInstance().deactivate(options: .notifyOthersOnDeactivation)
         } else {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
