@@ -23,19 +23,52 @@ struct FontActivationTests {
         #expect(!fonts.isUsable("Songti SC"))
     }
 
-    @Test func fontListOrdersAppThenBookThenRemainingLanguages() {
+    @Test func fontListOrdersBookThenAppThenRemainingLanguages() {
         let order = FontLanguageOrder(app: "en-US", book: "zh-CN")
-        #expect(order.rank("en") == 0)
-        #expect(order.rank("zh-Hans") == 1)
-        #expect(order.rank("zh-Hant") == 1)
-        #expect(order.rank("ja") == 2)
         #expect(order.group(script: .traditional, languages: ["en"]) == "zh-Hant")
         #expect(order.group(script: nil, languages: ["en", "ja"]) == "ja")
         #expect(order.group(script: nil, languages: []) == "und")
         let chinese = FontLanguageOrder(app: "zh-Hans", book: "fr-FR")
         #expect(chinese.group(script: nil, languages: ["en", "fr"]) == "fr")
-        #expect(FontLanguageOrder(app: "en", book: nil).rank("ja") == 2)
-        #expect(FontLanguageOrder(app: "en", book: "en-GB").rank("en") == 0)
+        let french = FontLanguageOrder(app: "en-US", book: "fr-FR")
+        #expect(french.rank("fr") < french.rank("en"))
+        #expect(french.rank("en") < french.rank("zh-Hans"))
+        #expect(french.rank("zh-Hans") == french.rank("zh-Hant"))
+        let noBookLanguage = FontLanguageOrder(app: "en", book: nil)
+        #expect(noBookLanguage.rank("en") < noBookLanguage.rank("ja"))
+    }
+
+    @Test func chineseSectionsStayTogetherInLanguagePriorityOrder() {
+        let chineseBook = FontLanguageOrder(app: "en-US", book: "zh-CN")
+        #expect(chineseBook.rank("zh-Hans") == 0)
+        #expect(chineseBook.rank("zh-Hant") == 1)
+        #expect(chineseBook.rank("en") == 2)
+        #expect(chineseBook.rank("ja") > chineseBook.rank("en"))
+
+        let chineseApp = FontLanguageOrder(app: "zh-Hans", book: "en")
+        #expect(chineseApp.rank("en") == 0)
+        #expect(chineseApp.rank("zh-Hans") == 1)
+        #expect(chineseApp.rank("zh-Hant") == 2)
+        #expect(chineseApp.rank("fr") > chineseApp.rank("zh-Hant"))
+
+        let noBookLanguage = FontLanguageOrder(app: "zh-Hans", book: nil)
+        #expect(noBookLanguage.rank("zh-Hans") == 0)
+        #expect(noBookLanguage.rank("zh-Hant") == 1)
+        #expect(noBookLanguage.rank("en") > noBookLanguage.rank("zh-Hant"))
+    }
+
+    @Test(arguments: ["zh-Hans", "zh-CN", "zh_SG"])
+    func simplifiedBookTakesPriorityInTraditionalChineseApp(book: String) {
+        let order = FontLanguageOrder(app: "zh-Hant", book: book)
+        #expect(order.rank("zh-Hans") == 0)
+        #expect(order.rank("zh-Hant") == 1)
+    }
+
+    @Test(arguments: ["zh-Hant", "zh-TW", "zh-HK", "zh-MO", "yue-Hant"])
+    func traditionalBookTakesPriorityInSimplifiedChineseApp(book: String) {
+        let order = FontLanguageOrder(app: "zh-Hans", book: book)
+        #expect(order.rank("zh-Hant") == 0)
+        #expect(order.rank("zh-Hans") == 1)
     }
 
     /// What CoreText would do for a family, scripted.

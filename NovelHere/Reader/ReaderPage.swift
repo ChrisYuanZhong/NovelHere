@@ -1,6 +1,7 @@
 import CoreModel
 import ListeningContracts
 import ListeningCoordinator
+import ReaderLayout
 import SwiftUI
 import UIKit
 
@@ -321,7 +322,9 @@ struct ReaderPage: View {
             }
         }
         .sheet(isPresented: $isShowingAppearance) {
-            ReaderAppearanceSheet(reader: reader, bookLanguage: reader.book?.metadata.language)
+            let language = reader.surface?.shownChapter(reader.chapterIndex)?.text.language
+                ?? reader.book?.metadata.language
+            ReaderAppearanceSheet(reader: reader, bookLanguage: language)
                 .withAppEnvironment(reader.app)
         }
         // The player reports the frame it covers, so the text the voice reads stays above it,

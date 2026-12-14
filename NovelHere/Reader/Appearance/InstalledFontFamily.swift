@@ -70,19 +70,39 @@ nonisolated struct InstalledFontFamily: Sendable, Hashable, Identifiable {
 nonisolated struct FontLanguageOrder {
     let app: String
     let book: String?
+    private let preferredGroups: [String]
 
     init(app: String, book: String?) {
-        self.app = Self.code(app)
-        self.book = book.map(Self.code)
+        let appLanguage = Locale.Language(identifier: app)
+        let bookLanguage = book.map { Locale.Language(identifier: $0) }
+        self.app = appLanguage.languageCode?.identifier ?? "und"
+        self.book = bookLanguage.map { $0.languageCode?.identifier ?? "und" }
+        let appGroup = Self.groupKey(for: appLanguage)
+        let bookGroup = bookLanguage.map(Self.groupKey)
+        var groups: [String] = []
+        for group in [bookGroup, appGroup].compactMap({ $0 }) where group != "und" && !groups.contains(group) {
+            groups.append(group)
+            // Keep both Chinese sections together at the priority of the first Chinese language.
+            switch group {
+            case "zh-Hans": groups.append("zh-Hant")
+            case "zh-Hant": groups.append("zh-Hans")
+            default: break
+            }
+        }
+        preferredGroups = groups
     }
 
-    private static func code(_ tag: String) -> String {
-        Locale.Language(identifier: tag).languageCode?.identifier ?? "und"
+    private static func groupKey(for language: Locale.Language) -> String {
+        switch language.script ?? Locale.Language(identifier: language.maximalIdentifier).script {
+        case .hanSimplified: return "zh-Hans"
+        case .hanTraditional: return "zh-Hant"
+        default: return language.languageCode?.identifier ?? "und"
+        }
     }
 
     func rank(_ tag: String) -> Int {
-        let language = Self.code(tag)
-        return language == app ? 0 : language == book ? 1 : 2
+        let key = Self.groupKey(for: Locale.Language(identifier: tag))
+        return preferredGroups.firstIndex(of: key) ?? preferredGroups.count
     }
 
     func group(script: AppleChineseFont.Script?, languages: [String]) -> String {
