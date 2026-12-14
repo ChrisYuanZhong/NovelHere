@@ -21,9 +21,10 @@ struct ReaderCapsuleTests {
     }
 
     @Test func tutorialEndsAfterTheThreeReaderActions() {
-        let first = ReaderTutorialStep.contents
-        #expect(first.next == .navigate)
-        #expect(first.next.next == .player)
+        let first = ReaderTutorialStep.first
+        #expect(first == .navigate)
+        #expect(first.next == .player)
+        #expect(first.next.next == .contents)
         #expect(first.next.next.next == .finished)
         #expect(ReaderTutorialStep.finished.next == .finished)
     }

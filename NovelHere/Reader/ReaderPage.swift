@@ -56,7 +56,7 @@ struct ReaderPage: View {
     @State private var bottomSafeArea: CGFloat = 0
     /// The screen's width inside its side safe areas, for the title's room.
     @State private var usableWidth: CGFloat = 0
-    @AppStorage("readerTutorialStep") private var tutorial = ReaderTutorialStep.contents
+    @AppStorage("readerTutorialStep") private var tutorial = ReaderTutorialStep.first
     @State private var titleFrame = CGRect.zero
     @State private var playbackFrame = CGRect.zero
     /// The chapter title's width on one line, untruncated.
@@ -184,13 +184,14 @@ struct ReaderPage: View {
             }
         }
         .overlay {
-            if tutorialActive, showsControls,
-               !isShowingSheet, !pull.isActive, !reader.isScrubbing, reader.playbackError == nil {
-                ReaderTutorial(step: $tutorial, target: tutorial == .contents ? titleFrame : playbackFrame)
+            let visible = tutorialActive && showsControls && !isShowingSheet
+                && !pull.isActive && !reader.isScrubbing && reader.playbackError == nil
+            ReaderTutorial(step: tutorial, target: visible ? (tutorial == .contents ? titleFrame : playbackFrame) : nil) {
+                tutorial = $0
             }
         }
         .onChange(of: isShowingPlayer) { _, showing in
-            if showing && tutorialActive && tutorial == .player { tutorial = .finished }
+            if showing && tutorialActive && tutorial == .player { tutorial = tutorial.next }
         }
         // The status bar comes and goes with the bars, in every page turn (the owner's call);
         // with the bars hidden, scrolling text runs under its place.
@@ -480,7 +481,7 @@ struct ReaderPage: View {
                 } capsuleMeasured: { frame in
                     playbackFrame = frame
                 } didNavigate: {
-                    if tutorialActive && tutorial == .navigate { tutorial = .player }
+                    if tutorialActive && tutorial == .navigate { tutorial = tutorial.next }
                 }
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bottomBarTop = $0 }
                     .padding(.bottom, barBottomPadding)
@@ -611,7 +612,7 @@ struct ReaderPage: View {
         ToolbarItem(placement: .principal) {
             Button {
                 present(.contents)
-                if tutorialActive, tutorial == .contents, contentsPosition != nil { tutorial = .navigate }
+                if tutorialActive, tutorial == .contents, contentsPosition != nil { tutorial = tutorial.next }
             } label: {
                 Text(capsuleTitle)
                     .font(Self.titleFont)

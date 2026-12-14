@@ -1,13 +1,15 @@
 import SwiftUI
 
 enum ReaderTutorialStep: String {
-    case contents, navigate, player, finished
+    case navigate, player, contents, finished
+
+    static let first = Self.navigate
 
     var next: Self {
         switch self {
-        case .contents: .navigate
         case .navigate: .player
-        case .player, .finished: .finished
+        case .player: .contents
+        case .contents, .finished: .finished
         }
     }
 
@@ -22,35 +24,69 @@ enum ReaderTutorialStep: String {
 }
 
 struct ReaderTutorial: View {
-    @Binding var step: ReaderTutorialStep
-    let target: CGRect
+    let step: ReaderTutorialStep
+    let target: CGRect?
+    let advance: (ReaderTutorialStep) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in
             let frame = proxy.frame(in: .global)
-            let hole = target.offsetBy(dx: -frame.minX, dy: -frame.minY)
-            if !hole.isEmpty, frame.intersects(target) {
-                let shade = Path { path in
-                    path.addRect(CGRect(origin: .zero, size: proxy.size))
-                    path.addRoundedRect(in: hole, cornerSize: CGSize(width: hole.height / 2, height: hole.height / 2))
+            let target = self.target ?? .zero
+            let visible = !target.isEmpty && frame.intersects(target)
+            ZStack {
+                if visible {
+                    let hole = target.offsetBy(dx: -frame.minX, dy: -frame.minY)
+                    spotlight(hole, in: proxy.size)
+                        .id(reduceMotion ? step : .contents)
+                        .transition(.opacity)
+
+                    let below = hole.midY < proxy.size.height / 2
+                    card
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: below ? .top : .bottom)
+                        .padding(.horizontal)
+                        .padding(below ? .top : .bottom, (below ? hole.maxY : proxy.size.height - hole.minY) + 12)
+                        .id(reduceMotion ? step : .contents)
+                        .transition(reduceMotion ? .opacity :
+                            .scale(scale: 0.92, anchor: below ? .top : .bottom).combined(with: .opacity))
                 }
-                shade.fill(.black.opacity(0.65), style: FillStyle(eoFill: true))
-                    .contentShape(shade, eoFill: true)
-                    .onTapGesture {}
-                    .accessibilityHidden(true)
-                Capsule()
-                    .stroke(.white, lineWidth: 2)
-                    .frame(width: hole.width, height: hole.height)
-                    .position(x: hole.midX, y: hole.midY)
-                    .allowsHitTesting(false)
-                let below = hole.midY < proxy.size.height / 2
-                card
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: below ? .top : .bottom)
-                    .padding(.horizontal)
-                    .padding(below ? .top : .bottom, (below ? hole.maxY : proxy.size.height - hole.minY) + 12)
             }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            // Next keeps the card and spotlight in place in the view hierarchy. A real
+            // gesture removes them, leaving the old step intact as it fades away.
+            .animation(.easeInOut(duration: 0.26), value: visible)
+            .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.42), value: step)
         }
         .ignoresSafeArea()
+    }
+
+    private func spotlight(_ hole: CGRect, in size: CGSize) -> some View {
+        let outside = Path { path in
+            path.addRect(CGRect(origin: .zero, size: size))
+            path.addRoundedRect(in: hole, cornerSize: CGSize(width: hole.height / 2, height: hole.height / 2))
+        }
+        return ZStack {
+            Color.black.opacity(0.65)
+            // Feather the shade around the capsule, then cut out its exact bounds.
+            // The clear center and the touch target never depend on the blur.
+            Capsule()
+                .frame(width: hole.width + 2 * hole.height, height: 3 * hole.height)
+                .blur(radius: hole.height)
+                .blendMode(.destinationOut)
+                .position(x: hole.midX, y: hole.midY)
+            Capsule()
+                .frame(width: hole.width, height: hole.height)
+                .blendMode(.destinationOut)
+                .position(x: hole.midX, y: hole.midY)
+            Capsule()
+                .stroke(.white, lineWidth: 2)
+                .frame(width: hole.width, height: hole.height)
+                .position(x: hole.midX, y: hole.midY)
+        }
+        .compositingGroup()
+        .contentShape(outside, eoFill: true)
+        .onTapGesture {}
+        .accessibilityHidden(true)
     }
 
     private var card: some View {
@@ -58,13 +94,16 @@ struct ReaderTutorial: View {
             Text(step.instruction)
                 .font(.headline)
                 .fixedSize(horizontal: false, vertical: true)
+                .id(step)
+                .transition(.opacity)
             HStack {
-                Button("Skip tutorial") { step = .finished }
+                Button("Skip tutorial") { advance(.finished) }
                 Spacer()
-                Button(step == .player ? LocalizedStringKey("Done") : LocalizedStringKey("Next")) {
-                    step = step.next
+                Button(step.next == .finished ? LocalizedStringKey("Done") : LocalizedStringKey("Next")) {
+                    advance(step.next)
                 }
                 .buttonStyle(.borderedProminent)
+                .contentTransition(.opacity)
             }
             .font(.subheadline)
         }
