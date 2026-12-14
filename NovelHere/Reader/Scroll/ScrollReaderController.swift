@@ -327,6 +327,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         // reading top would read the old strip wrongly).
         keepPlaceOnScreen()
         self.geometry = geometry
+        reader.practiceLayoutReady(geometry.page.spec)
         scrollView.overscan = (ScrollGeometry.overscanScreens * geometry.screen).rounded()
         layOutAgain(keepingColumns: false)
         updateRoom()

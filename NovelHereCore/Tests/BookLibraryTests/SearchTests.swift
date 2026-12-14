@@ -462,7 +462,7 @@ import TTSPlanning
     /// segmentation, and the snippet the search delivers is the one `snippetRange` measures.
     @Test func theSampleBooksHitsShowWholeWords() async throws {
         let fixture = try LibraryFixture()
-        let url = BundledSampleBooksTests.repository.appendingPathComponent("NovelHere/SampleBooks/ZhuZiqingEssays.epub")
+        let url = try #require(Bundle.module.url(forResource: "ZhuZiqingEssays", withExtension: "epub", subdirectory: "Fixtures"))
         let book = try await fixture.importNew(url)
         var snippets: [String] = []
         for query in ["时候", "日子"] {

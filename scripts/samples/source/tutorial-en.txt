@@ -2,6 +2,8 @@
 
 NovelHere reads your own e-books aloud, sentence by sentence, and highlights each sentence as it’s read. It opens DRM-free books in EPUB, TXT, PDF, MOBI, AZW3 and other formats.
 
+To practice the reader gestures again, reopen this tutorial or any sample book. You can try them as often as you like.
+
 It works right away with the voices on your device. For more natural voices, add a server voice with your own key from a speech service: in the [[Settings]] tab, tap [[Server Voices]]. With a server voice, you can also download a book to listen offline: touch and hold it in the [[Library]], then tap [[Download for Offline]].
 
 To add your books, tap the plus button at the top right of the [[Library]], or open a file in NovelHere from Files, Mail or another app.

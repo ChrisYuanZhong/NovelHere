@@ -7,8 +7,8 @@ import Testing
 /// The books the app adds at a fresh install, the two public-domain sample books (decision
 /// 116) and the tutorials (decision 122), as committed in `NovelHere/SampleBooks` and built
 /// by `scripts/samples/make_sample_books.py` from `scripts/samples/source`: each imports as an
-/// EPUB with its title, author and language, a title page that credits the author (and the
-/// translator) and is front matter, and one chapter per source chapter, named in the
+/// EPUB with its title, author and language, a title page that credits the author and
+/// is front matter, and one chapter per source chapter, named in the
 /// contents, whose text is the source's word for word (a tutorial's without its markup). A
 /// tutorial's rights line closes its last chapter: no title page holds a copyright notice,
 /// because listening reads the title page first unless Skip Front Matter is on. Every bundled
@@ -31,12 +31,12 @@ import Testing
 
     static let samples = [
         Sample(
-            file: "AesopsFables.epub", source: "aesops-fables.txt", title: "Aesop's Fables", author: "Aesop",
+            file: "AliceInWonderland.epub", source: "alice-in-wonderland.txt", title: "Alice’s Adventures in Wonderland (Sample)", author: "Lewis Carroll",
             language: "en",
-            credits: ["Aesop", "Translated from the Greek by George Fyler Townsend", "George Routledge and Sons, 1867"]),
+            credits: ["Lewis Carroll", "Chapters I and II"]),
         Sample(
-            file: "ZhuZiqingEssays.epub", source: "zhu-ziqing-essays.txt", title: "朱自清散文两篇", author: "朱自清",
-            language: "zh-CN", credits: ["朱自清", "《踪迹》（上海亚东图书馆，1924 年）"]),
+            file: "JourneyToTheWest.epub", source: "journey-to-the-west.txt", title: "西游记（节选）", author: "吴承恩",
+            language: "zh-CN", credits: ["吴承恩", "《西游记》第一回、第二回"]),
         Sample(
             file: "NovelHereTutorial.epub", source: "tutorial-en.txt", title: "Tutorial", author: "NovelHere",
             language: "en", credits: ["NovelHere"], closing: ["© 2026 Chris Zhong. All rights reserved."]),

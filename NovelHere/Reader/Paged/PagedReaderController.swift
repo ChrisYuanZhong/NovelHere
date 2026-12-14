@@ -260,6 +260,7 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
         let geometry = PageGeometry(size: view.bounds.size, safeArea: textInsets(in: window), margin: style.horizontalMargin)
         guard geometry != self.geometry else { return false }
         self.geometry = geometry
+        reader.practiceLayoutReady(geometry.spec)
         layOutAgain()
         return true
     }

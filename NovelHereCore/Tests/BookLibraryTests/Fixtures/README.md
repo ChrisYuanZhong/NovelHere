@@ -5,3 +5,5 @@ Small fixtures the BookLibrary tests read (generated, never copyrighted books).
   `Tests/MOBIImportTests/MOBITestSupport.swift`, with the sample text, pictures and
   stylesheet of `BookFixtures.swift`). The library's tests import them end to end; the
   writer lives in another test target, so its output is kept here.
+
+- `ZhuZiqingEssays.epub` is the former Chinese sample, preserved for the exact Chinese search snippet regressions.

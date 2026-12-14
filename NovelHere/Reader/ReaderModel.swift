@@ -28,6 +28,8 @@ final class ReaderModel {
     }
 
     let bookID: String
+    let isPracticeBook: Bool
+    @ObservationIgnored private var practiceSpec: PageSpec?
     private(set) var phase = Phase.opening
     /// The chapter on screen.
     private(set) var chapterIndex = 0
@@ -201,6 +203,8 @@ final class ReaderModel {
 
     init(bookID: String, app: AppModel) {
         self.bookID = bookID
+        let identifier = app.books.first { $0.id == bookID }?.metadata.identifier
+        isPracticeBook = identifier.map(AppModel.bundledBookIdentifiers.contains) ?? false
         self.app = app
         texts = ChapterTextLoader(bookID: bookID, library: app.services.library)
         texts.replacementWaitChanged = { [weak self] isWaiting in self?.isApplyingReplacements = isWaiting }
@@ -259,7 +263,35 @@ final class ReaderModel {
         let isFirst = self.style == nil
         self.style = style
         surface?.setStyle(style)
-        if isFirst { Task { await open() } }
+        if isFirst && !isPracticeBook { Task { await open() } }
+    }
+
+    /// Bundled books wait for the surface's actual safe area and text margins.
+    /// Measure before showing anything so skipped chapters never flash or save progress.
+    func practiceLayoutReady(_ spec: PageSpec) {
+        guard isPracticeBook, phase == .opening else { return }
+        let first = practiceSpec == nil
+        practiceSpec = spec
+        if first { Task { await open() } }
+    }
+
+    private func practiceStart() async -> TextPosition {
+        // The bundled TOCs list every body chapter, excluding the title page.
+        let chapters = book?.toc.map(\.chapterIndex) ?? []
+        let fallback = TextPosition(chapterIndex: chapters.first ?? 0)
+        let jumps = jumpCount
+        scan: while let spec = practiceSpec, let style, jumps == jumpCount {
+            let scrolls = appearance.pageTurn.scrolls
+            for index in chapters {
+                guard jumps == jumpCount, let chapter = try? await texts.chapter(index, style: style) else { return fallback }
+                let long = await ReaderOpening.exceedsScreen(chapter.text, in: spec, scrolling: scrolls)
+                // A rotation or a style change invalidates the earlier chapters too.
+                if spec != practiceSpec || style != self.style || scrolls != appearance.pageTurn.scrolls { continue scan }
+                if long { return TextPosition(chapterIndex: index) }
+            }
+            break
+        }
+        return fallback
     }
 
     /// The paused sentence kept for this book (`stored`), as `ListeningMark.shown` takes it.
@@ -287,7 +319,12 @@ final class ReaderModel {
         let isOpenHere = app.playing.book?.bookID == bookID
         let mark = ListeningMark.shown(in: app.playing, bookID: bookID, stored: nil)
         let start: TextPosition
-        if let mark, mark.isActive {
+        if isPracticeBook {
+            let jumps = jumpCount
+            start = await practiceStart()
+            guard jumps == jumpCount else { return }
+            progress = ReadingProgressKeeper(opened: start, keeping: nil)
+        } else if let mark, mark.isActive {
             revealNext = true
             start = mark.storedStart
             progress = ReadingProgressKeeper(opened: start, keeping: nil)

@@ -1,6 +1,8 @@
+import CoreGraphics
 import CoreModel
 import Foundation
 import ListeningCoordinator
+import ReaderLayout
 import Storage
 
 /// Where the reader opens a book (decision 68: "if there is a listening progress, prioritize
@@ -34,5 +36,21 @@ nonisolated enum ReaderOpening: Equatable {
             reading: positions.reading?.position, readingSavedAt: positions.reading?.updatedAt,
             listening: listening.position, listeningSavedAt: listening.updatedAt)
         return .listening(keeping: last == .reading ? resolvedReading : nil)
+    }
+}
+
+extension ReaderOpening {
+    /// Use the same engines as the surface, stopping as soon as a swipe can move.
+    static func exceedsScreen(_ text: ChapterText, in spec: PageSpec, scrolling: Bool) async -> Bool {
+        if scrolling {
+            for await column in await ColumnLayoutEngine().layout(text, in: spec, around: 0) {
+                if column.bottom - column.top > spec.textRect.height { return true }
+            }
+        } else {
+            for await pages in await PageLayoutEngine().layout(text, in: spec, around: 0) {
+                if pages.pages.count > 1 { return true }
+            }
+        }
+        return false
     }
 }

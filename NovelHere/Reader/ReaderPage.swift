@@ -56,7 +56,17 @@ struct ReaderPage: View {
     @State private var bottomSafeArea: CGFloat = 0
     /// The screen's width inside its side safe areas, for the title's room.
     @State private var usableWidth: CGFloat = 0
-    @AppStorage("readerTutorialStep") private var tutorial = ReaderTutorialStep.first
+    @AppStorage("readerTutorialStep") private var personalTutorial = ReaderTutorialStep.first
+    @State private var practiceTutorial = ReaderTutorialStep.first
+
+    private var tutorial: ReaderTutorialStep {
+        get { reader.isPracticeBook ? practiceTutorial : personalTutorial }
+        nonmutating set {
+            if reader.isPracticeBook { practiceTutorial = newValue }
+            else { personalTutorial = newValue }
+        }
+    }
+
     @State private var titleFrame = CGRect.zero
     @State private var playbackFrame = CGRect.zero
     /// The chapter title's width on one line, untruncated.

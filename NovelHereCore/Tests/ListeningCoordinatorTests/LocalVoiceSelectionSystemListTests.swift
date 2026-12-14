@@ -68,7 +68,7 @@ import Testing
 
     // MARK: - English
 
-    /// The bundled sample (Aesop's Fables) is tagged "en": Samantha, not Fred (whose name
+    /// The bundled sample (Alice’s Adventures in Wonderland) is tagged "en": Samantha, not Fred (whose name
     /// sorted first while no voice matched "en" exactly).
     @Test(arguments: [unitedStates, mainland, taiwan])
     func anEnglishBookWithoutARegionGetsSamantha(locale: Locale) {

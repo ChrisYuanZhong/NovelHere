@@ -13,14 +13,14 @@ struct SampleBookFilesTests {
     }
 
     @Test func englishGetsTheEnglishSampleAndTutorial() {
-        #expect(names("en") == ["AesopsFables", "NovelHereTutorial"])
+        #expect(names("en") == ["AliceInWonderland", "NovelHereTutorial"])
         // No language, or one the app has no books in: as English.
         #expect(names(nil) == names("en"))
         #expect(names("fr") == names("en"))
     }
 
     @Test func anotherLanguageAddsItsOwnSampleAndTutorial() {
-        #expect(names("zh-Hans") == ["AesopsFables", "ZhuZiqingEssays", "NovelHereTutorial-zh-Hans"])
+        #expect(names("zh-Hans") == ["AliceInWonderland", "JourneyToTheWest", "NovelHereTutorial-zh-Hans"])
     }
 
     /// Every language the app runs in gets its books from the bundle, with its own tutorial
@@ -39,10 +39,18 @@ struct SampleBookFilesTests {
 
     @Test func everyBookIsBundledAsAnEPUB() throws {
         let names = Set(AppModel.sampleBookSets.values.flatMap { [$0.sample, $0.tutorial].compactMap(\.self) })
-        #expect(names.isSuperset(of: ["AesopsFables", "ZhuZiqingEssays", "NovelHereTutorial", "NovelHereTutorial-zh-Hans"]))
+        #expect(names.isSuperset(of: ["AliceInWonderland", "JourneyToTheWest", "NovelHereTutorial", "NovelHereTutorial-zh-Hans"]))
+        var identifiers = Set<String>()
         for name in names.sorted() {
             let file = try #require(Bundle.main.url(forResource: name, withExtension: "epub"), "\(name)")
-            #expect(try Data(contentsOf: file).starts(with: Data("PK".utf8)), "\(name)")
+            let data = try Data(contentsOf: file)
+            #expect(data.starts(with: Data("PK".utf8)))
+            // The EPUB generator stores all entries uncompressed.
+            let identifier = try #require(AppModel.bundledBookIdentifiers.first {
+                data.range(of: Data(">\($0)</dc:identifier>".utf8)) != nil
+            })
+            let insertion = identifiers.insert(identifier)
+            #expect(insertion.inserted)
         }
     }
 }

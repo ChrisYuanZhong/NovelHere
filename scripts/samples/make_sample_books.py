@@ -7,9 +7,9 @@ public-domain sample books and the tutorial in English and in Simplified Chinese
 
 Each book is a small EPUB 3 made from a source text in scripts/samples/source/: a line that
 starts with "# " begins a chapter (its title), and every other non-empty line is a paragraph.
-The sample texts are public domain and are used exactly as they are; the credits, sources and
-reasoning are in PLAN decision 116. The tutorials are NovelHere's own text (all rights
-reserved, decision 122), and their paragraphs may also hold:
+The sample texts are public domain. See scripts/samples/source/README.md for sources.
+The tutorials are NovelHere's own text (all rights reserved, decision 122), and their
+paragraphs may also hold:
 
     [[Label]]   a NovelHere label, shown in bold; it must be a string the app shows in the
                 book's language (NovelHere/Localizable.xcstrings or InfoPlist.xcstrings)
@@ -54,45 +54,34 @@ ZIP_TIME = (2026, 12, 10, 0, 0, 0)
 
 BOOKS = [
     {
-        "file": "AesopsFables.epub",
-        "source": "aesops-fables.txt",
-        "identifier": "urn:uuid:3b0f6f1e-5c4a-4f43-9a52-8d3e6a0c7b11",
+        "file": "AliceInWonderland.epub",
+        "source": "alice-in-wonderland.txt",
+        "identifier": "urn:uuid:9f31773a-0698-46f6-a8f1-0da4bf51c436",
         "language": "en",
-        "title": "Aesop's Fables",
-        "author": "Aesop",
-        "translator": "George Fyler Townsend",
+        "title": "Alice’s Adventures in Wonderland (Sample)",
+        "author": "Lewis Carroll",
         "contents": "Contents",
-        # The title page: the book, its author and translator, and where the text is from.
         "title_page": [
-            ("author", "Aesop"),
-            ("translator", "Translated from the Greek by George Fyler Townsend"),
-            (
-                "source",
-                "Three fables from Three Hundred Æsop's Fables, literally translated from the Greek by "
-                "the Rev. Geo. Fyler Townsend (London: George Routledge and Sons, 1867).",
-            ),
+            ("author", "Lewis Carroll"),
+            ("source", "Chapters I and II from Alice’s Adventures in Wonderland (1865)."),
         ],
-        "source_note": (
-            "Three Hundred Æsop's Fables, literally translated from the Greek by the Rev. Geo. Fyler "
-            "Townsend (London: George Routledge and Sons, 1867)"
-        ),
+        "source_note": "Lewis Carroll, Alice’s Adventures in Wonderland, chapters I and II",
         "rights": "Public domain.",
         "stylesheet": "",
     },
     {
-        "file": "ZhuZiqingEssays.epub",
-        "source": "zhu-ziqing-essays.txt",
-        "identifier": "urn:uuid:9c1d2e74-0b6a-4e85-8f3d-51a7c2e4d690",
+        "file": "JourneyToTheWest.epub",
+        "source": "journey-to-the-west.txt",
+        "identifier": "urn:uuid:b615983b-73d4-4877-b897-9d589f63d787",
         "language": "zh-CN",
-        "title": "朱自清散文两篇",
-        "author": "朱自清",
-        "translator": None,
+        "title": "西游记（节选）",
+        "author": "吴承恩",
         "contents": "目录",
         "title_page": [
-            ("author", "朱自清"),
-            ("source", "《匆匆》《歌声》录自《踪迹》（上海亚东图书馆，1924 年），已转为简体字，篇末日期与作者注一则从略。"),
+            ("author", "吴承恩"),
+            ("source", "节选自《西游记》第一回、第二回。"),
         ],
-        "source_note": "《踪迹》，上海亚东图书馆，1924 年",
+        "source_note": "《西游记》第一回、第二回",
         "rights": "公有领域。",
         "stylesheet": "p { text-indent: 2em; }\n.titlepage p { text-indent: 0; }\n",
     },
@@ -110,7 +99,6 @@ BOOKS = [
         "localization": "en",
         "title": "Tutorial",
         "author": "NovelHere",
-        "translator": None,
         "contents": "Contents",
         "title_page": [("author", "NovelHere")],
         "closing": [("rights", "© 2026 Chris Zhong. All rights reserved.")],
@@ -126,7 +114,6 @@ BOOKS = [
         "localization": "zh-Hans",
         "title": "使用指南",
         "author": "书在",
-        "translator": None,
         "contents": "目录",
         "title_page": [("author", "书在")],
         "closing": [("rights", "© 2026 Chris Zhong。保留所有权利。")],
@@ -364,11 +351,6 @@ def navigation(book, titles):
 
 
 def package(book, count):
-    contributor = ""
-    if book["translator"]:
-        contributor = f"""
-<dc:contributor id="translator">{escape(book["translator"])}</dc:contributor>
-<meta refines="#translator" property="role" scheme="marc:relators">trl</meta>"""
     # The printed edition the text is from; a tutorial has none.
     source = ""
     if book["source_note"]:
@@ -385,7 +367,7 @@ def package(book, count):
 <dc:identifier id="book-id">{book["identifier"]}</dc:identifier>
 <dc:title>{escape(book["title"])}</dc:title>
 <dc:creator id="author">{escape(book["author"])}</dc:creator>
-<meta refines="#author" property="role" scheme="marc:relators">aut</meta>{contributor}
+<meta refines="#author" property="role" scheme="marc:relators">aut</meta>
 <dc:language>{book["language"]}</dc:language>{source}
 <dc:rights>{escape(book["rights"])}</dc:rights>
 <meta property="dcterms:modified">{MODIFIED}</meta>

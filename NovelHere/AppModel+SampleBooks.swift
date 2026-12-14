@@ -2,10 +2,21 @@ import Foundation
 import OSLog
 
 // The books of a fresh install (decisions 116 and 122), bundled from `NovelHere/SampleBooks`
-// (built by `scripts/samples/make_sample_books.py`): the public-domain sample books, Aesop's
-// Fables (Townsend's 1867 translation) and two essays of 朱自清, and the tutorial in English
+// (built by `scripts/samples/make_sample_books.py`): the public-domain excerpts from
+// Alice’s Adventures in Wonderland and 西游记, and the tutorial in English
 // and in Simplified Chinese.
 extension AppModel {
+    /// Stable OPF identifiers from make_sample_books.py, including copies imported
+    /// by earlier versions. A personal book with the same title stays personal.
+    static let bundledBookIdentifiers: Set<String> = [
+        "urn:uuid:9f31773a-0698-46f6-a8f1-0da4bf51c436",
+        "urn:uuid:b615983b-73d4-4877-b897-9d589f63d787",
+        "urn:uuid:3b0f6f1e-5c4a-4f43-9a52-8d3e6a0c7b11",
+        "urn:uuid:9c1d2e74-0b6a-4e85-8f3d-51a7c2e4d690",
+        "urn:uuid:1795c159-2489-4343-a8ba-2fa85c63edb7",
+        "urn:uuid:cd5b4416-7a63-449c-b3bb-33559914e570",
+    ]
+
     /// A localization's own bundled books (each a file's name, without the extension).
     struct SampleBookSet: Sendable {
         /// A short public-domain book in its language, if it has one.
@@ -21,8 +32,8 @@ extension AppModel {
     /// The bundled books by the app's localization, as `Bundle.preferredLocalizations` names
     /// it ("en", "zh-Hans"; not the books' `dc:language`, "zh-CN").
     static let sampleBookSets: [String: SampleBookSet] = [
-        englishLocalization: SampleBookSet(sample: "AesopsFables", tutorial: "NovelHereTutorial"),
-        "zh-Hans": SampleBookSet(sample: "ZhuZiqingEssays", tutorial: "NovelHereTutorial-zh-Hans"),
+        englishLocalization: SampleBookSet(sample: "AliceInWonderland", tutorial: "NovelHereTutorial"),
+        "zh-Hans": SampleBookSet(sample: "JourneyToTheWest", tutorial: "NovelHereTutorial-zh-Hans"),
     ]
 
     /// The books a fresh install adds for the app's localization (nil, or one with no books

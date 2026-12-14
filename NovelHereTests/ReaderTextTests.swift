@@ -29,6 +29,16 @@ struct ReaderTextTests {
             text: ChapterText(content: content, appearance: ReaderAppearance(), palette: ReaderTheme.paper.palette))
     }
 
+    @Test func practiceChaptersUseTheCurrentTextArea() async {
+        let text = chapter(String(repeating: "A line of sample text.\n", count: 12)).text
+        let small = PageSpec(size: CGSize(width: 450, height: 120), insets: PageInsets())
+        let large = PageSpec(size: CGSize(width: 450, height: 1600), insets: PageInsets())
+        for scrolling in [true, false] {
+            #expect(await ReaderOpening.exceedsScreen(text, in: small, scrolling: scrolling))
+            #expect(await !ReaderOpening.exceedsScreen(text, in: large, scrolling: scrolling))
+        }
+    }
+
     // MARK: - The style (reader-ui-11)
 
     @Test func keepingTheScreenOnOrAnotherPageTurnLeavesTheStyleAlone() {

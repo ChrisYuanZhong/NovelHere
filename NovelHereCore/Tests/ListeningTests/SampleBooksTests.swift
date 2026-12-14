@@ -28,12 +28,12 @@ struct SampleBooksTests {
 
     nonisolated static let installs = [
         Install(
-            localization: "en", files: ["AesopsFables.epub", "NovelHereTutorial.epub"],
-            titles: ["Aesop's Fables", "Tutorial"]),
+            localization: "en", files: ["AliceInWonderland.epub", "NovelHereTutorial.epub"],
+            titles: ["Alice’s Adventures in Wonderland (Sample)", "Tutorial"]),
         Install(
             localization: "zh-Hans",
-            files: ["AesopsFables.epub", "ZhuZiqingEssays.epub", "NovelHereTutorial-zh-Hans.epub"],
-            titles: ["Aesop's Fables", "朱自清散文两篇", "使用指南"]),
+            files: ["AliceInWonderland.epub", "JourneyToTheWest.epub", "NovelHereTutorial-zh-Hans.epub"],
+            titles: ["Alice’s Adventures in Wonderland (Sample)", "西游记（节选）", "使用指南"]),
     ]
     /// The install with the most books.
     nonisolated static let chinese = installs[1]
