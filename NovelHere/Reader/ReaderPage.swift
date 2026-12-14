@@ -56,6 +56,9 @@ struct ReaderPage: View {
     @State private var bottomSafeArea: CGFloat = 0
     /// The screen's width inside its side safe areas, for the title's room.
     @State private var usableWidth: CGFloat = 0
+    @AppStorage("readerTutorialStep") private var tutorial = ReaderTutorialStep.contents
+    @State private var titleFrame = CGRect.zero
+    @State private var playbackFrame = CGRect.zero
     /// The chapter title's width on one line, untruncated.
     @State private var titleWidth: CGFloat = 0
     /// The bottom bar's top edge on screen, for the text kept clear of it with VoiceOver on.
@@ -179,6 +182,15 @@ struct ReaderPage: View {
             if hasShownControls, canPullPlayer, isReading, usableWidth > 0, screenHeight > 0 {
                 PlayerPullPanel(pull: pull, screen: CGSize(width: usableWidth, height: screenHeight), reveal: playerReveal)
             }
+        }
+        .overlay {
+            if tutorialActive, showsControls,
+               !isShowingSheet, !pull.isActive, !reader.isScrubbing, reader.playbackError == nil {
+                ReaderTutorial(step: $tutorial, target: tutorial == .contents ? titleFrame : playbackFrame)
+            }
+        }
+        .onChange(of: isShowingPlayer) { _, showing in
+            if showing && tutorialActive && tutorial == .player { tutorial = .finished }
         }
         // The status bar comes and goes with the bars, in every page turn (the owner's call);
         // with the bars hidden, scrolling text runs under its place.
@@ -453,7 +465,8 @@ struct ReaderPage: View {
             if hasShownControls {
                 let showsBar = showsControls && playerDetent == nil
                 ReaderBottomBar(
-                    reader: reader, pull: pull, canPullPlayer: canPullPlayer, hidesCapsule: hidesCapsuleUnderSheet
+                    reader: reader, pull: pull, canPullPlayer: canPullPlayer, hidesCapsule: hidesCapsuleUnderSheet,
+                    practicingSwipe: tutorialActive && (tutorial == .navigate || tutorial == .player)
                 ) { source in
                     // One rule for both presenters (`PlayerSheetHandOff.playerAsked`; the capsule
                     // takes no touch while a pull shows).
@@ -464,6 +477,10 @@ struct ReaderPage: View {
                     pullLetGo(velocity: velocity)
                 } capsuleChanged: { source in
                     barCapsule = source
+                } capsuleMeasured: { frame in
+                    playbackFrame = frame
+                } didNavigate: {
+                    if tutorialActive && tutorial == .navigate { tutorial = .player }
                 }
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bottomBarTop = $0 }
                     .padding(.bottom, barBottomPadding)
@@ -592,7 +609,10 @@ struct ReaderPage: View {
         // with no title either shows "Contents". A control, not a heading: VoiceOver reads
         // "Contents", the title, "button".
         ToolbarItem(placement: .principal) {
-            Button { present(.contents) } label: {
+            Button {
+                present(.contents)
+                if tutorialActive, tutorial == .contents, contentsPosition != nil { tutorial = .navigate }
+            } label: {
                 Text(capsuleTitle)
                     .font(Self.titleFont)
                     .lineLimit(1)
@@ -614,6 +634,7 @@ struct ReaderPage: View {
             .glassOrMaterial(in: .capsule, interactive: true)
             .disabled(!isReading && !isHeldOpening)
             .allowsHitTesting(!reader.isBarHeld)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { titleFrame = $0 }
             .accessibilityLabel(Text("Contents"))
             .accessibilityValue(Text(capsuleTitle))
             .accessibilityHint(Text("Shows the contents"))
@@ -982,10 +1003,15 @@ struct ReaderPage: View {
         wantsControls && areBarsMade
     }
 
+    private var tutorialActive: Bool {
+        tutorial != .finished && isReading && !isVoiceOverOn
+            && reader.chapterSpan?.supportsTutorial(in: reader.chapterIndex) == true
+    }
+
     private var wantsControls: Bool {
         if case .failed = reader.phase { return true }
         if isHeldOpening { return true }
-        return reader.isChromeVisible || isVoiceOverOn
+        return reader.isChromeVisible || isVoiceOverOn || tutorialActive
     }
 
     private var listeningMark: ListeningMark? {

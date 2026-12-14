@@ -35,10 +35,12 @@ extension ScrollReaderController {
         else { return nil }
         let offset = isScrubbing ? scrubTarget.map { block.origin + $0 } ?? scrollView.contentOffset.y : scrollView.contentOffset.y
         let position = geometry.fraction(of: offset, in: range)
-        return .fraction(
+        var span = ScrubSpan.fraction(
             chapter: chapter, position: position, fits: ScrollGeometry.fits(range),
             shownFraction: shownFraction(of: chapter, rangeFraction: position, range: range), startIsFinal: column.reachesStart,
             endIsFinal: column.reachesEnd)
+        span.fitsReadingBand = column.bottom - column.top <= geometry.band.height
+        return span
     }
 
     func beginScrub() {

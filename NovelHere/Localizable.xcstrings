@@ -9933,12 +9933,32 @@
         }
       }
     },
+    "Show Headphones Button" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示耳机按钮"
+          }
+        }
+      }
+    },
     "Siri Playback Controls" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Siri 播放控制"
+          }
+        }
+      }
+    },
+    "Skip tutorial" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳过教程"
           }
         }
       }
@@ -11562,6 +11582,26 @@
         }
       }
     },
+    "Swipe left or right here to move through the chapter." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这里左右滑动，调整本章的阅读进度。"
+          }
+        }
+      }
+    },
+    "Swipe up here to open the player." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这里向上滑动，打开播放面板。"
+          }
+        }
+      }
+    },
     "Switzerland North" : {
       "comment" : "Azure Speech region name in the Add Voice region list (AzureRegion.name, shown through LocalizedStringKey, with the region id as secondary text). zh-Hans is a research suggestion in the Azure portal's style.",
       "localizations" : {
@@ -11613,6 +11653,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "轻点“添加书签”或页面顶部的书签按钮，即可标记当前位置。"
+          }
+        }
+      }
+    },
+    "Tap the chapter title to open the table of contents." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点章节标题，打开目录。"
           }
         }
       }
@@ -14727,6 +14777,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "行楷-繁"
+          }
+        }
+      }
+    },
+    "You can always swipe up on the playback controls at the bottom of the reader to open the player." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即使隐藏耳机按钮，你仍可在阅读页面底部的播放控件上向上滑动，打开播放面板。"
           }
         }
       }

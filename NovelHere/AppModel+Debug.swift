@@ -121,6 +121,8 @@ enum DebugLaunch {
             for item in items { try? files.removeItem(at: item) }
         }
         defaults.removeObject(forKey: AppModel.firstRunDismissedKey)
+        defaults.removeObject(forKey: "readerTutorialStep")
+        defaults.removeObject(forKey: "readerShowsHeadphones")
         logger.info("Application Support data deleted")
     }
 

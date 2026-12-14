@@ -37,6 +37,7 @@ struct ReaderBottomBar: View {
     /// The capsule is under a sheet (an iPad's, which floats across it): it goes, glass and
     /// all, and takes no touch; the chapter buttons, beside the sheet, stay.
     let hidesCapsule: Bool
+    var practicingSwipe = false
     /// Opens the full player, compact over the text (the reader presents it, requests-10
     /// decision 65), out of the capsule as it stands (`PlayerPullSource`; nil where the
     /// capsule holds more than its symbols, with VoiceOver).
@@ -51,9 +52,14 @@ struct ReaderBottomBar: View {
     /// 82); nil where it holds more than its symbols, with VoiceOver.
     var capsuleChanged: (PlayerPullSource?) -> Void = { _ in }
 
+    var capsuleMeasured: (CGRect) -> Void = { _ in }
+    var didNavigate: () -> Void = {}
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
     @Environment(\.layoutDirection) private var layoutDirection
+    @AppStorage("readerShowsHeadphones") private var showsHeadphones = true
+
     @Namespace private var glass
     /// A finger is on the capsule (from touch-down; reset on lift and on cancellation).
     @GestureState private var isTouching = false
@@ -182,6 +188,10 @@ struct ReaderBottomBar: View {
                 // (`PlayerPullPanel`); under an iPad's sheet nothing is drawn.
                 let isHidden = pull.isActive || hidesCapsule
                 capsule
+                    // The surrounding gesture still takes drags. A short practice swipe
+                    // must not accidentally start playback or clear listening progress.
+                    .allowsHitTesting(!practicingSwipe)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { capsuleMeasured($0) }
                     .opacity(isHidden ? 0 : 1)
                     .glassOrMaterial(in: .capsule, interactive: true, hidden: isHidden)
                     .glassID("center", in: glass, matchedGeometry: !reduceMotion)
@@ -224,12 +234,14 @@ struct ReaderBottomBar: View {
                     .transition(stopTransition)
             }
             if isVoiceOverOn { positionInChapter }
-            Button("Now Playing", systemImage: "headphones") {
-                guard !didHold else { return }
-                showsPlayer(isVoiceOverOn ? nil : capsuleSource)
+            if showsHeadphones {
+                Button("Now Playing", systemImage: "headphones") {
+                    guard !didHold else { return }
+                    showsPlayer(isVoiceOverOn ? nil : capsuleSource)
+                }
+                .disabled(!isReading)
+                .modifier(CapsuleItem(width: width))
             }
-            .disabled(!isReading)
-            .modifier(CapsuleItem(width: width))
         }
     }
 
@@ -253,6 +265,11 @@ struct ReaderBottomBar: View {
         .modifier(CapsuleItem(width: width))
         .accessibilityHint(playHint(isPlaying: isPlaying, other: other))
         .accessibilityFocused($isPlayFocused)
+        .accessibilityActions {
+            if !showsHeadphones && isVoiceOverOn {
+                Button("Now Playing") { showsPlayer(nil) }
+            }
+        }
     }
 
     /// Names the other book Play or Pause acts on (decision 91); none for this book's.
@@ -277,10 +294,10 @@ struct ReaderBottomBar: View {
 
     /// Each capsule item's width for the bar's width now (`CapsuleLayout`).
     private var itemWidth: CGFloat {
-        guard barFrame.width > 0 else { return Self.capsuleItem.width }
         // With VoiceOver, Position in Chapter takes its room in the capsule too.
         let extra = isVoiceOverOn && reader.chapterSpan != nil ? positionWidth : 0
-        return CapsuleLayout.itemWidth(barWidth: barFrame.width, items: showsStop ? 3 : 2, extra: extra)
+        let count = 1 + (showsStop ? 1 : 0) + (showsHeadphones ? 1 : 0)
+        return CapsuleLayout.itemWidth(barWidth: barFrame.width, items: count, extra: extra)
     }
 
     /// Stop fades in (and scales, unless Reduce Motion is on) in its own place, between Play
@@ -288,7 +305,9 @@ struct ReaderBottomBar: View {
     /// which moves out as the capsule widens: a Stop coming or going would ride along with it,
     /// across Now Playing, so its transition offsets it back by as much (`CapsuleLayout.edgeShift`).
     private var stopTransition: AnyTransition {
-        let shift = barFrame.width > 0 ? CapsuleLayout.edgeShift(barWidth: barFrame.width) : Self.capsuleItem.width / 2
+        let shift = barFrame.width > 0
+            ? CapsuleLayout.edgeShift(barWidth: barFrame.width, showsHeadphones: showsHeadphones)
+            : Self.capsuleItem.width / 2
         let appearance: AnyTransition = reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.6))
         return appearance.combined(with: .offset(x: -shift))
     }
@@ -366,6 +385,9 @@ struct ReaderBottomBar: View {
                 scrubBegan(atX: x)
             case .move(let x):
                 reader.scrubMoved(toX: x)
+                if practicingSwipe, reader.isScrubbing, abs(x - press.start.x) >= ScrubGesture.slop {
+                    didNavigate()
+                }
             case .end:
                 scrubEnded()
             case .tap(let x):
@@ -386,9 +408,9 @@ struct ReaderBottomBar: View {
     /// capsule sits in the bar's middle, its items from the leading side).
     private func tapped(atX x: CGFloat) {
         // The pull's panel covers the capsule until the sheet takes its place.
-        guard !pull.isActive else { return }
+        guard !practicingSwipe, !pull.isActive else { return }
         let hit = CapsuleHit.item(
-            atX: x, midX: barFrame.midX, showsStop: showsStop, itemWidth: itemWidth,
+            atX: x, midX: barFrame.midX, showsStop: showsStop, showsHeadphones: showsHeadphones, itemWidth: itemWidth,
             rightToLeft: layoutDirection == .rightToLeft)
         switch hit {
         case .playPause:
@@ -453,7 +475,9 @@ struct ReaderBottomBar: View {
     /// layout direction, as the capsule's).
     private var capsuleSource: PlayerPullSource {
         let width = itemWidth
-        let symbols = [reader.offersPause ? "pause.fill" : "play.fill"] + (showsStop ? ["stop.fill"] : []) + ["headphones"]
+        var symbols = [reader.offersPause ? "pause.fill" : "play.fill"]
+        if showsStop { symbols.append("stop.fill") }
+        if showsHeadphones { symbols.append("headphones") }
         let capsuleWidth = width * CGFloat(symbols.count)
         let capsule = CGRect(
             x: barFrame.midX - capsuleWidth / 2, y: barFrame.minY, width: capsuleWidth, height: Self.capsuleItem.height)
@@ -572,14 +596,22 @@ enum CapsuleLayout {
     static let minimumWidth: CGFloat = 44
 
     static func itemWidth(barWidth: CGFloat, items: Int, extra: CGFloat = 0) -> CGFloat {
+        // A lone Play button uses the same diameter as the bar's height, including
+        // during the first layout and in the player pull's source frame.
+        if items == 1 { return ReaderBottomBar.capsuleItem.height }
+        guard barWidth > 0 else { return ReaderBottomBar.capsuleItem.width }
         let room = barWidth - 2 * ReaderBottomBar.sideMargin - 2 * ReaderBottomBar.circleSize - 2 * gapToCircles - extra
         return min(ReaderBottomBar.capsuleItem.width, max(minimumWidth, room / CGFloat(max(items, 1))))
     }
 
     /// How far each end of the centered capsule moves when Stop comes or goes: half the width
     /// it adds (Stop, and the other items narrowing on a narrow bar).
-    static func edgeShift(barWidth: CGFloat) -> CGFloat {
-        (3 * itemWidth(barWidth: barWidth, items: 3) - 2 * itemWidth(barWidth: barWidth, items: 2)) / 2
+    static func edgeShift(barWidth: CGFloat, showsHeadphones: Bool = true) -> CGFloat {
+        func width(_ count: Int) -> CGFloat {
+            CGFloat(count) * itemWidth(barWidth: barWidth, items: count)
+        }
+        let count = showsHeadphones ? 2 : 1
+        return (width(count + 1) - width(count)) / 2
     }
 }
 
@@ -589,8 +621,11 @@ enum CapsuleLayout {
 enum CapsuleHit: Equatable {
     case playPause, stop, nowPlaying
 
-    static func item(atX x: CGFloat, midX: CGFloat, showsStop: Bool, itemWidth: CGFloat, rightToLeft: Bool) -> CapsuleHit {
-        let items: [CapsuleHit] = showsStop ? [.playPause, .stop, .nowPlaying] : [.playPause, .nowPlaying]
+    static func item(
+        atX x: CGFloat, midX: CGFloat, showsStop: Bool, showsHeadphones: Bool = true,
+        itemWidth: CGFloat, rightToLeft: Bool
+    ) -> CapsuleHit {
+        let items: [CapsuleHit] = [.playPause] + (showsStop ? [.stop] : []) + (showsHeadphones ? [.nowPlaying] : [])
         let width = itemWidth * CGFloat(items.count)
         let fromLeading = rightToLeft ? (midX + width / 2) - x : x - (midX - width / 2)
         let index = Int((fromLeading / max(itemWidth, 1)).rounded(.down))

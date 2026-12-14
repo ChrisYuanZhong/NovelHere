@@ -6,6 +6,28 @@ import Testing
 /// The reader's capsule with Stop (decision 68): which item a firm tap after a hold lands on
 /// (`CapsuleHit`), and the items' width on narrow bars (`CapsuleLayout`, C21).
 struct ReaderCapsuleTests {
+    @Test func hiddenHeadphonesLeaveOnlyPlaybackAndOptionalStop() {
+        func hit(_ x: CGFloat, stop: Bool, rtl: Bool = false) -> CapsuleHit {
+            CapsuleHit.item(atX: x, midX: 0, showsStop: stop, showsHeadphones: false, itemWidth: 50, rightToLeft: rtl)
+        }
+        #expect(hit(20, stop: false) == .playPause)
+        #expect(hit(-20, stop: true) == .playPause)
+        #expect(hit(20, stop: true) == .stop)
+        #expect(hit(-20, stop: true, rtl: true) == .stop)
+        let diameter = ReaderBottomBar.capsuleItem.height
+        #expect(CapsuleLayout.itemWidth(barWidth: 0, items: 1) == diameter)
+        #expect(CapsuleLayout.itemWidth(barWidth: 320, items: 1) == diameter)
+        #expect(CapsuleLayout.edgeShift(barWidth: 320, showsHeadphones: false) == ReaderBottomBar.capsuleItem.width - diameter / 2)
+    }
+
+    @Test func tutorialEndsAfterTheThreeReaderActions() {
+        let first = ReaderTutorialStep.contents
+        #expect(first.next == .navigate)
+        #expect(first.next.next == .player)
+        #expect(first.next.next.next == .finished)
+        #expect(ReaderTutorialStep.finished.next == .finished)
+    }
+
     @Test func twoItemsSplitAtTheMiddle() {
         func hit(_ x: CGFloat, rtl: Bool = false) -> CapsuleHit {
             CapsuleHit.item(atX: x, midX: 200, showsStop: false, itemWidth: 53, rightToLeft: rtl)

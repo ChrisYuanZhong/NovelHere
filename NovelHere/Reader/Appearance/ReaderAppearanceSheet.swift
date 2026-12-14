@@ -30,6 +30,8 @@ struct ReaderAppearanceSheet: View {
     @State private var nameRequest: ThemeNameRequest?
     @State private var presence = AppearanceSheetPresence()
 
+    @AppStorage("readerShowsHeadphones") private var showsHeadphones = true
+
     var body: some View {
         NavigationStack {
             Form {
@@ -94,6 +96,11 @@ struct ReaderAppearanceSheet: View {
                             .tag(PageTurn.infiniteScroll)
                     }
                     Toggle("Keep Screen On", isOn: reader.appearanceSetting(\.keepsScreenOn))
+                }
+                Section {
+                    Toggle("Show Headphones Button", isOn: $showsHeadphones)
+                } footer: {
+                    Text("You can always swipe up on the playback controls at the bottom of the reader to open the player.")
                 }
             }
             .navigationTitle("Appearance")

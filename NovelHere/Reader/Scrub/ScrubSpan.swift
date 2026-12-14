@@ -25,6 +25,13 @@ struct ScrubSpan: Equatable {
     var shownFraction: Double?
     var startIsFinal: Bool
     var endIsFinal: Bool
+    /// Infinite scrolling can extend the scrub range to include the current offset
+    /// even when the chapter itself fits on one screen.
+    var fitsReadingBand = false
+
+    func supportsTutorial(in chapter: Int) -> Bool {
+        chapterIndex == chapter && reachable > 0 && !fitsReadingBand
+    }
 
     /// The span of a paged chapter with the page `shown` (its text range) on screen.
     static func pages(chapter: Int, pagination: Pagination, shown: Range<Int>) -> ScrubSpan {

@@ -12,6 +12,24 @@ struct ScrubSpanTests {
         Pagination(pages: (0..<count).map { Page(range: (first + $0 * 100)..<(first + ($0 + 1) * 100)) }, chapterLength: length)
     }
 
+    @Test func tutorialWaitsForAReachableSecondPageInTheCurrentChapter() {
+        func span(_ count: Int, length: Int) -> ScrubSpan {
+            .pages(chapter: 2, pagination: Self.pagination(count: count, length: length), shown: 0..<100)
+        }
+        #expect(!span(1, length: 100).supportsTutorial(in: 2))
+        #expect(!span(1, length: 500).supportsTutorial(in: 2))
+        #expect(span(2, length: 500).supportsTutorial(in: 2))
+        #expect(!span(2, length: 500).supportsTutorial(in: 3))
+    }
+
+    @Test func tutorialIgnoresExtraScrollTravelFromAdjacentChapters() {
+        var span = ScrubSpan.fraction(
+            chapter: 1, position: 0, fits: false, shownFraction: 0, startIsFinal: true, endIsFinal: true)
+        #expect(span.supportsTutorial(in: 1))
+        span.fitsReadingBand = true
+        #expect(!span.supportsTutorial(in: 1))
+    }
+
     @Test func completePagesFromTheStartGiveTheNumberAndTheCount() {
         let span = ScrubSpan.pages(chapter: 3, pagination: Self.pagination(count: 40, length: 4_000), shown: 1_100..<1_200)
         #expect(span.position == 11)
