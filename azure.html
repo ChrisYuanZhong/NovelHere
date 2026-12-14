@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get an Azure Speech key · NovelHere</title>
+<style>
+:root{color-scheme:light dark;font:110%/1.65 system-ui,sans-serif}
+body{max-width:36rem;margin:auto;padding:1.5rem 6% 4rem}
+nav{display:flex;justify-content:space-between;font-weight:600}
+h1,h2{line-height:1.25;text-wrap:balance}
+h1{font-size:1.9rem;margin-top:2rem}h2{font-size:1.2rem;margin-top:2rem}
+a{color:light-dark(#005d78,#82ddf9);text-underline-offset:.2em}
+li{margin:.55rem 0}ol{padding-left:1.4rem}
+aside{border-inline-start:3px solid #299e99;padding-inline-start:1rem;margin:1.5rem 0}
+</style>
+<nav>NovelHere <a href="azure-zh.html">简体中文</a></nav>
+<main>
+<h1>Get an Azure Speech key</h1>
+<p>NovelHere needs two things from the same Azure Speech resource — its <b>region</b> and <b>one key</b>.</p>
+<p>Already have a Speech resource? Open it in the <a href="https://portal.azure.com/">Azure portal</a> and <a href="#key">skip to step 2</a>.</p>
+<h2>1. Create a Speech resource</h2>
+<p>Sign in to the <a href="https://portal.azure.com/">Azure portal</a>. If you don’t have an Azure subscription, <a href="https://azure.microsoft.com/free/">start here</a> and follow Microsoft’s sign-up steps first.</p>
+<ol>
+<li>Choose <b>Create a resource</b>, search for <b>Speech</b>, and select Microsoft’s Speech service. Choose <b>Create</b>.</li>
+<li>Select your subscription. Under <b>Resource group</b>, choose an existing group or create one, for example <b>Reading</b>.</li>
+<li>Choose a region listed in NovelHere and give the resource a name. For the free tier, select <b>Free (F0)</b> if available. <b>Standard (S0)</b> can incur charges.</li>
+<li>Choose <b>Review + create</b>, then <b>Create</b>. When deployment finishes, select <b>Go to resource</b>.</li>
+</ol>
+<h2 id="key">2. Find the region and key</h2>
+<p>Under <b>Resource Management</b>, open <b>Keys and Endpoint</b>. Note the region, then copy <b>Key 1</b> or <b>Key 2</b>. You only need one.</p>
+<aside>Keep your key private. Anyone with it can use your Azure allowance.</aside>
+<h2>3. Return to NovelHere</h2>
+<p>On the Microsoft Azure screen, select the same <b>Region</b>, paste the <b>Key</b> and tap <b>Next</b>. Review the prompt. Once the key is verified, choose a voice.</p>
+<p>If verification fails, check that the region matches the resource and that you copied a key instead of the endpoint URL.</p>
+</main>
+</html>
