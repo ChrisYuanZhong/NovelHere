@@ -1,1 +1,36 @@
-<!doctype html><html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>获取 Azure 语音密钥</title><h1>获取 Azure 语音密钥</h1><p>在 Azure 门户创建语音资源。打开“密钥和终结点”，在“书在”中选择相同的区域并填入其中一个密钥。</p><a href="https://portal.azure.com/">Azure</a></html>
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>获取 Azure 语音密钥 · 书在</title>
+<style>
+:root{color-scheme:light dark;font:110%/1.65 system-ui,sans-serif}
+body{max-width:36rem;margin:auto;padding:1.5rem 6% 4rem}
+nav{display:flex;justify-content:space-between;font-weight:600}
+h1,h2{line-height:1.25;text-wrap:balance}
+h1{font-size:1.9rem;margin-top:2rem}h2{font-size:1.2rem;margin-top:2rem}
+a{color:light-dark(#005d78,#82ddf9);text-underline-offset:.2em}
+li{margin:.55rem 0}ol{padding-left:1.4rem}
+aside{border-inline-start:3px solid #299e99;padding-inline-start:1rem;margin:1.5rem 0}
+</style>
+<nav>书在 <a href="azure.html">English</a></nav>
+<main>
+<h1>获取 Azure 语音密钥</h1>
+<p>“书在”需要同一个 Azure 语音资源的<b>区域</b>和<b>一个密钥</b>。</p>
+<p>已有语音资源？在 <a href="https://portal.azure.com/">Azure 门户</a>打开它，直接看<a href="#key">第 2 步</a>。</p>
+<h2>1. 创建语音资源</h2>
+<p>登录 <a href="https://portal.azure.com/">Azure 门户</a>。如果还没有 Azure 订阅，请先按<a href="https://azure.microsoft.com/zh-cn/free/">微软的提示注册</a>并开通订阅。</p>
+<ol>
+<li>选择<b>创建资源</b>，搜索 <b>Speech</b>，找到微软的语音服务，选择<b>创建</b>。</li>
+<li>选择订阅。在<b>资源组</b>下选择已有的组，或新建一个，例如 <b>Reading</b>。</li>
+<li>选择“书在”区域列表中有的区域，给资源起个名字。想免费使用，请选择<b>免费 (F0)</b>。如果没有这个选项，请注意<b>标准 (S0)</b> 可能产生费用。</li>
+<li>选择<b>查看 + 创建</b>，再选择<b>创建</b>。部署完成后，选择<b>转到资源</b>。</li>
+</ol>
+<h2 id="key">2. 查看区域并复制密钥</h2>
+<p>在<b>资源管理</b>下打开<b>密钥和终结点</b>。记下区域，复制<b>密钥 1</b> 或<b>密钥 2</b>，任选一个即可。</p>
+<aside>请勿分享密钥。拿到密钥的人也能使用你的 Azure 额度。</aside>
+<h2>3. 回到“书在”</h2>
+<p>在 Microsoft Azure 页面选择相同的<b>区域</b>，粘贴<b>密钥</b>，轻点<b>下一步</b>。阅读提示并确认后，密钥验证通过即可选择声音。</p>
+<p>如果验证失败，请检查区域是否与资源一致，并确认复制的是密钥，而不是终结点网址。</p>
+</main>
+</html>
