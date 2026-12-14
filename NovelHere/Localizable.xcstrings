@@ -5906,13 +5906,13 @@
         }
       }
     },
-    "How to Get a Key" : {
-      "comment" : "Azure setup page 1: the row that opens the guide to getting an Azure Speech key (in Chinese, a web page), and that guide's title.",
+    "How to Get Keys for Free" : {
+      "comment" : "Azure setup link to the free-tier Speech key guide.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "如何获取密钥"
+            "value" : "如何免费获取密钥"
           }
         }
       }

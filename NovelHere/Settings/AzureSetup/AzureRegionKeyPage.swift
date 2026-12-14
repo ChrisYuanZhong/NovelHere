@@ -12,7 +12,7 @@ struct AzureRegionKeyPage: View {
     @Bindable var setup: AzureSetupModel
     @Environment(AppModel.self) private var model
 
-    private var keyGuideTitle: LocalizedStringKey { "How to Get a Key" }
+    private var keyGuideTitle: LocalizedStringKey { "How to Get Keys for Free" }
 
     var body: some View {
         Form {
