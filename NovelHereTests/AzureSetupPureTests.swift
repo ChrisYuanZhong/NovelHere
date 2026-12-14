@@ -164,10 +164,9 @@ struct AzureSetupPureTests {
 
     // MARK: How to Get a Key (decision 114)
 
-    @Test func theKeyGuideIsTTSImportersPageInChineseAndOursOtherwise() {
-        #expect(AzureKeyGuide.opensChineseGuide(appLanguage: "zh-Hans"))
-        #expect(!AzureKeyGuide.opensChineseGuide(appLanguage: "en"))
-        #expect(AzureKeyGuide.chineseGuideURL.absoluteString == "https://tts.yfi.moe/help/reg")
+    @Test func keyGuideFollowsAppLanguage() {
+        #expect(AzureKeyGuide.url(appLanguage: "zh-Hans").absoluteString == "https://chrisyuanzhong.github.io/NovelHere/azure-zh.html")
+        #expect(AzureKeyGuide.url(appLanguage: "en").absoluteString == "https://chrisyuanzhong.github.io/NovelHere/azure.html")
     }
 
     // MARK: Failures

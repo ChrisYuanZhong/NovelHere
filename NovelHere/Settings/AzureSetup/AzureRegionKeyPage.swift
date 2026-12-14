@@ -59,17 +59,8 @@ struct AzureRegionKeyPage: View {
             }
 
             Section {
-                // Decision 114: our guide in English; TTS Importer's page in Chinese.
-                if AzureKeyGuide.opensChineseGuide() {
-                    Link(destination: AzureKeyGuide.chineseGuideURL) {
-                        Label(keyGuideTitle, systemImage: "questionmark.circle")
-                    }
-                } else {
-                    Button {
-                        setup.showsKeyGuide = true
-                    } label: {
-                        Label(keyGuideTitle, systemImage: "questionmark.circle")
-                    }
+                Link(destination: AzureKeyGuide.url()) {
+                    Label(keyGuideTitle, systemImage: "questionmark.circle")
                 }
             }
         }
@@ -103,12 +94,9 @@ struct AzureRegionKeyPage: View {
         .navigationDestination(isPresented: $setup.showsVoicePage) {
             AzureVoicePage(setup: setup)
         }
-        .navigationDestination(isPresented: $setup.showsKeyGuide) {
-            AzureKeyGuideView()
-        }
         .onDisappear {
             // Going back to the provider list or the first-run screen stops a check.
-            if !setup.showsVoicePage, !setup.showsConsent, !setup.showsRegionList, !setup.showsKeyGuide {
+            if !setup.showsVoicePage, !setup.showsConsent, !setup.showsRegionList {
                 setup.cancelCheck()
             }
         }
