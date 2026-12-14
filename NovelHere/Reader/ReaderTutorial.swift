@@ -1,15 +1,15 @@
 import SwiftUI
 
 enum ReaderTutorialStep: String {
-    case navigate, player, contents, finished
+    case navigate, contents, player, finished
 
     static let first = Self.navigate
 
     var next: Self {
         switch self {
-        case .navigate: .player
-        case .player: .contents
-        case .contents, .finished: .finished
+        case .navigate: .contents
+        case .contents: .player
+        case .player, .finished: .finished
         }
     }
 
