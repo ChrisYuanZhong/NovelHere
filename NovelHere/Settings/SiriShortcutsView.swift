@@ -17,8 +17,44 @@ struct SiriShortcutsView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        // Keep all sections in one SwiftUI layout. A Form can resize its cells
+        // separately from the disclosure, moving the label during the reveal.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                ForEach(sections: commands) { section in
+                    VStack(alignment: .leading, spacing: 8) {
+                        section.header
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 16)
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(section.content) { row in
+                                if row.id != section.content.first?.id {
+                                    Divider().padding(.leading, 16)
+                                }
+                                row.padding(.horizontal, 16).padding(.vertical, 10)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 20))
+                        section.footer
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 16)
+                    }
+                }
+            }
+            .padding()
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .readableWidth()
+        .navigationTitle("Siri Shortcuts")
+    }
+
+    @ViewBuilder private var commands: some View {
         let steps = model.settings.steps
-        Form {
+        Group {
             Section("Siri Playback Controls") {
                 SiriActionRow(
                     name: "Continue", systemImage: "play.fill",
@@ -94,13 +130,10 @@ struct SiriShortcutsView: View {
             Section {
                 ShortcutsLink()
                     .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
             } footer: {
                 Text("For book commands, say Audiobook or NovelHere. You can also use “Siri” instead of “Hey Siri” where supported, or create your own phrase in Shortcuts.")
             }
         }
-        .readableWidth()
-        .navigationTitle("Siri Shortcuts")
     }
 
     /// One line of the Move section: an option, or the row of Siri's step for the pair above.
@@ -247,11 +280,52 @@ private struct SiriPhrases: View {
         }
         if phrases.count > visible {
             DisclosureGroup("More phrases") {
-                ForEach(visible..<phrases.count, id: \.self) { index in
-                    Text(phrases[index])
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(visible..<phrases.count, id: \.self) { index in
+                        Text(phrases[index])
+                    }
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .disclosureGroupStyle(PhraseDisclosureStyle())
+        }
+    }
+}
+
+/// Keep the text laid out at its full height while the bottom edge reveals it.
+/// The label stays fixed and the following rows move with that edge.
+private struct PhraseDisclosureStyle: DisclosureGroupStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let expanded = configuration.isExpanded
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: expanded ? 0.18 : 0.24)) {
+                    configuration.isExpanded.toggle()
+                }
+            } label: {
+                HStack {
+                    configuration.label
+                        .font(.footnote.weight(.medium))
+                    Spacer()
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(.secondary)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
+            configuration.content
+                .frame(height: expanded ? nil : 0, alignment: .top)
+                .clipped()
+                .accessibilityHidden(!expanded)
+                .allowsHitTesting(expanded)
         }
     }
 }
@@ -286,7 +360,6 @@ private struct SiriActionRow: View {
                 SiriPhrases(phrases: phrases)
                     .font(.subheadline.weight(.medium))
             }
-            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .contain)
@@ -303,7 +376,7 @@ private enum SiriSubItemMetrics {
 
 /// A sub-item of Audiobook Move: its content starts under the parent's name (the icon column
 /// and its spacing in), or a fixed indent at accessibility sizes, where the parent has no
-/// icon; the separator starts at the content, which shows the nesting.
+/// icon.
 private struct SiriSubItem<Content: View>: View {
     @ViewBuilder let content: Content
     @ScaledMetric(relativeTo: .headline) private var iconWidth = SiriSubItemMetrics.iconWidth
@@ -313,7 +386,6 @@ private struct SiriSubItem<Content: View>: View {
         let indent = dynamicTypeSize.isAccessibilitySize
             ? SiriSubItemMetrics.accessibilityIndent : iconWidth + SiriSubItemMetrics.iconSpacing
         content
-            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             .padding(.leading, indent)
     }
 }
