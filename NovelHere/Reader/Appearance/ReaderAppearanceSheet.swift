@@ -23,6 +23,7 @@ import SwiftUI
 /// first (`ThemeNameAlert`). A user theme is changed in place.
 struct ReaderAppearanceSheet: View {
     let reader: any ReaderNavigating
+    let bookLanguage: String?
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.systemColorScheme) private var systemColorScheme
@@ -44,7 +45,7 @@ struct ReaderAppearanceSheet: View {
                 }
                 Section {
                     NavigationLink {
-                        ReaderFontList(reader: reader)
+                        ReaderFontList(reader: reader, bookLanguage: bookLanguage)
                     } label: {
                         LabeledContent {
                             fontValue
@@ -116,6 +117,8 @@ struct ReaderAppearanceSheet: View {
             model.discardThemeDraft()
         }
         .presentationDetents([.medium, .large])
+        .presentationContentInteraction(.scrolls)
+        .presentationDragIndicator(.visible)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .readerSheetColorScheme()
     }

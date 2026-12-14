@@ -7,9 +7,7 @@ import UniformTypeIdentifiers
 /// The reader's font (PLAN 4.5 "font family (system list, font picker, imported TTF/OTF)";
 /// design-2 §5.3), pushed from the appearance sheet:
 /// - the system font;
-/// - Chinese (Simplified) and Chinese (Traditional): the installed families that set
-///   Chinese, and Apple's downloadable families not on the device yet, which download on a
-///   tap (a ring that cancels) and are chosen when they arrive;
+/// - installed families and Apple's downloadable Chinese families, grouped by language;
 /// - any other installed family through the system's font picker;
 /// - the user's imported fonts, with 导入字体 (TTF, OTF, TTC, OTC from Files) and a swipe to
 ///   delete one.
@@ -23,6 +21,7 @@ import UniformTypeIdentifiers
 struct ReaderFontList: View {
     let reader: any ReaderNavigating
     @Environment(AppModel.self) private var model
+    let bookLanguage: String?
     @State private var sections = FontSections()
     @State private var isPickingFamily = false
     @State private var isChoosingFile = false
@@ -37,19 +36,18 @@ struct ReaderFontList: View {
             Section {
                 row(.system, name: Text("System Font"), sampleFontName: nil)
             }
-            Section {
-                ForEach(sections.simplified) { familyRow($0) }
-            } header: {
-                Text("Chinese (Simplified)", comment: "Font list section: Chinese families for simplified Chinese text (简体中文).")
-            }
-            Section {
-                ForEach(sections.traditional) { familyRow($0) }
-            } header: {
-                Text("Chinese (Traditional)", comment: "Font list section: Chinese families for traditional Chinese text (繁体中文).")
-            } footer: {
-                Text(
-                    "Apple fonts are downloaded the first time you choose one, then work offline.",
-                    comment: "Font list: footer of the Chinese sections, under Apple's downloadable fonts (design-2 §5.3).")
+            ForEach(sections.groups) { group in
+                Section {
+                    ForEach(group.rows) { familyRow($0) }
+                } header: {
+                    Text(verbatim: group.title)
+                } footer: {
+                    if group.rows.contains(where: { $0.download != nil }) {
+                        Text(
+                            "Apple fonts are downloaded the first time you choose one, then work offline.",
+                            comment: "Font list: footer under downloadable fonts.")
+                    }
+                }
             }
             Section {
                 if let picked = pickedFamilyOutsideList {
@@ -114,10 +112,12 @@ struct ReaderFontList: View {
         }
         .navigationTitle("Font")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: SectionsKey(importedFonts: model.importedFonts, generation: model.fontDownloads.generation)) {
-            let installed = await InstalledFontFamily.chinese(
+        .onAppear { model.fontDownloads.refreshForFontList() }
+        .task(id: SectionsKey(bookLanguage: bookLanguage, importedFonts: model.importedFonts, generation: model.fontDownloads.generation)) {
+            let installed = await InstalledFontFamily.available(
                 excluding: Set(model.importedFonts.map(\.familyName)), matched: model.fontDownloads.matchedFamilies)
-            sections = FontSections(installed: installed, catalog: AppleChineseFonts.all)
+            guard !Task.isCancelled else { return }
+            sections = FontSections(installed: installed, bookLanguage: bookLanguage)
         }
         .onChange(of: model.fontDownloads.failure) { _, failed in
             guard let failed else { return }
@@ -239,7 +239,7 @@ struct ReaderFontList: View {
         String(localized: "Delete \(count) Fonts?", comment: "Confirmation title when a swiped font is one of several in a collection file (TTC or OTC), all deleted with it; the number of fonts (删除 3 个字体？).")
     }
 
-    /// The reader's family when the Chinese sections lack it: picked in the system picker,
+    /// The reader's family when the current sections lack it: picked in the system picker,
     /// or gone from the system. One that comes with a download of Apple's (STKaiti with
     /// Kaiti, decision 79) offers that download.
     private var pickedFamilyOutsideList: FontRow? {
@@ -313,6 +313,7 @@ struct ReaderFontList: View {
     }
 
     private struct SectionsKey: Equatable {
+        var bookLanguage: String?
         var importedFonts: [ImportedFont]
         var generation: Int
     }
@@ -331,35 +332,48 @@ private struct FontRow: Identifiable, Equatable {
     var id: String { family }
 }
 
-/// The Chinese sections (design-2 §5.3): the installed families that set each script, and
-/// Apple's downloadable families of it that are not on the device, sorted by shown name.
 private struct FontSections: Equatable {
-    var simplified: [FontRow] = []
-    var traditional: [FontRow] = []
+    struct Group: Identifiable, Equatable {
+        let id: String
+        let title: String
+        let rows: [FontRow]
+    }
+
+    var groups: [Group] = []
 
     init() {}
 
-    init(installed: [InstalledFontFamily], catalog: [AppleChineseFont]) {
-        let onDevice = Set(installed.map(\.name))
-        var simplified: [FontRow] = []
-        var traditional: [FontRow] = []
+    init(installed: [InstalledFontFamily], bookLanguage: String?) {
+        let app = Bundle.main.preferredLocalizations.first ?? "en"
+        let order = FontLanguageOrder(app: app, book: bookLanguage)
+        let locale = Locale(identifier: app)
+        var buckets: [String: [FontRow]] = [:]
         for family in installed {
-            let row = FontRow(family: family.name, displayName: family.displayName, sampleFontName: family.sampleFontName, download: nil)
-            if family.script == .traditional { traditional.append(row) } else { simplified.append(row) }
+            let key = order.group(script: family.script, languages: family.languages)
+            buckets[key, default: []].append(FontRow(
+                family: family.name, displayName: family.displayName, sampleFontName: family.sampleFontName, download: nil))
         }
-        for font in catalog where !onDevice.contains(font.family) {
-            let row = FontRow(family: font.family, displayName: font.displayName, sampleFontName: nil, download: font.family)
-            if font.script == .traditional { traditional.append(row) } else { simplified.append(row) }
+        let onDevice = Set(installed.map(\.name))
+        for font in AppleChineseFonts.all where !onDevice.contains(font.family) {
+            let key = order.group(script: font.script, languages: [])
+            buckets[key, default: []].append(FontRow(
+                family: font.family, displayName: font.displayName, sampleFontName: nil, download: font.family))
         }
-        let byName = { (lhs: FontRow, rhs: FontRow) in
-            lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
+        groups = buckets.map { key, rows in
+            let title = locale.localizedString(forIdentifier: key) ?? key
+            return Group(id: key, title: title, rows: rows.sorted {
+                $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending
+            })
+        }.sorted { lhs, rhs in
+            let left = order.rank(lhs.id)
+            let right = order.rank(rhs.id)
+            if left != right { return left < right }
+            return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
         }
-        self.simplified = simplified.sorted(by: byName)
-        self.traditional = traditional.sorted(by: byName)
     }
 
     func contains(_ family: String) -> Bool {
-        simplified.contains { $0.family == family } || traditional.contains { $0.family == family }
+        groups.contains { group in group.rows.contains { $0.family == family } }
     }
 }
 

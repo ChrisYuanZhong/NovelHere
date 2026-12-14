@@ -141,6 +141,15 @@ final class FontDownloader {
     /// The families matched in this process (on the device whatever `registered` says).
     var matchedFamilies: Set<String> { matched }
 
+    /// UIKit can omit a usable family even after another app installed its asset.
+    /// Check local faces only, without starting a download.
+    func refreshForFontList() {
+        refresh()
+        for font in AppleChineseFonts.all where !isUsable(font.family) && resolves(font.family) {
+            matched.insert(font.family)
+        }
+    }
+
     /// The family's state now.
     func state(of family: String) -> FontDownloadState {
         if isUsable(family) { return .onDevice }

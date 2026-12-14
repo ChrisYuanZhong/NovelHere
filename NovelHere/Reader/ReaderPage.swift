@@ -321,7 +321,7 @@ struct ReaderPage: View {
             }
         }
         .sheet(isPresented: $isShowingAppearance) {
-            ReaderAppearanceSheet(reader: reader)
+            ReaderAppearanceSheet(reader: reader, bookLanguage: reader.book?.metadata.language)
                 .withAppEnvironment(reader.app)
         }
         // The player reports the frame it covers, so the text the voice reads stays above it,

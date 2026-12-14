@@ -17,22 +17,18 @@ nonisolated struct InstalledFontFamily: Sendable, Hashable, Identifiable {
 
     var id: String { name }
 
-    /// The installed families that set Chinese text, by their shown names: those whose
-    /// regular face lists a Chinese language among the ones CoreText says it supports.
+    let languages: [String]
+
     /// Families of imported fonts (registered for the process, so iOS lists them too) are
     /// left out; the list has them apart. `matched`: Apple's families matched in this
     /// process, which `UIFont.familyNames` may still leave out (Heiti SC, seen in the iOS
     /// 27.2 simulator: its face resolves, its family is not listed). Off the main actor:
     /// every family is opened.
     @concurrent
-    static func chinese(excluding excluded: Set<String>, matched: Set<String> = []) async -> [InstalledFontFamily] {
+    static func available(excluding excluded: Set<String>, matched: Set<String> = []) async -> [InstalledFontFamily] {
         Set(UIFont.familyNames).union(matched)
             .filter { !excluded.contains($0) && !$0.hasPrefix(".") }
-            .compactMap { name -> InstalledFontFamily? in
-                guard let family = InstalledFontFamily(name: name), family.script != nil else { return nil }
-                return family
-            }
-            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+            .compactMap { InstalledFontFamily(name: $0) }
     }
 
     /// The family by `UIFont.familyName`; nil when the system has no such family (any more).
@@ -41,9 +37,14 @@ nonisolated struct InstalledFontFamily: Sendable, Hashable, Identifiable {
         guard face.familyName == name else { return nil }
         let font = CTFontCreateWithName(face.fontName as CFString, 17, nil)
         self.name = name
-        displayName = CTFontCopyLocalizedName(font, kCTFontFamilyNameKey, nil).map { $0 as String } ?? name
+        if (Bundle.main.preferredLocalizations.first ?? "en").hasPrefix("zh") {
+            displayName = AppleChineseFonts.appleFont(family: name)?.displayName
+                ?? CTFontCopyLocalizedName(font, kCTFontFamilyNameKey, nil).map { $0 as String } ?? name
+        } else {
+            displayName = name
+        }
         sampleFontName = face.fontName
-        let languages = CTFontCopySupportedLanguages(font) as? [String] ?? []
+        languages = CTFontCopySupportedLanguages(font) as? [String] ?? []
         script = AppleChineseFonts.font(family: name)?.script ?? Self.script(languages: languages)
     }
 
@@ -61,5 +62,41 @@ nonisolated struct InstalledFontFamily: Sendable, Hashable, Identifiable {
         let traditional = tags.contains(where: isTraditional)
         let simplified = tags.contains { $0 != "zh" && !isTraditional($0) }
         return simplified || !traditional ? .simplified : .traditional
+    }
+}
+
+/// A family is listed once. Chinese catalog families retain their script even
+/// when their Latin glyphs also qualify them for the English list.
+nonisolated struct FontLanguageOrder {
+    let app: String
+    let book: String?
+
+    init(app: String, book: String?) {
+        self.app = Self.code(app)
+        self.book = book.map(Self.code)
+    }
+
+    private static func code(_ tag: String) -> String {
+        Locale.Language(identifier: tag).languageCode?.identifier ?? "und"
+    }
+
+    func rank(_ tag: String) -> Int {
+        let language = Self.code(tag)
+        return language == app ? 0 : language == book ? 1 : 2
+    }
+
+    func group(script: AppleChineseFont.Script?, languages: [String]) -> String {
+        if let script { return script == .traditional ? "zh-Hant" : "zh-Hans" }
+        let codes = Set(languages.compactMap { $0.split(whereSeparator: { $0 == "-" || $0 == "_" }).first?.lowercased() })
+        // Japanese and Korean families commonly include a Latin alphabet too.
+        for code in ["ja", "ko"] where codes.contains(code) { return code }
+        // A Latin fallback alphabet should not hide a book's non-Latin fonts.
+        if let book, codes.contains(book), Locale.Language(identifier: book).script?.identifier != "Latn" {
+            return book
+        }
+        if codes.contains(app) { return app }
+        if let book, codes.contains(book) { return book }
+        if codes.contains("en") { return "en" }
+        return codes.sorted().first ?? "und"
     }
 }

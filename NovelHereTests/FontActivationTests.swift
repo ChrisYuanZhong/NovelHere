@@ -15,6 +15,29 @@ import os
 /// list read again when the fonts change.
 @MainActor
 struct FontActivationTests {
+    @Test func openingFontListFindsUnlistedLocalFace() {
+        let fonts = FontDownloader(familyNames: { [] }, resolves: { $0 == "Kaiti SC" }, memory: Memory().store)
+        fonts.refreshForFontList()
+        #expect(fonts.matchedFamilies.contains("Kaiti SC"))
+        #expect(fonts.isUsable("Kaiti SC"))
+        #expect(!fonts.isUsable("Songti SC"))
+    }
+
+    @Test func fontListOrdersAppThenBookThenRemainingLanguages() {
+        let order = FontLanguageOrder(app: "en-US", book: "zh-CN")
+        #expect(order.rank("en") == 0)
+        #expect(order.rank("zh-Hans") == 1)
+        #expect(order.rank("zh-Hant") == 1)
+        #expect(order.rank("ja") == 2)
+        #expect(order.group(script: .traditional, languages: ["en"]) == "zh-Hant")
+        #expect(order.group(script: nil, languages: ["en", "ja"]) == "ja")
+        #expect(order.group(script: nil, languages: []) == "und")
+        let chinese = FontLanguageOrder(app: "zh-Hans", book: "fr-FR")
+        #expect(chinese.group(script: nil, languages: ["en", "fr"]) == "fr")
+        #expect(FontLanguageOrder(app: "en", book: nil).rank("ja") == 2)
+        #expect(FontLanguageOrder(app: "en", book: "en-GB").rank("en") == 0)
+    }
+
     /// What CoreText would do for a family, scripted.
     nonisolated enum Script: Sendable, Equatable {
         /// The asset is on the device: a match with no download.
