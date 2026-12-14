@@ -32,9 +32,7 @@ import Testing
     /// of the app is “书在”; the support mail's subject ("NovelHere Support, version …") and
     /// the diagnostics file's name are not in the catalogs.
     static let allowed: Set<String> = [
-        "These work as soon as NovelHere is installed: say “Hey Siri” (or “Siri”) and the phrase. Each phrase must "
-            + "include Audiobook, NovelHere or 听书, which is Apple's rule for app shortcuts. To use other words, make "
-            + "your own shortcut in the Shortcuts app.",
+        "For book commands, say Audiobook or NovelHere. You can also use “Siri” instead of “Hey Siri” where supported, or create your own phrase in Shortcuts.",
     ]
 
     /// No zh-Hans value of the three catalogs, variations included, names NovelHere (in any

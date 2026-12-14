@@ -3011,6 +3011,16 @@
         }
       }
     },
+    "Continue" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续"
+          }
+        }
+      }
+    },
     "Continue Listening" : {
       "comment" : "Home Screen: the action on NovelHere's icon menu that plays the book listened to (the active listening), else the book read last (decisions 78, 91).",
       "localizations" : {
@@ -3424,6 +3434,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "当前位置"
+          }
+        }
+      }
+    },
+    "Current Book" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前书籍"
           }
         }
       }
@@ -4884,6 +4904,16 @@
         }
       }
     },
+    "For book commands, say Audiobook or NovelHere. You can also use “Siri” instead of “Hey Siri” where supported, or create your own phrase in Shortcuts." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要控制“书在”，请说“听书”、“书在”或“NovelHere”。在支持的设备上，也可以用“Siri”代替“嘿 Siri”。你还可以在“快捷指令”中自定义口令。"
+          }
+        }
+      }
+    },
     "For Chinese, Li-mu and Yu-shu, or a voice marked Enhanced or Premium, sound the most natural. New voices appear here when you come back." : {
       "localizations" : {
         "en" : {
@@ -5529,6 +5559,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“高级”中的“后续请求”是单次请求字符数（最多 4,096），请保持在服务自身的限制以内。你自己电脑上的服务器通常一次只生成一个回答，所以请将“同时请求数”保持为 1。"
+          }
+        }
+      }
+    },
+    "More phrases" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更多说法"
           }
         }
       }
@@ -8406,17 +8446,6 @@
         }
       }
     },
-    "Options: %@" : {
-      "comment" : "Siri Shortcuts page: the options a shortcut takes, as a list (“Faster, Slower … or 2×”).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "可选：%@"
-          }
-        }
-      }
-    },
     "Other Fonts…" : {
       "comment" : "Opens the system font picker for any installed font family.",
       "localizations" : {
@@ -8795,13 +8824,22 @@
         }
       }
     },
-    "Pauses listening. Say “Audiobook Continue” to go on." : {
-      "comment" : "Siri Shortcuts page: what Audiobook Pause does.",
+    "Pauses whatever is playing on this device, including music, podcasts or your book." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暂停收听。说“听书继续”即可接着听。"
+            "value" : "暂停本机正在播放的音频，包括音乐、播客或有声书。"
+          }
+        }
+      }
+    },
+    "Pauses your book in NovelHere. Audio from other apps keeps playing." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只暂停“书在”的朗读，不影响其他 App 播放音频。"
           }
         }
       }
@@ -9835,6 +9873,16 @@
         }
       }
     },
+    "Resumes the last audio you paused, in any app. No app name needed." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续播放上次暂停的音频，无论来自哪个 App，都不用说 App 名称。"
+          }
+        }
+      }
+    },
     "Review and Agree…" : {
       "comment" : "Button in Listen: opens the cloud-voice consent screen (configs exist, consent not given).",
       "localizations" : {
@@ -9885,6 +9933,26 @@
         }
       }
     },
+    "Siri Playback Controls" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri 播放控制"
+          }
+        }
+      }
+    },
+    "Starts or resumes your current book from where you left off, even if you last played audio in another app." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从上次停下的地方开始或继续朗读当前书籍，即使上次播放音频的是其他 App。"
+          }
+        }
+      }
+    },
     "STFangsong" : {
       "comment" : "Font list: Apple's downloadable Chinese font family, shown until it is on the device; then the font's own localized name shows (design-2 §5.3; check against CTFontCopyLocalizedName after a download).",
       "localizations" : {
@@ -9909,6 +9977,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "华文楷体"
+          }
+        }
+      }
+    },
+    "Stops listening after the length set in NovelHere, after 15, 30 or 60 minutes, or at the end of the chapter, or turns the timer off." : {
+      "comment" : "Description of Audiobook Sleep Timer in the Shortcuts app.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“书在”中设定的时长后、15、30 或 60 分钟后，或在本章结束时停止收听，也可以关闭定时。"
+          }
+        }
+      }
+    },
+    "Stops reading after the length below. You can also say a duration, stop at the end of the chapter or turn the timer off." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按下方设置的时长停止朗读。也可以指定时长、在本章结束时停止或取消定时。"
           }
         }
       }
@@ -11369,28 +11458,6 @@
         }
       }
     },
-    "Stops listening after the length below. Add a length or “end of chapter” to the phrase for another one." : {
-      "comment" : "Siri Shortcuts page: what Audiobook Sleep Timer does; the length slider is directly below.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在下方设定的时长后停止收听。在指令中加上时长或“本章结束后”可改用其他时长。"
-          }
-        }
-      }
-    },
-    "Stops listening after the length set in NovelHere, after 15, 30 or 60 minutes, or at the end of the chapter, or turns the timer off." : {
-      "comment" : "Description of Audiobook Sleep Timer in the Shortcuts app.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在“书在”中设定的时长后、15、30 或 60 分钟后，或在本章结束时停止收听，也可以关闭定时。"
-          }
-        }
-      }
-    },
     "Stops listening and leaves the lock screen's player. The place in the book is kept." : {
       "localizations" : {
         "en" : {
@@ -12834,17 +12901,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这类语音的语速可设为 0.25× 至 4×，由服务器负责变速。如果某个语速出错或听不出变化，请在“高级”中关闭“由服务器调整语速”，此语音会始终以 1× 朗读。"
-          }
-        }
-      }
-    },
-    "These work as soon as NovelHere is installed: say “Hey Siri” (or “Siri”) and the phrase. Each phrase must include Audiobook, NovelHere or 听书, which is Apple's rule for app shortcuts. To use other words, make your own shortcut in the Shortcuts app." : {
-      "comment" : "Siri Shortcuts page: the closing explanation under the Shortcuts button (requests-4 decision 24). No create buttons.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "安装“书在”后即可使用：说“嘿 Siri”（或“Siri”）再加上指令。每条指令都必须包含“听书”、“书在”、Audiobook 或 NovelHere，这是 Apple 对 App 快捷指令的规定。想用其他说法，可以在“快捷指令”App 中自建快捷指令。"
           }
         }
       }
@@ -15429,6 +15485,46 @@
         }
       }
     },
+    "“Hey Siri, %@ in Audiobook”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，在听书里%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, %@ in NovelHere”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，在书在里%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, %@ with Audiobook”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，让听书%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, %@ with NovelHere”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，让书在%@”"
+          }
+        }
+      }
+    },
     "“Hey Siri, Audiobook %@”" : {
       "comment" : "Siri Shortcuts page: what to say for one Audiobook Move option; %@ is the option's name as Siri hears it (“Last Paragraph” / “上一段”). zh: 听书 and the name with no space, the registered phrase “${applicationName}${move}”.",
       "localizations" : {
@@ -15440,8 +15536,17 @@
         }
       }
     },
+    "“Hey Siri, Audiobook Continue Listening”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书接着听”"
+          }
+        }
+      }
+    },
     "“Hey Siri, Audiobook Continue”" : {
-      "comment" : "Siri Shortcuts page: what to say. Must match a registered App Shortcut phrase in AppShortcuts.xcstrings.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -15451,19 +15556,27 @@
         }
       }
     },
-    "“Hey Siri, Audiobook Faster”" : {
-      "comment" : "Siri Shortcuts page: what to say (Speed with Faster).",
+    "“Hey Siri, Audiobook How Far Am I”" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“嘿 Siri，听书加快”"
+            "value" : "“嘿 Siri，听书听到哪了”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Audiobook Pause Reading”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书停一下”"
           }
         }
       }
     },
     "“Hey Siri, Audiobook Pause”" : {
-      "comment" : "Siri Shortcuts page: what to say.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -15473,8 +15586,77 @@
         }
       }
     },
+    "“Hey Siri, Audiobook Play”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书播放”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Audiobook Read %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，让听书%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Audiobook Read With %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书换成%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Audiobook Resume”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书继续播放”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Audiobook Set a Sleep Timer”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书睡眠定时”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Audiobook Set Sleep Timer to %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书定时%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Audiobook Sleep Timer %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书睡眠定时%@”"
+          }
+        }
+      }
+    },
     "“Hey Siri, Audiobook Sleep Timer”" : {
-      "comment" : "Siri Shortcuts page: what to say (the stored length).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -15484,24 +15666,392 @@
         }
       }
     },
-    "“Hey Siri, Audiobook Use On-device Voice”" : {
-      "comment" : "Siri Shortcuts page: what to say (Switch Voice with the on-device voice).",
+    "“Hey Siri, Audiobook Status”" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“嘿 Siri，听书用本地语音”"
+            "value" : "“嘿 Siri，听书进度”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Audiobook Stop at %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书%@停止”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Audiobook Switch to %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书切换到%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Audiobook Use %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书用%@”"
           }
         }
       }
     },
     "“Hey Siri, Audiobook Where Am I”" : {
-      "comment" : "Siri Shortcuts page: what to say.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "“嘿 Siri，听书读到哪了”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Continue Audiobook”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，继续听书”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Continue NovelHere”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，继续书在”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Continue”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，继续”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Make Audiobook %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书语速%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Make NovelHere %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在语速%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Continue Listening”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在接着听”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Continue”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在继续”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere How Far Am I”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在听到哪了”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Pause Reading”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在停一下”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Pause”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在暂停”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Play”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在播放”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Read %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，让书在%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Read With %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在换成%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Resume”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在继续播放”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Set a Sleep Timer”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在睡眠定时”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Set Sleep Timer to %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在定时%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Sleep Timer %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在睡眠定时%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Sleep Timer”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在定时关闭”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Status”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在进度”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Stop at %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在%@停止”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Switch to %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在切换到%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Use %@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在用%@”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, NovelHere Where Am I”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在读到哪了”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Pause Audiobook”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，暂停听书”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Pause NovelHere”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，暂停书在”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Pause playback”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，暂停播放”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Pause”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，暂停”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Play”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，播放”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Resume Audiobook”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，继续播放听书”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Resume NovelHere”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，继续播放书在”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Resume”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，继续播放”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Where Am I in Audiobook”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书读到哪里了”"
+          }
+        }
+      }
+    },
+    "“Hey Siri, Where Am I in NovelHere”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，书在读到哪里了”"
           }
         }
       }

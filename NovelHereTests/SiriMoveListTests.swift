@@ -25,7 +25,10 @@ struct SiriMoveListTests {
         #expect(options.sorted { $0.rawValue < $1.rawValue } == NavigateOption.allCases.sorted { $0.rawValue < $1.rawValue })
         #expect(Set(options).count == options.count)
         for option in NavigateOption.allCases {
-            let phrase = SiriShortcutsView.phrase(option)
+            let phrases = SiriShortcutsView.moves(SiriShortcutsView.title(option))
+            #expect(phrases.count == 6)
+            #expect(phrases[1].key == "“Hey Siri, NovelHere %@”")
+            let phrase = phrases[0]
             #expect(phrase.key == "“Hey Siri, Audiobook %@”")
             let title = NavigateOption.caseDisplayRepresentations[option]?.title.key ?? ""
             #expect(!title.isEmpty)

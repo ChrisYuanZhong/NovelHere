@@ -11,7 +11,7 @@ import SwiftUI
 /// Audiobook Move has a section of its own (requests-9): every option is a sub-item with its
 /// phrase, the steps first (Go Back, Go Forward, Siri's step; Jump Back, Jump Forward,
 /// Siri's step), then the fixed moves. A sub-item's phrase is built from the option's title,
-/// the words Siri indexes after the app name (`phrase(_:)`), so the page cannot show a
+/// the words Siri indexes after the app name (`moves(_:)`), so the page cannot show a
 /// phrase Siri does not know.
 struct SiriShortcutsView: View {
     @Environment(AppModel.self) private var model
@@ -19,15 +19,25 @@ struct SiriShortcutsView: View {
     var body: some View {
         let steps = model.settings.steps
         Form {
-            Section {
+            Section("Siri Playback Controls") {
+                SiriActionRow(
+                    name: "Continue", systemImage: "play.fill",
+                    detail: "Resumes the last audio you paused, in any app. No app name needed.",
+                    phrases: ["“Hey Siri, Continue”", "“Hey Siri, Resume”", "“Hey Siri, Play”"])
+                SiriActionRow(
+                    name: "Pause", systemImage: "pause.fill",
+                    detail: "Pauses whatever is playing on this device, including music, podcasts or your book.",
+                    phrases: ["“Hey Siri, Pause”", "“Hey Siri, Pause playback”"])
+            }
+            Section("Current Book") {
                 SiriActionRow(
                     name: "Audiobook Continue", systemImage: "play.fill",
-                    detail: "Continues the book you're listening to, or else reads aloud from where you last read.",
-                    phrase: "“Hey Siri, Audiobook Continue”")
+                    detail: "Starts or resumes your current book from where you left off, even if you last played audio in another app.",
+                    phrases: Self.resume)
                 SiriActionRow(
                     name: "Audiobook Pause", systemImage: "pause.fill",
-                    detail: "Pauses listening. Say “Audiobook Continue” to go on.",
-                    phrase: "“Hey Siri, Audiobook Pause”")
+                    detail: "Pauses your book in NovelHere. Audio from other apps keeps playing.",
+                    phrases: Self.pause)
             }
             Section {
                 SiriActionRow(
@@ -38,7 +48,7 @@ struct SiriShortcutsView: View {
                 ForEach(Self.moveItems, id: \.self) { item in
                     switch item {
                     case .option(let option):
-                        SiriMoveRow(name: Self.title(option), phrase: Self.phrase(option))
+                        SiriOptionRow(name: Self.title(option), phrases: Self.moves(Self.title(option)))
                     case .siriStep(let slot):
                         SiriSubItem {
                             StepSummaryRow(
@@ -58,30 +68,35 @@ struct SiriShortcutsView: View {
             Section {
                 SiriActionRow(
                     name: "Audiobook Sleep Timer", systemImage: "moon.zzz",
-                    detail: "Stops listening after the length below. Add a length or “end of chapter” to the phrase for another one.",
-                    phrase: "“Hey Siri, Audiobook Sleep Timer”")
+                    detail: "Stops reading after the length below. You can also say a duration, stop at the end of the chapter or turn the timer off.",
+                    phrases: Self.timer)
                 SiriSleepTimerLengthRow()
+                Self.options(SleepTimerOption.allCases, SleepTimerOption.caseDisplayRepresentations, Self.timers)
+            }
+            Section {
                 SiriActionRow(
                     name: "Audiobook Speed", systemImage: "gauge.with.dots.needle.50percent",
-                    detail: "Reads faster or slower, at normal speed, or at a speed from 0.5× to 2×.",
-                    options: Self.options(SpeedOption.allCases, SpeedOption.caseDisplayRepresentations),
-                    phrase: "“Hey Siri, Audiobook Faster”")
+                    detail: "Reads faster or slower, at normal speed, or at a speed from 0.5× to 2×.")
+                Self.options(SpeedOption.allCases, SpeedOption.caseDisplayRepresentations, Self.speeds)
+            }
+            Section {
                 SiriActionRow(
                     name: "Audiobook Where Am I", systemImage: "book.pages",
                     detail: "Tells you the book and chapter, how far you are, and the time left in the chapter.",
-                    phrase: "“Hey Siri, Audiobook Where Am I”")
+                    phrases: Self.status)
+            }
+            Section {
                 SiriActionRow(
                     name: "Audiobook Switch Voice", systemImage: "person.wave.2",
-                    detail: "Reads with the primary or the next server voice, the on-device voice, or chooses automatically.",
-                    options: Self.options(VoiceOption.allCases, VoiceOption.caseDisplayRepresentations),
-                    phrase: "“Hey Siri, Audiobook Use On-device Voice”")
+                    detail: "Reads with the primary or the next server voice, the on-device voice, or chooses automatically.")
+                Self.options(VoiceOption.allCases, VoiceOption.caseDisplayRepresentations, Self.voices)
             }
             Section {
                 ShortcutsLink()
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
             } footer: {
-                Text("These work as soon as NovelHere is installed: say “Hey Siri” (or “Siri”) and the phrase. Each phrase must include Audiobook, NovelHere or 听书, which is Apple's rule for app shortcuts. To use other words, make your own shortcut in the Shortcuts app.")
+                Text("For book commands, say Audiobook or NovelHere. You can also use “Siri” instead of “Hey Siri” where supported, or create your own phrase in Shortcuts.")
             }
         }
         .readableWidth()
@@ -108,15 +123,6 @@ struct SiriShortcutsView: View {
         NavigateOption.caseDisplayRepresentations[option].map { String(localized: $0.title) } ?? option.rawValue
     }
 
-    /// What to say for one option: "Hey Siri" and the phrase the system indexes,
-    /// "\(.applicationName) \(\.$move)" with the option's title (zh "${applicationName}${move}":
-    /// 听书 and the title, with no space).
-    static func phrase(_ option: NavigateOption) -> LocalizedStringResource {
-        LocalizedStringResource(
-            "“Hey Siri, Audiobook \(title(option))”",
-            comment: "Siri Shortcuts page: what to say for one Audiobook Move option; %@ is the option's name as Siri hears it (“Last Paragraph” / “上一段”). zh: 听书 and the name with no space, the registered phrase “${applicationName}${move}”.")
-    }
-
     /// VoiceOver's name for the row of Siri's step under a pair.
     static func siriStepLabel(_ slot: StepSlot) -> LocalizedStringResource {
         switch slot {
@@ -129,26 +135,132 @@ struct SiriShortcutsView: View {
         }
     }
 
-    /// An option list as the app's language writes it: "Faster, Slower, … or 2×", by the
-    /// options' titles, which are the words Siri hears.
     private static func options<Option: Hashable>(
-        _ all: [Option], _ representations: [Option: DisplayRepresentation]
-    ) -> String {
-        all.compactMap { option in
-            representations[option].map { String(localized: $0.title) }
+        _ all: [Option], _ representations: [Option: DisplayRepresentation],
+        _ phrases: @escaping (String) -> [LocalizedStringResource]
+    ) -> some View {
+        ForEach(all, id: \.self) { option in
+            if let representation = representations[option] {
+                let title = String(localized: representation.title)
+                SiriOptionRow(name: title, phrases: phrases(title))
+            }
         }
-        .formatted(.list(type: .or))
+    }
+
+    // Keep each pair together. The first pair stays visible when alternatives are collapsed.
+    private static let resume: [LocalizedStringResource] = [
+        "“Hey Siri, Audiobook Continue”",
+        "“Hey Siri, NovelHere Continue”",
+        "“Hey Siri, Continue Audiobook”",
+        "“Hey Siri, Continue NovelHere”",
+        "“Hey Siri, Audiobook Resume”",
+        "“Hey Siri, NovelHere Resume”",
+        "“Hey Siri, Resume Audiobook”",
+        "“Hey Siri, Resume NovelHere”",
+        "“Hey Siri, Audiobook Play”",
+        "“Hey Siri, NovelHere Play”",
+        "“Hey Siri, Audiobook Continue Listening”",
+        "“Hey Siri, NovelHere Continue Listening”",
+    ]
+
+    private static let pause: [LocalizedStringResource] = [
+        "“Hey Siri, Audiobook Pause”",
+        "“Hey Siri, NovelHere Pause”",
+        "“Hey Siri, Pause Audiobook”",
+        "“Hey Siri, Pause NovelHere”",
+        "“Hey Siri, Audiobook Pause Reading”",
+        "“Hey Siri, NovelHere Pause Reading”",
+    ]
+
+    static func moves(_ option: String) -> [LocalizedStringResource] {
+        [
+            "“Hey Siri, Audiobook \(option)”",
+            "“Hey Siri, NovelHere \(option)”",
+            "“Hey Siri, \(option) in Audiobook”",
+            "“Hey Siri, \(option) in NovelHere”",
+            "“Hey Siri, \(option) with Audiobook”",
+            "“Hey Siri, \(option) with NovelHere”",
+        ]
+    }
+
+    private static let timer: [LocalizedStringResource] = [
+        "“Hey Siri, Audiobook Sleep Timer”",
+        "“Hey Siri, NovelHere Sleep Timer”",
+        "“Hey Siri, Audiobook Set a Sleep Timer”",
+        "“Hey Siri, NovelHere Set a Sleep Timer”",
+    ]
+
+    private static func timers(_ option: String) -> [LocalizedStringResource] {
+        [
+            "“Hey Siri, Audiobook Sleep Timer \(option)”",
+            "“Hey Siri, NovelHere Sleep Timer \(option)”",
+            "“Hey Siri, Audiobook \(option)”",
+            "“Hey Siri, NovelHere \(option)”",
+            "“Hey Siri, Audiobook Stop at \(option)”",
+            "“Hey Siri, NovelHere Stop at \(option)”",
+            "“Hey Siri, Audiobook Set Sleep Timer to \(option)”",
+            "“Hey Siri, NovelHere Set Sleep Timer to \(option)”",
+        ]
+    }
+
+    private static func speeds(_ option: String) -> [LocalizedStringResource] {
+        [
+            "“Hey Siri, Audiobook \(option)”",
+            "“Hey Siri, NovelHere \(option)”",
+            "“Hey Siri, Audiobook Read \(option)”",
+            "“Hey Siri, NovelHere Read \(option)”",
+            "“Hey Siri, Make Audiobook \(option)”",
+            "“Hey Siri, Make NovelHere \(option)”",
+        ]
+    }
+
+    private static let status: [LocalizedStringResource] = [
+        "“Hey Siri, Audiobook Where Am I”",
+        "“Hey Siri, NovelHere Where Am I”",
+        "“Hey Siri, Audiobook Status”",
+        "“Hey Siri, NovelHere Status”",
+        "“Hey Siri, Where Am I in Audiobook”",
+        "“Hey Siri, Where Am I in NovelHere”",
+        "“Hey Siri, Audiobook How Far Am I”",
+        "“Hey Siri, NovelHere How Far Am I”",
+    ]
+
+    private static func voices(_ option: String) -> [LocalizedStringResource] {
+        [
+            "“Hey Siri, Audiobook Use \(option)”",
+            "“Hey Siri, NovelHere Use \(option)”",
+            "“Hey Siri, Audiobook Switch to \(option)”",
+            "“Hey Siri, NovelHere Switch to \(option)”",
+            "“Hey Siri, Audiobook Read With \(option)”",
+            "“Hey Siri, NovelHere Read With \(option)”",
+        ]
     }
 }
 
-/// One App Shortcut: its name, what it does, the options it takes, and what to say (Move's
-/// phrases are on its sub-items).
+private struct SiriPhrases: View {
+    let phrases: [LocalizedStringResource]
+
+    var body: some View {
+        let visible = phrases.count <= 3 ? phrases.count : 2
+        ForEach(0..<visible, id: \.self) { index in
+            Text(phrases[index])
+        }
+        if phrases.count > visible {
+            DisclosureGroup("More phrases") {
+                ForEach(visible..<phrases.count, id: \.self) { index in
+                    Text(phrases[index])
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+}
+
 private struct SiriActionRow: View {
     let name: LocalizedStringResource
     let systemImage: String
     let detail: LocalizedStringResource
-    var options: String?
-    var phrase: LocalizedStringResource?
+    var phrases: [LocalizedStringResource] = []
 
     /// The icon column's width, as wide as a settings row's icon, so the names line up.
     @ScaledMetric(relativeTo: .headline) private var iconWidth = SiriSubItemMetrics.iconWidth
@@ -171,20 +283,13 @@ private struct SiriActionRow: View {
                 Text(detail)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                if let options {
-                    Text("Options: \(options)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                if let phrase {
-                    Text(phrase)
-                        .font(.subheadline.weight(.medium))
-                }
+                SiriPhrases(phrases: phrases)
+                    .font(.subheadline.weight(.medium))
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
         .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -213,23 +318,22 @@ private struct SiriSubItem<Content: View>: View {
     }
 }
 
-/// One Audiobook Move option: its name, then its phrase in quotes, one size smaller than an
-/// action's row and with no icon. VoiceOver reads both as one element.
-private struct SiriMoveRow: View {
+/// An option and its spoken phrases, indented below the action.
+private struct SiriOptionRow: View {
     let name: String
-    let phrase: LocalizedStringResource
+    let phrases: [LocalizedStringResource]
 
     var body: some View {
         SiriSubItem {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: name)
                     .font(.subheadline.weight(.semibold))
-                Text(phrase)
+                SiriPhrases(phrases: phrases)
                     .font(.subheadline)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 2)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .contain)
         }
     }
 }
