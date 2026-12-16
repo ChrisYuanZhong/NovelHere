@@ -156,7 +156,7 @@ import TTSPlanning
     }
 
     @Test func anItemThatStartsMarksItsPiecePlayed() async throws {
-        let harness = Harness(preferences: ListeningPreferences(behind: .keepAll))
+        let harness = Harness()
         let records = await harness.store(chapter: 0, [0..<3, 3..<6])
         await harness.start()
         _ = try await harness.openAndPlay()

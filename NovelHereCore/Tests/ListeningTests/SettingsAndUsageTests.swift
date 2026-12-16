@@ -32,7 +32,6 @@ import TTSPlanning
         #expect(preferences.localVoiceGrace == .never)
         // When You Play or Jump (decision 84) is its own setting: 10 s until it is set.
         #expect(preferences.playStartGrace == .seconds10)
-        #expect(preferences.behind == .keepAll)
         // Each setting is observed on its own: they arrive in any order.
         let seen = await ConfigListTests.next(of: &values) {
             $0.onDeviceSpeed == 1.5 && $0.localVoiceGrace == .never && $0.buffer == buffer && !$0.downloadsOnWiFiOnly

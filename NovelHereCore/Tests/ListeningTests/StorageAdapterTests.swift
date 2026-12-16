@@ -74,7 +74,7 @@ import TTSPlanning
         #expect(await pieces.record(of: id)?.state == .unusable)
         #expect(await pieces.record(of: UUID()) == nil)
         await #expect(throws: PieceReadError.removed) { _ = try await pieces.bytes(for: id) }
-        await pieces.markPlayed([UUID()], behind: .keepAll)
+        await pieces.markPlayed([UUID()])
 
         try await StoreAudioRemover(store: stores.audio).removeAudio(ofBook: "book")
         #expect(await pieces.record(of: id) == nil)

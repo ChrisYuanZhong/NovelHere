@@ -4,7 +4,7 @@ import ListeningContracts
 import TTSPlanning
 
 /// The stored pieces as playback reads them. Implemented in the facade over `AudioStore`
-/// (`bytes(for:)`, `record(of:)`, `markPlayed(_:behind:)`) and by fakes in tests; called by
+/// (`bytes(for:)`, `record(of:)`, `markPlayed(_:)`) and by fakes in tests; called by
 /// the coordinator only.
 ///
 /// Invariants: as `AudioStore`'s. `bytes(for:)` serves a piece whose response is still
@@ -15,8 +15,8 @@ public protocol PieceAudioSource: Sendable {
     /// The row, for what `StoredPiece` does not carry: `speechStart`, `speechEnd` and
     /// `speechLevelDBFS`. Nil when there is no such row.
     func record(of pieceID: UUID) async -> PieceRecord?
-    /// The pieces were heard now; with `behind` `.keepAll` they are pinned as well.
-    func markPlayed(_ pieceIDs: [UUID], behind: BufferSettings.Behind) async
+    /// The pieces were heard now.
+    func markPlayed(_ pieceIDs: [UUID]) async
 }
 
 /// A listening position as stored (PLAN 4.1: position plus the chapter's text hash).

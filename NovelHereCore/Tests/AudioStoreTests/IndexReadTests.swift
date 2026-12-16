@@ -98,14 +98,14 @@ struct IndexReadTests {
     }
 
     /// A settled piece is read back without its sentences, and keeps what the row has of its
-    /// own: pinned, last played, and the chapter a re-import moved it to while it arrived.
+    /// own: last played, and the chapter a re-import moved it to while it arrived.
     @Test func settlingReadsBackTheRowsOwnColumnsOnly() async throws {
         let store = fixture.store()
         let sentences = makeSentences(4)
         let planned = plannedPiece(sentences, 0..<2)
         let sink = try await store.openSink(for: planned)
         try await sink.append(audio(1_440))
-        try await store.markPlayed([planned.id], behind: .keepAll)
+        try await store.markPlayed([planned.id])
         let played = fixture.dates.now()
         // A re-import moves the row to chapter 3 behind the store's back.
         var moved = try #require(fixture.index.row(planned.id))
@@ -119,7 +119,6 @@ struct IndexReadTests {
         }
 
         #expect(calls == ["index.update", "index.summariesByID"])
-        #expect(stored?.isPinned == true)
         #expect(stored?.lastPlayed == played)
         #expect(stored?.chapterIndex == 3)
         #expect(stored?.sentences == planned.sentences)

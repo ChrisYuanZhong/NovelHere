@@ -153,8 +153,6 @@ public struct ListeningPreferences: Sendable, Equatable {
     public var steps: StepSettings
     /// Short Sentences (decision 92): the sentences and paragraphs steps back pass over.
     public var shortUnits: ShortUnitSkipping
-    /// "向后保留": with `.keepAll` what was heard is pinned (`PieceAudioSource.markPlayed`).
-    public var behind: BufferSettings.Behind
     /// "暂停后保持就绪" (PLAN 7, default 20 s): the grace window after a pause.
     public var keepReadySeconds: TimeInterval
     /// Play First / 优先播放 (requests-6 decision 51): the order of Current, Short-term
@@ -182,7 +180,7 @@ public struct ListeningPreferences: Sendable, Equatable {
         fallsBackToOnDeviceVoice: Bool = true, speeds: VoiceSpeeds = VoiceSpeeds(), localVoiceID: String? = nil,
         speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = false, steps: StepSettings = StepSettings(),
         shortUnits: ShortUnitSkipping = .default,
-        behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20,
+        keepReadySeconds: TimeInterval = 20,
         playFirstOrder: PlayFirstOrder = .default, resumesAfterBriefInterruptions: Bool = false,
         showsSentenceLyrics: Bool = true, lyricLineWidth: Int = LyricLines.defaultWidth,
         sleepTimerCountsListeningOnly: Bool = false
@@ -196,7 +194,6 @@ public struct ListeningPreferences: Sendable, Equatable {
         self.skipsFrontMatter = skipsFrontMatter
         self.steps = steps
         self.shortUnits = shortUnits
-        self.behind = behind
         self.keepReadySeconds = keepReadySeconds
         self.playFirstOrder = playFirstOrder
         self.resumesAfterBriefInterruptions = resumesAfterBriefInterruptions

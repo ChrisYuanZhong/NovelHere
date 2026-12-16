@@ -7,8 +7,8 @@ import Testing
 import TTSPlanning
 @testable import Listening
 
-/// Settings → Storage (design-3 §7.6): all of NovelHere's audio by kind, and Delete… of kept
-/// or other stored audio, which never touches what a download holds, each book's resume
+/// Settings → Storage (design-3 §7.6): all of NovelHere's audio by kind, and Delete… of either
+/// buffer, which never touches what a download holds, each book's resume
 /// reserve or the playing book's wanted ahead window.
 @MainActor
 @Suite(.serialized)
@@ -48,35 +48,35 @@ struct StorageSummaryTests {
         let summary = await rig.services.storageSummary()
         #expect(summary.downloadCount == 2)
         #expect(summary.downloads.byteCount == total(heldPieces))
-        #expect(summary.other.byteCount == total(rows.filter { other.contains($0.id) }))
-        #expect(summary.kept == .zero)
+        #expect(summary.ahead.byteCount == total(rows.filter { other.contains($0.id) }))
+        #expect(summary.behind == .zero)
         #expect(summary.byteCount == total(rows))
         #expect(summary.freeBytes == rig.freeSpace.availableForImportantUsage())
     }
 
-    @Test func deletingOtherAudioKeepsEveryDownload() async throws {
+    @Test func deletingBufferAheadKeepsEveryDownload() async throws {
         let (rig, book, held, other) = try await ready()
         defer { rig.removeFiles() }
         let before = Set(try await rig.heldPieces(held).map(\.id))
         #expect(!other.isEmpty)
 
-        try await rig.services.deleteStoredAudio(.other)
+        try await rig.services.deleteStoredAudio(.ahead)
         let left = Set(try rig.pieceRows(bookID: book.id).filter { $0.state == .complete }.map(\.id))
         #expect(left.isDisjoint(with: other))
         #expect(Set(try await rig.heldPieces(held).map(\.id)) == before)
-        #expect(await rig.services.storageSummary().other == .zero)
+        #expect(await rig.services.storageSummary().ahead == .zero)
         // Downloads are deleted from the list, never here.
         try await rig.services.deleteStoredAudio(.downloads)
         #expect(Set(try await rig.heldPieces(held).map(\.id)) == before)
     }
 
-    @Test func deletingKeptAudioSparesTheResumeReserveAndUnpinsIt() async throws {
+    @Test func deletingHistorySparesTheResumeReserve() async throws {
         let (rig, book, held, other) = try await ready()
         defer { rig.removeFiles() }
         let before = Set(try await rig.heldPieces(held).map(\.id))
-        // Keep Everything pinned the other audio; the book is resumed in chapter 5, so the
+        // Playback marked the other audio; the book is resumed in chapter 5, so the
         // audio of chapter 4 is behind the position and that of chapter 5 is its reserve.
-        try await rig.services.audioStore.setPinned(true, ids: Array(other))
+        try await rig.services.audioStore.markPlayed(Array(other))
         var buffer = rig.services.pushedSettings?.buffer ?? ListeningSettings.buffer.defaultValue
         buffer.aheadMinutes = 1
         try await rig.services.update(ListeningSettings.buffer, to: buffer)
@@ -84,20 +84,19 @@ struct StorageSummaryTests {
         try await rig.database.positions.save(
             TextPosition(chapterIndex: 5, utf16Offset: 0), kind: .listening, bookID: book.id,
             chapterTextHash: chapter.textHash)
-        #expect(await rig.services.storageSummary().kept.pieceCount == other.count)
+        #expect(await rig.services.storageSummary().behind.pieceCount == other.count)
 
         let pieces = try await rig.services.audioStore.retentionPieces()
         let reserved = await rig.services.reservedPieces(pieces).intersection(other)
         #expect(!reserved.isEmpty)
         #expect(reserved.count < other.count)
 
-        try await rig.services.deleteStoredAudio(.kept)
+        try await rig.services.deleteStoredAudio(.behind)
         let rows = try rig.pieceRows(bookID: book.id).filter { $0.state == .complete }
         let left = Set(rows.map(\.id))
         #expect(left.intersection(other) == reserved)
-        // What stays is ordinary audio now.
-        #expect(rows.filter { reserved.contains($0.id) }.allSatisfy { !$0.isPinned })
+        #expect(rows.filter { reserved.contains($0.id) }.allSatisfy { $0.lastPlayed != nil })
         #expect(Set(try await rig.heldPieces(held).map(\.id)) == before)
-        #expect(await rig.services.storageSummary().kept == .zero)
+        #expect(await rig.services.storageSummary().behind.pieceCount == reserved.count)
     }
 }

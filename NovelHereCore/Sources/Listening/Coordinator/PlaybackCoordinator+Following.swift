@@ -79,7 +79,7 @@ extension PlaybackCoordinator {
             if lastAudibleWasLocal { record(.cloudVoiceResumed) }
             lastAudibleWasLocal = false
             lastCloudLevel = CloudLevel(pieceID: run.pieceID, levelDBFS: run.speechLevelDBFS)
-            await dependencies.pieces.markPlayed([run.pieceID], behind: preferences.behind)
+            await dependencies.pieces.markPlayed([run.pieceID])
         case .local(let item):
             if !lastAudibleWasLocal { record(.localVoiceStarted) }
             lastAudibleWasLocal = true

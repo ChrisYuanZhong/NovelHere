@@ -7,16 +7,15 @@ import Foundation
 public enum StoredAudioKind: String, Sendable, Hashable, Codable, CaseIterable {
     /// Held by any download (`DownloadHold`). Deleted one download at a time, in the list.
     case downloads
-    /// Pinned by Keep Everything and held by no download. Exempt from the size cap, so it
-    /// grows without limit.
-    case kept
-    /// Everything else: the short-term ahead buffer and the audio Keep Behind keeps.
-    case other
+    /// Buffered audio that hasn't played yet.
+    case ahead
+    /// Listening history, regardless of the Keep Behind setting.
+    case behind
 
     /// The kind of `piece`, given whether a download holds it.
     public static func of(_ piece: StoredPiece, isHeld: Bool) -> StoredAudioKind {
         if isHeld { return .downloads }
-        return piece.isPinned ? .kept : .other
+        return piece.lastPlayed == nil ? .ahead : .behind
     }
 }
 
@@ -42,22 +41,15 @@ public struct StoredAudioTotal: Sendable, Hashable {
     }
 }
 
-/// What a confirmed Delete… of kept or other stored audio does (design-3 §7.6). Holds are
-/// always respected: held audio is never of these kinds. Each book's resume reserve and the
-/// playing book's wanted ahead window (`BufferPolicy.reservedPieces`) stay; a kept piece
-/// that stays loses its pin, so it becomes ordinary audio under retention.
+/// Deleting either buffer leaves downloads and playback reserves intact.
 public struct StorageRelease: Sendable, Hashable {
-    /// Removed at once, in the order of the pieces given.
     public var remove: [StoredPiece.ID]
-    /// Stay stored and lose their Keep Everything pin (kept pieces inside a reserve).
-    public var unpin: [StoredPiece.ID]
 
-    public init(remove: [StoredPiece.ID] = [], unpin: [StoredPiece.ID] = []) {
+    public init(remove: [StoredPiece.ID] = []) {
         self.remove = remove
-        self.unpin = unpin
     }
 
-    /// For `.kept` and `.other`. `.downloads` removes nothing here: each download is
+    /// For `.ahead` and `.behind`. `.downloads` removes nothing here: each download is
     /// deleted from the Downloads list (`DownloadRelease`).
     public static func removable(
         kind: StoredAudioKind, pieces: [StoredPiece], holds: [DownloadHold], reserved: Set<StoredPiece.ID>
@@ -66,11 +58,7 @@ public struct StorageRelease: Sendable, Hashable {
         let held = DownloadHold.heldIDs(of: pieces, by: holds)
         var release = StorageRelease()
         for piece in pieces where StoredAudioKind.of(piece, isHeld: held.contains(piece.id)) == kind {
-            if reserved.contains(piece.id) {
-                if kind == .kept { release.unpin.append(piece.id) }
-            } else {
-                release.remove.append(piece.id)
-            }
+            if !reserved.contains(piece.id) { release.remove.append(piece.id) }
         }
         return release
     }

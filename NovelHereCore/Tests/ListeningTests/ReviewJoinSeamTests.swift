@@ -261,7 +261,7 @@ final class SeamPieces: PieceAudioSource {
     }
 
     func record(of pieceID: UUID) async -> PieceRecord? { records[pieceID] }
-    func markPlayed(_ pieceIDs: [UUID], behind: BufferSettings.Behind) async {}
+    func markPlayed(_ pieceIDs: [UUID]) async {}
 }
 
 final class SeamPositions: ListeningPositionStore {

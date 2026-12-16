@@ -96,7 +96,7 @@ extension ListeningSettingsValues {
             localVoiceID: localVoiceID, speaksChapterTitles: speaksChapterTitles, skipsFrontMatter: skipsFrontMatter,
             steps: steps,
             shortUnits: ShortUnitSkipping(shorterThan: shortUnitSeconds, limit: shortUnitLimitSeconds),
-            behind: buffer.behind, playFirstOrder: playFirstOrder,
+            playFirstOrder: playFirstOrder,
             resumesAfterBriefInterruptions: resumesAfterBriefInterruptions, showsSentenceLyrics: showsSentenceLyrics,
             lyricLineWidth: lyricLineWidth, sleepTimerCountsListeningOnly: sleepTimerCountsListeningOnly)
     }

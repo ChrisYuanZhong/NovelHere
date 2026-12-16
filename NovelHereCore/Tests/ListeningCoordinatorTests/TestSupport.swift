@@ -207,7 +207,7 @@ final class FakePieces: PieceAudioSource {
 
     func record(of pieceID: UUID) async -> PieceRecord? { state.withLock { $0.records[pieceID] } }
 
-    func markPlayed(_ pieceIDs: [UUID], behind: BufferSettings.Behind) async { state.withLock { $0.played.append(pieceIDs) } }
+    func markPlayed(_ pieceIDs: [UUID]) async { state.withLock { $0.played.append(pieceIDs) } }
 
     func add(_ record: PieceRecord, bytes: Data = Data()) {
         state.withLock {

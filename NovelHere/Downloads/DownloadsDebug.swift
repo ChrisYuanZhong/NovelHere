@@ -101,8 +101,8 @@
             let bytes = records.reduce(Int64(0)) { $0 + $1.byteCount }
             return StorageSummary(
                 downloads: StoredAudioTotal(pieceCount: records.count * 100, byteCount: bytes, seconds: 0),
-                kept: StoredAudioTotal(pieceCount: 40, byteCount: 300_000_000, seconds: 50_000),
-                other: StoredAudioTotal(pieceCount: 12, byteCount: 24_000_000, seconds: 4_000),
+                behind: StoredAudioTotal(pieceCount: 40, byteCount: 300_000_000, seconds: 50_000),
+                ahead: StoredAudioTotal(pieceCount: 12, byteCount: 24_000_000, seconds: 4_000),
                 downloadCount: records.count, freeBytes: 41_200_000_000)
         }
 

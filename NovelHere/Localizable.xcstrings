@@ -3591,24 +3591,24 @@
         }
       }
     },
-    "Delete %@ of kept audio? Downloads and the audio you're about to hear stay." : {
-      "comment" : "Settings → Storage: confirmation of Delete… for Kept Audio, with its size.",
+    "Delete %@ from Keep Behind? Downloads and the audio you're about to hear stay." : {
+      "comment" : "Settings → Storage: confirmation of Delete… for Keep Behind, with its size.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除 %@ 保留的音频？离线下载和即将收听的音频不受影响。"
+            "value" : "从“向后保留”中删除 %@ 音频？离线下载和即将收听的音频不受影响。"
           }
         }
       }
     },
-    "Delete %@ of other stored audio? Downloads and the audio you're about to hear stay." : {
-      "comment" : "Settings → Storage: confirmation of Delete… for Other Stored Audio, with its size.",
+    "Delete %@ from Buffer Ahead? Downloads and the audio you're about to hear stay." : {
+      "comment" : "Settings → Storage: confirmation of Delete… for Buffer Ahead, with its size.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除 %@ 其他已存储的音频？离线下载和即将收听的音频不受影响。"
+            "value" : "从“向前缓冲”中删除 %@ 音频？离线下载和即将收听的音频不受影响。"
           }
         }
       }
@@ -3712,24 +3712,24 @@
         }
       }
     },
-    "Delete Kept Audio…" : {
-      "comment" : "Settings → Storage: VoiceOver and Voice Control name of the Delete… button of Kept Audio.",
+    "Delete Keep Behind…" : {
+      "comment" : "Settings → Storage: VoiceOver and Voice Control name of the Delete… button of Keep Behind.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除保留的音频…"
+            "value" : "删除向后保留的音频…"
           }
         }
       }
     },
-    "Delete Other Stored Audio…" : {
-      "comment" : "Settings → Storage: VoiceOver and Voice Control name of the Delete… button of Other Stored Audio.",
+    "Delete Buffer Ahead…" : {
+      "comment" : "Settings → Storage: VoiceOver and Voice Control name of the Delete… button of Buffer Ahead.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除其他已存储的音频…"
+            "value" : "删除向前缓冲的音频…"
           }
         }
       }
@@ -6373,6 +6373,22 @@
         }
       }
     },
+    "Unlimited" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlimited"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无限制"
+          }
+        }
+      }
+    },
     "Keep Behind" : {
       "localizations" : {
         "en" : {
@@ -6479,17 +6495,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“书在”打开时继续下载。"
-          }
-        }
-      }
-    },
-    "Kept Audio" : {
-      "comment" : "Settings → Storage: audio kept with Keep Everything that no download holds.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "保留的音频"
           }
         }
       }
@@ -8470,17 +8475,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "其他区域…"
-          }
-        }
-      }
-    },
-    "Other Stored Audio" : {
-      "comment" : "Settings → Storage: the short-term ahead buffer and the audio Keep Behind keeps.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其他已存储的音频"
           }
         }
       }
@@ -14514,13 +14508,13 @@
         }
       }
     },
-    "When stored audio grows past this, the audio played longest ago is removed. Downloads, and audio kept with Keep Everything, don't count." : {
+    "This limit applies to Buffer Ahead and Keep Behind, even with Keep Everything selected. Downloads are excluded." : {
       "comment" : "Buffer & Offline: footer of Storage Limit.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已存储的音频超过此上限时，会删除最久未播放的音频。离线下载和“全部保留”的音频不计入。"
+            "value" : "此上限适用于“向前缓冲”和“向后保留”，即使选择“全部保留”也一样。离线下载不计入。"
           }
         }
       }

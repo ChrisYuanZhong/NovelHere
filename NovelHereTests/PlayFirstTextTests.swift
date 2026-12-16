@@ -168,17 +168,17 @@ struct PlayFirstTextTests {
 
     @Test func theStorageConfirmationsNameTheSizeAndWhatStays() {
         let size = ByteCountText.string(300_000_000)
-        #expect(english(StorageText.confirmation(.kept, byteCount: 300_000_000))
-            == "Delete \(size) of kept audio? Downloads and the audio you're about to hear stay.")
-        #expect(english(StorageText.confirmation(.other, byteCount: 300_000_000))
-            == "Delete \(size) of other stored audio? Downloads and the audio you're about to hear stay.")
-        #expect(StorageText.confirmation(.kept, byteCount: 1).key
-            == "Delete %@ of kept audio? Downloads and the audio you're about to hear stay.")
+        #expect(english(StorageText.confirmation(.behind, byteCount: 300_000_000))
+            == "Delete \(size) from Keep Behind? Downloads and the audio you're about to hear stay.")
+        #expect(english(StorageText.confirmation(.ahead, byteCount: 300_000_000))
+            == "Delete \(size) from Buffer Ahead? Downloads and the audio you're about to hear stay.")
+        #expect(StorageText.confirmation(.behind, byteCount: 1).key
+            == "Delete %@ from Keep Behind? Downloads and the audio you're about to hear stay.")
     }
 
     @Test func theStorageRowsHaveTheirNames() {
-        #expect(english(StorageText.name(of: .kept)) == "Kept Audio")
-        #expect(english(StorageText.name(of: .other)) == "Other Stored Audio")
+        #expect(english(StorageText.name(of: .behind)) == "Keep Behind")
+        #expect(english(StorageText.name(of: .ahead)) == "Buffer Ahead")
     }
 
     // MARK: - Which notice shows

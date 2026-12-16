@@ -165,23 +165,20 @@ struct SinkTests {
         #expect(fixture.index.rows.isEmpty)
     }
 
-    @Test func pinningAndPlayingWhileTheResponseArrivesSurviveFinish() async throws {
+    @Test func playingWhileTheResponseArrivesSurvivesFinish() async throws {
         let store = fixture.store()
         let planned = plannedPiece(sentences, 0..<3)
         let sink = try await store.openSink(for: planned)
         try await sink.append(audio(1_440))
 
-        try await store.setPinned(true, ids: [planned.id])
         fixture.dates.advance(by: 30)
         let played = fixture.dates.now()
-        try await store.markPlayed([planned.id], behind: .audioMinutes(15))
+        try await store.markPlayed([planned.id])
         fixture.dates.advance(by: 30)
 
         let stored = try await sink.finish(timing(10, sentences: 3))
 
-        #expect(stored.isPinned)
         #expect(stored.lastPlayed == played)
-        #expect(fixture.index.row(planned.id)?.piece.isPinned == true)
         #expect(fixture.index.row(planned.id)?.piece.lastPlayed == played)
     }
 

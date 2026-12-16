@@ -9,8 +9,7 @@ public struct BufferSettings: Sendable, Codable, Hashable {
         case audioMinutes(Int)
         /// Everything in the playhead's chapter.
         case chapter
-        /// Nothing behind the playhead is evicted by the behind rule. (Pinning what was heard,
-        /// so the size cap spares it too, is done by the caller when a piece is played.)
+        /// Nothing behind the playhead is evicted by the behind rule. The size cap still applies.
         case keepAll
     }
 
@@ -20,7 +19,9 @@ public struct BufferSettings: Sendable, Codable, Hashable {
     /// "向前缓冲": minutes of listening at the current speed.
     public var aheadMinutes: Int
     public var behind: Behind
-    /// Cap for unpinned audio, in bytes.
+    public static let unlimitedStorage = Int64.max
+
+    /// Cap for buffered audio, in bytes.
     public var sizeCapBytes: Int64
     /// Audio seconds (1x) from each book's resume position that are never evicted.
     public var resumeReserveSeconds: TimeInterval
@@ -236,11 +237,9 @@ public struct BufferPolicy: Sendable, Hashable {
     ///
     /// - `resumePositions`: the resume (listening) position of each recent book, the one
     ///   playing included. A book without an entry is only subject to the size cap.
-    /// - Pinned pieces are never evicted.
-    /// - Held pieces (`holds`: the downloads, design-3 §7.2) are never evicted either: they
+    /// - Held pieces (`holds`: the downloads, design-3 §7.2) are never evicted: they
     ///   are exempt from the behind rule and the size cap, and they don't count toward the
-    ///   cap. They still count as kept audio for the behind rule of their group, as pinned
-    ///   pieces do.
+    ///   cap. They still count as kept audio for the behind rule of their group.
     /// - `currentFingerprints`: the voices and speed playback would use now (design-2 §1.8,
     ///   C3). A group (book, fingerprint) whose fingerprint is not in the set is superseded
     ///   (an old speed, old voice settings, a voice no longer listed): it gets no resume
@@ -253,7 +252,7 @@ public struct BufferPolicy: Sendable, Hashable {
     ///   resume position. `.audioMinutes(m)` keeps the nearest pieces until they add up to
     ///   m minutes of audio and evicts the rest; `.chapter` evicts those of earlier chapters;
     ///   `.keepAll` evicts none.
-    /// - Size cap: if the unpinned, unheld audio left after that exceeds `sizeCapBytes`,
+    /// - Size cap: if the unheld audio left after that exceeds `sizeCapBytes`,
     ///   unreserved pieces go until it fits: first superseded ones, least recently used
     ///   first; then those that are not ahead of a resume position, least-recently-played
     ///   first (never-played pieces count from their creation); then audio ahead of a
@@ -280,7 +279,7 @@ public struct BufferPolicy: Sendable, Hashable {
             guard let resume = resumePositions[group[0].bookID] else { continue }
             let behindPieces = group.filter { Self.end($0) <= resume }
                 .sorted { (Self.end($0), Self.start($0)) > (Self.end($1), Self.start($1)) }
-            let isKept = { (piece: StoredPiece) in piece.isPinned || held.contains(piece.id) }
+            let isKept = { (piece: StoredPiece) in held.contains(piece.id) }
             switch settings.behind {
             case .keepAll:
                 break
@@ -296,8 +295,11 @@ public struct BufferPolicy: Sendable, Hashable {
             }
         }
 
+        if settings.sizeCapBytes == BufferSettings.unlimitedStorage {
+            return EvictionPlan(behind: behind, overCap: [])
+        }
         let behindSet = Set(behind)
-        let counted = pieces.filter { !$0.isPinned && !held.contains($0.id) && !behindSet.contains($0.id) }
+        let counted = pieces.filter { !held.contains($0.id) && !behindSet.contains($0.id) }
         var bytes = counted.reduce(Int64(0)) { $0 + Int64($1.byteCount) }
         var overCap: [StoredPiece.ID] = []
         // Each candidate's key is computed once: the sort runs on the store's actor.

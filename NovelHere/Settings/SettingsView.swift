@@ -64,14 +64,14 @@ struct SettingsView: View {
                         Label {
                             Text("From the Developer")
                                 .font(.headline)
-                                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                                .alignmentGuide(.developerTitle) { $0[.leading] }
                         } icon: {
                             Image(systemName: "heart.fill").foregroundStyle(.pink)
                         }
-                        Text("Thank you for choosing this app! It was built with a lot of care, and it’s completely free. If you have a moment, leaving a review on the App Store would mean a lot to me and help other readers discover it. I’d also love to hear any feedback or suggestions you have!")
-                            .font(.subheadline)
-                            .fixedSize(horizontal: false, vertical: true)
+                        DeveloperMessage()
+                            .frame(maxWidth: .infinity)
                     }
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.developerTitle] }
                     .padding(.vertical, 5)
                     if let url = ReviewPolicy.current.settingsURL {
                         Link(destination: url) {
@@ -104,4 +104,35 @@ struct SettingsView: View {
         let build = info?["CFBundleVersion"] as? String ?? "?"
         return "\(short) (\(build))"
     }
+}
+
+/// UILabel supports full justification and measures the paragraph at the list row's width.
+private struct DeveloperMessage: UIViewRepresentable {
+    func makeUIView(context: Context) -> UILabel {
+        let label = UILabel()
+        label.numberOfLines = 0
+        label.textAlignment = .justified
+        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.adjustsFontForContentSizeCategory = true
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return label
+    }
+
+    func updateUIView(_ label: UILabel, context: Context) {
+        label.text = String(localized: "Thank you for choosing this app! It was built with a lot of care, and it’s completely free. If you have a moment, leaving a review on the App Store would mean a lot to me and help other readers discover it. I’d also love to hear any feedback or suggestions you have!", locale: context.environment.locale)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UILabel, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite else { return nil }
+        let size = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGSize(width: width, height: size.height)
+    }
+}
+
+private extension HorizontalAlignment {
+    enum DeveloperTitle: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.leading] }
+    }
+
+    static let developerTitle = HorizontalAlignment(DeveloperTitle.self)
 }

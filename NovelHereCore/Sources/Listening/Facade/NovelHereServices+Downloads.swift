@@ -197,18 +197,17 @@ extension NovelHereServices {
     // MARK: - Settings → Storage (design-3 §7.6)
 
     /// All of NovelHere's audio by kind: what downloads hold (a piece two share counts once),
-    /// what Keep Everything pinned, and everything else.
+    /// listening history and unplayed audio.
     public func storageSummary() async -> StorageSummary {
         let rows = (try? await database.downloads.all()) ?? []
         let totals = (try? await audioStore.storedAudioTotals(holds: rows.map(\.hold))) ?? [:]
         return StorageSummary(
-            downloads: totals[.downloads] ?? .zero, kept: totals[.kept] ?? .zero, other: totals[.other] ?? .zero,
+            downloads: totals[.downloads] ?? .zero, behind: totals[.behind] ?? .zero, ahead: totals[.ahead] ?? .zero,
             downloadCount: rows.count, freeBytes: await freeSpace())
     }
 
-    /// Delete… of kept or other stored audio. Holds are always respected; each book's resume
-    /// reserve and the playing book's wanted ahead window stay (kept pieces there lose their
-    /// pin). `.downloads` removes nothing here: each download is deleted from the list.
+    /// Delete… of either buffer. Holds are always respected; each book's resume
+    /// reserve and the playing book's wanted ahead window stay. `.downloads` removes nothing here: each download is deleted from the list.
     public func deleteStoredAudio(_ kind: StoredAudioKind) async throws(AudioStoreError) {
         guard kind != .downloads else { return }
         let holds: [DownloadHold]
@@ -222,7 +221,6 @@ extension NovelHereServices {
         let pieces = try await audioStore.retentionPieces()
         let reserved = await reservedPieces(pieces)
         let release = StorageRelease.removable(kind: kind, pieces: pieces, holds: holds, reserved: reserved)
-        if !release.unpin.isEmpty { try await audioStore.setPinned(false, ids: release.unpin) }
         if !release.remove.isEmpty {
             _ = try await audioStore.remove(ids: release.remove)
             // What the scheduler read of the stored audio is forgotten (requests-6 §5.9).

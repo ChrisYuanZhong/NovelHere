@@ -16,12 +16,12 @@ import Testing
 
     /// One minute, 1 MB, over characters number×100 ..< (number+1)×100.
     private func piece(
-        _ number: Int, book: String = "A", chapter: Int = 0, voice: VoiceFingerprint = testVoice, pinned: Bool = false
+        _ number: Int, book: String = "A", chapter: Int = 0, voice: VoiceFingerprint = testVoice, played: Bool = false
     ) -> StoredPiece {
         StoredPiece(
             bookID: book, chapterIndex: chapter, utf16Range: number * 100..<(number + 1) * 100, sentences: [],
-            fingerprint: voice, duration: 60, byteCount: 1_000_000, isPinned: pinned,
-            createdAt: testDate.addingTimeInterval(Double(number)))
+            fingerprint: voice, duration: 60, byteCount: 1_000_000,
+            createdAt: testDate.addingTimeInterval(Double(number)), lastPlayed: played ? testDate : nil)
     }
 
     private func hold(
@@ -130,37 +130,49 @@ import Testing
         #expect(superseded.isEmpty)
     }
 
+    @Test func playedAudioCountsAsHistoryWithoutPinning() {
+        var played = piece(1)
+        played.lastPlayed = Date()
+        let pieces = [piece(0), played, piece(2, played: true)]
+        let totals = StorageRelease.totals(pieces: pieces, holds: [])
+        #expect(totals[.behind]?.pieceCount == 2)
+        #expect(totals[.ahead]?.pieceCount == 1)
+        #expect(StorageRelease.removable(kind: .behind, pieces: pieces, holds: [], reserved: []).remove
+            == [played.id, pieces[2].id])
+        #expect(StorageRelease.removable(kind: .ahead, pieces: pieces, holds: [], reserved: []).remove
+            == [pieces[0].id])
+    }
+
     @Test func storedAudioKinds() {
         let held = hold(at(0, 0), at(0, 300))
-        let pieces = [piece(0), piece(1, pinned: true), piece(5, pinned: true), piece(6), piece(7)]
+        let pieces = [piece(0), piece(1, played: true), piece(5, played: true), piece(6), piece(7)]
         #expect(StoredAudioKind.of(pieces[1], isHeld: true) == .downloads)
-        #expect(StoredAudioKind.of(pieces[2], isHeld: false) == .kept)
-        #expect(StoredAudioKind.of(pieces[3], isHeld: false) == .other)
+        #expect(StoredAudioKind.of(pieces[2], isHeld: false) == .behind)
+        #expect(StoredAudioKind.of(pieces[3], isHeld: false) == .ahead)
         let totals = StorageRelease.totals(pieces: pieces, holds: [held, held])
         // A piece two downloads share counts once.
         #expect(totals[.downloads] == StoredAudioTotal(pieceCount: 2, byteCount: 2_000_000, seconds: 120))
-        #expect(totals[.kept] == StoredAudioTotal(pieceCount: 1, byteCount: 1_000_000, seconds: 60))
-        #expect(totals[.other] == StoredAudioTotal(pieceCount: 2, byteCount: 2_000_000, seconds: 120))
-        #expect(StorageRelease.totals(pieces: [], holds: [])[.kept] == .zero)
+        #expect(totals[.behind] == StoredAudioTotal(pieceCount: 1, byteCount: 1_000_000, seconds: 60))
+        #expect(totals[.ahead] == StoredAudioTotal(pieceCount: 2, byteCount: 2_000_000, seconds: 120))
+        #expect(StorageRelease.totals(pieces: [], holds: [])[.behind] == .zero)
     }
 
-    @Test func deletingKeptOrOtherAudioRespectsHoldsAndReserves() {
-        let pieces = (0..<10).map { piece($0, pinned: $0 >= 5) }
+    @Test func deletingEitherBufferRespectsHoldsAndReserves() {
+        let pieces = (0..<10).map { piece($0, played: $0 >= 5) }
         let held = hold(at(0, 0), at(0, 200))
         let reserved = BufferPolicy().reservedPieces(pieces, resumePositions: ["A": at(0, 500)])
         #expect(reserved == Set([5, 6, 7].map { pieces[$0].id }))
-        // Other audio: 2...4 (0 and 1 are held).
-        let other = StorageRelease.removable(kind: .other, pieces: pieces, holds: [held], reserved: reserved)
+        // Unplayed audio: 2...4 (0 and 1 are held).
+        let other = StorageRelease.removable(kind: .ahead, pieces: pieces, holds: [held], reserved: reserved)
         #expect(other == StorageRelease(remove: [2, 3, 4].map { pieces[$0].id }))
-        // Kept audio: 8 and 9 go; 5...7 are the resume reserve, stay and lose their pin.
-        let kept = StorageRelease.removable(kind: .kept, pieces: pieces, holds: [held], reserved: reserved)
+        // History: 8 and 9 go; 5...7 are the resume reserve, stay.
+        let kept = StorageRelease.removable(kind: .behind, pieces: pieces, holds: [held], reserved: reserved)
         #expect(kept.remove == [8, 9].map { pieces[$0].id })
-        #expect(kept.unpin == [5, 6, 7].map { pieces[$0].id })
         // Downloads are deleted one by one in their list.
         #expect(StorageRelease.removable(kind: .downloads, pieces: pieces, holds: [held], reserved: []) == StorageRelease())
-        // A held pinned piece is a download's, never kept audio.
+        // A held played piece is a download's, never kept audio.
         let heldPinned = hold(at(0, 800), at(0, 1_000))
-        #expect(StorageRelease.removable(kind: .kept, pieces: pieces, holds: [heldPinned], reserved: []).remove
+        #expect(StorageRelease.removable(kind: .behind, pieces: pieces, holds: [heldPinned], reserved: []).remove
             == [5, 6, 7].map { pieces[$0].id })
     }
 
@@ -169,7 +181,7 @@ import Testing
         #expect(DownloadPauseReason.allCases.map(\.rawValue) == ["user", "appClosed", "stoppedInBackground", "storage", "failed"])
         #expect(DownloadPauseReason.allCases.filter(\.continuesOnOpen) == [.appClosed, .stoppedInBackground])
         #expect(DownloadVoiceReason.allCases.map(\.rawValue) == ["start", "quota", "rejected", "busy", "manual"])
-        #expect(StoredAudioKind.allCases.map(\.rawValue) == ["downloads", "kept", "other"])
+        #expect(StoredAudioKind.allCases.map(\.rawValue) == ["downloads", "ahead", "behind"])
         let id = DownloadID()
         #expect(UUID(uuidString: id.rawValue) != nil)
         #expect(DownloadID(rawValue: "a") < DownloadID(rawValue: "b"))

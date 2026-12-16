@@ -280,6 +280,14 @@ import Testing
         #expect(plan.behind == [2, 1, 0].map { pieces[$0].id })
     }
 
+    @Test func unlimitedStorageStillRespectsHistoryDuration() {
+        let pieces = (0..<4).map { piece($0, chapter: 0) }
+        let plan = policy(.audioMinutes(0), cap: BufferSettings.unlimitedStorage)
+            .evictionPlan(pieces: pieces, resumePositions: at(0, 200))
+        #expect(Set(plan.behind) == Set(pieces.prefix(2).map(\.id)))
+        #expect(plan.overCap.isEmpty)
+    }
+
     @Test func behindCountsAcrossChapters() {
         let pieces = (0..<4).map { piece($0, chapter: 0) } + (0..<4).map { piece($0, chapter: 1) }
         // Playhead at the end of chapter 1: 4 minutes there, so 1 more minute from chapter 0.
@@ -297,20 +305,6 @@ import Testing
     @Test func keepAllEvictsNothingBehind() {
         let pieces = (0..<10).map { piece($0) }
         #expect(policy(.keepAll).evictionPlan(pieces: pieces, resumePositions: at(0, 1000)).all == [])
-    }
-
-    @Test func pinnedPiecesAreNeverEvicted() {
-        var pieces = (0..<10).map { piece($0) }
-        pieces[0].isPinned = true
-        pieces[3].isPinned = true
-        let plan = policy(.audioMinutes(0), cap: 0).evictionPlan(pieces: pieces, resumePositions: at(0, 1000))
-        #expect(Set(plan.all) == Set([1, 2, 4, 5, 6, 7, 8, 9].map { pieces[$0].id }))
-
-        // A pinned piece still counts as kept audio: pinned 9...5 use up the 5 minutes.
-        var nearPinned = (0..<10).map { piece($0) }
-        for index in 5..<10 { nearPinned[index].isPinned = true }
-        let behind = policy(.audioMinutes(5)).evictionPlan(pieces: nearPinned, resumePositions: at(0, 1000)).behind
-        #expect(behind == [4, 3, 2, 1, 0].map { nearPinned[$0].id })
     }
 
     @Test func booksWithoutAResumePositionAreOnlyCapped() {
@@ -364,16 +358,6 @@ import Testing
 
         #expect(policy(.keepAll, cap: 6_000_000).evictionPlan(pieces: pieces, resumePositions: [:]).all == [])
         #expect(policy(.keepAll, cap: 5_999_999).evictionPlan(pieces: pieces, resumePositions: [:]).overCap == [pieces[2].id])
-    }
-
-    @Test func pinnedAudioIsExemptFromTheCap() {
-        var pieces = (0..<6).map { piece($0, created: Double($0)) }
-        pieces[0].isPinned = true
-        pieces[0].byteCount = 900_000_000
-        // 5 MB unpinned under a 5 MB cap: nothing to do, however large the pinned audio is.
-        #expect(policy(.keepAll, cap: 5_000_000).evictionPlan(pieces: pieces, resumePositions: [:]).all == [])
-        let plan = policy(.keepAll, cap: 4_000_000).evictionPlan(pieces: pieces, resumePositions: [:])
-        #expect(plan.overCap == [pieces[1].id])
     }
 
     @Test func behindEvictionsCountBeforeTheCapIsApplied() {

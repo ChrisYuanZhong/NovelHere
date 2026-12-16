@@ -430,21 +430,21 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
 public struct StorageSummary: Sendable, Equatable {
     /// Pieces any download holds; a piece two downloads share counts once.
     public var downloads: StoredAudioTotal
-    /// Pinned by Keep Everything and held by no download.
-    public var kept: StoredAudioTotal
-    /// The short-term buffer and the audio Keep Behind keeps.
-    public var other: StoredAudioTotal
+    /// Listening history outside downloads.
+    public var behind: StoredAudioTotal
+    /// Unplayed buffer outside downloads.
+    public var ahead: StoredAudioTotal
     public var downloadCount: Int
     /// `volumeAvailableCapacityForImportantUsage`; nil when unknown.
     public var freeBytes: Int64?
 
     public init(
-        downloads: StoredAudioTotal = .zero, kept: StoredAudioTotal = .zero, other: StoredAudioTotal = .zero,
+        downloads: StoredAudioTotal = .zero, behind: StoredAudioTotal = .zero, ahead: StoredAudioTotal = .zero,
         downloadCount: Int = 0, freeBytes: Int64? = nil
     ) {
         self.downloads = downloads
-        self.kept = kept
-        self.other = other
+        self.behind = behind
+        self.ahead = ahead
         self.downloadCount = downloadCount
         self.freeBytes = freeBytes
     }
@@ -452,11 +452,11 @@ public struct StorageSummary: Sendable, Equatable {
     public func total(of kind: StoredAudioKind) -> StoredAudioTotal {
         switch kind {
         case .downloads: downloads
-        case .kept: kept
-        case .other: other
+        case .behind: behind
+        case .ahead: ahead
         }
     }
 
     /// Every stored byte of audio.
-    public var byteCount: Int64 { downloads.byteCount + kept.byteCount + other.byteCount }
+    public var byteCount: Int64 { downloads.byteCount + behind.byteCount + ahead.byteCount }
 }

@@ -3,28 +3,14 @@ import Foundation
 import ListeningContracts
 import TTSPlanning
 
-/// What stays stored and what goes (PLAN 6.3): pinning, playing, eviction, removing a book
+/// What stays stored and what goes (PLAN 6.3): playing, eviction, removing a book
 /// or a voice, and the figures of the storage screen.
 extension AudioStore {
-    // MARK: - Flags
-
-    /// Pinning is a flag in the index; pinned audio is exempt from every eviction.
-    public func setPinned(_ isPinned: Bool, ids: [UUID]) throws(AudioStoreError) {
-        guard !ids.isEmpty else { return }
-        do {
-            try index.setPinned(isPinned, ids: ids)
-        } catch {
-            throw .index
-        }
-    }
-
-    /// The pieces were played now. With the behind setting "keep everything", what was
-    /// heard is pinned as well, so that the size cap spares it (PLAN 6.3).
-    public func markPlayed(_ ids: [UUID], behind: BufferSettings.Behind) throws(AudioStoreError) {
+    /// Playback history is independent of the retention duration.
+    public func markPlayed(_ ids: [UUID]) throws(AudioStoreError) {
         guard !ids.isEmpty else { return }
         do {
             try index.markPlayed(ids: ids, at: dates.now())
-            if behind == .keepAll { try index.setPinned(true, ids: ids) }
         } catch {
             throw .index
         }
@@ -140,7 +126,7 @@ extension AudioStore {
     // MARK: - Retention
 
     /// Evicts what the policy allows: audio behind the listening position beyond the
-    /// behind setting, then unpinned audio over the size cap, superseded voices and speeds
+    /// behind setting, then buffered audio over the size cap, superseded voices and speeds
     /// first, then least recently played. Pinned audio, held audio (`holds`, the downloads),
     /// the resume reserve of each book in `resumePositions` and what the playing book still
     /// wants ahead are exempt (`BufferPolicy.evictionPlan`, which decides with
@@ -193,8 +179,8 @@ extension AudioStore {
         try summaries(bookID: bookID).filter { $0.state == .complete && open[$0.id] == nil }.map(\.retentionPiece)
     }
 
-    /// The size of each kind of stored audio (design-3 §7.6): what downloads hold, what
-    /// Keep Everything pinned, and everything else. A piece two downloads share counts once.
+    /// The size of each kind of stored audio (design-3 §7.6): downloads, unplayed audio
+    /// and listening history. A piece two downloads share counts once.
     public func storedAudioTotals(holds: [DownloadHold]) throws(AudioStoreError) -> [StoredAudioKind: StoredAudioTotal] {
         StorageRelease.totals(pieces: try retentionPieces(), holds: holds)
     }

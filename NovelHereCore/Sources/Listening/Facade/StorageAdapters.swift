@@ -87,8 +87,8 @@ struct StoredPieceAudio: PieceAudioSource {
         (try? await store.record(of: pieceID)) ?? nil
     }
 
-    func markPlayed(_ pieceIDs: [UUID], behind: BufferSettings.Behind) async {
-        try? await store.markPlayed(pieceIDs, behind: behind)
+    func markPlayed(_ pieceIDs: [UUID]) async {
+        try? await store.markPlayed(pieceIDs)
     }
 }
 

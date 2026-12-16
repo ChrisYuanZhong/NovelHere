@@ -16,11 +16,11 @@ struct RetentionTests {
 
     /// One piece per sentence of `range`, made a minute apart, oldest first.
     private func storePieces(
-        _ store: AudioStore, _ range: Range<Int>, book: String = bookA, chapter: Int = 0, isPinned: Bool = false
+        _ store: AudioStore, _ range: Range<Int>, book: String = bookA, chapter: Int = 0
     ) async throws -> [UUID] {
         var ids: [UUID] = []
         for index in range {
-            let planned = plannedPiece(sentences, index..<index + 1, book: book, chapter: chapter, isPinned: isPinned)
+            let planned = plannedPiece(sentences, index..<index + 1, book: book, chapter: chapter)
             try await storeComplete(store, planned, bytes: audio(1_000, seed: index), seconds: 300)
             ids.append(planned.id)
             fixture.dates.advance(by: 60)
@@ -72,42 +72,22 @@ struct RetentionTests {
         #expect(storedIDs == Set(current))
     }
 
-    @Test func keepEverythingEvictsNothingBehindAndPinsWhatWasHeard() async throws {
+    @Test func keepEverythingStillRespectsTheSizeCap() async throws {
         let store = fixture.store()
         let ids = try await storePieces(store, 0..<6)
 
         #expect(try await store.applyRetention(policy(behind: .keepAll), resumePositions: [bookA: position(5)]) == .nothing)
 
-        // Heard under "keep everything": pinned, so the size cap spares it as well.
-        try await store.markPlayed(Array(ids[0..<2]), behind: .keepAll)
-        // Heard under another setting: only its time is noted.
-        try await store.markPlayed([ids[2]], behind: .audioMinutes(15))
-        #expect(fixture.index.rows.filter(\.piece.isPinned).map(\.id) == Array(ids[0..<2]))
+        try await store.markPlayed(Array(ids[0..<3]))
         #expect(fixture.index.row(ids[2])?.piece.lastPlayed == fixture.dates.now())
 
         let evicted = try await store.applyRetention(policy(behind: .keepAll, cap: 0), resumePositions: [bookA: position(5)])
 
-        #expect(Set(evicted.pieceIDs) == Set(ids[2..<5]))
-        #expect(storedIDs == [ids[0], ids[1], ids[5]])
+        #expect(Set(evicted.pieceIDs) == Set(ids[0..<5]))
+        #expect(storedIDs == [ids[5]])
     }
 
     // MARK: - Exemptions
-
-    @Test func pinnedAudioIsNeverEvicted() async throws {
-        let store = fixture.store()
-        let pinned = try await storePieces(store, 0..<3, isPinned: true)
-        let loose = try await storePieces(store, 3..<6)
-        let harshest = policy(behind: .audioMinutes(0), cap: 0, reserve: 0)
-
-        let evicted = try await store.applyRetention(harshest, resumePositions: [bookA: position(6)])
-
-        #expect(Set(evicted.pieceIDs) == Set(loose))
-        #expect(storedIDs == Set(pinned))
-
-        try await store.setPinned(false, ids: [pinned[0]])
-        #expect(try await store.applyRetention(harshest, resumePositions: [bookA: position(6)]).pieceIDs == [pinned[0]])
-        #expect(storedIDs == Set(pinned[1...]))
-    }
 
     @Test func theResumeReserveOfEveryRecentBookIsNeverEvicted() async throws {
         let store = fixture.store()
@@ -158,9 +138,9 @@ struct RetentionTests {
         let store = fixture.store()
         // No resume position: only the cap applies. Made in order 0...4.
         let ids = try await storePieces(store, 0..<5)
-        try await store.markPlayed([ids[2]], behind: .audioMinutes(15))
+        try await store.markPlayed([ids[2]])
         fixture.dates.advance(by: 60)
-        try await store.markPlayed([ids[0]], behind: .audioMinutes(15))
+        try await store.markPlayed([ids[0]])
 
         // 5,000 bytes stored, 2,500 allowed: three must go. Never-played pieces count from
         // their creation, so the order is 1, 3, 4, then the played ones 2 and 0.
@@ -169,17 +149,6 @@ struct RetentionTests {
         #expect(evicted.pieceIDs == [ids[1], ids[3], ids[4]])
         #expect(storedIDs == [ids[0], ids[2]])
         #expect(try await store.applyRetention(policy(cap: 2_500), resumePositions: [:]) == .nothing)
-    }
-
-    @Test func pinnedAudioDoesNotCountAgainstTheCap() async throws {
-        let store = fixture.store()
-        let pinned = try await storePieces(store, 0..<4, isPinned: true)
-        let loose = try await storePieces(store, 4..<6)
-
-        // 4,000 pinned bytes and 2,000 unpinned ones under a cap of 2,000: nothing goes.
-        #expect(try await store.applyRetention(policy(cap: 2_000), resumePositions: [:]) == .nothing)
-        #expect(try await store.applyRetention(policy(cap: 1_500), resumePositions: [:]).pieceIDs == [loose[0]])
-        #expect(storedIDs == Set(pinned + [loose[1]]))
     }
 
     @Test func onlySettledAudioIsSubjectToRetention() async throws {
@@ -228,7 +197,7 @@ struct RetentionTests {
 
     // MARK: - Figures and flags
 
-    @Test func keepEverythingPinsWhatIsHeardWhileItIsStillArriving() async throws {
+    @Test func historyIncludesAudioHeardWhileStillArriving() async throws {
         let store = fixture.store()
         let stored = try await storePieces(store, 0..<2)
         let other = try await storePieces(store, 0..<1, book: bookB)
@@ -236,21 +205,12 @@ struct RetentionTests {
         let arriving = try await store.openSink(for: arrivingPiece)
         try await arriving.append(audio(700))
 
-        try await store.markPlayed(stored + [arrivingPiece.id], behind: .keepAll)
+        try await store.markPlayed(stored + [arrivingPiece.id])
         let finished = try await arriving.finish(timing(300, sentences: 1))
 
-        #expect(finished.isPinned)
-        #expect(Set(fixture.index.rows.filter(\.piece.isPinned).map(\.id)) == Set(stored + [arrivingPiece.id]))
-        #expect(fixture.index.row(other[0])?.piece.isPinned == false)
-    }
-
-    @Test func aPieceAskedToBePinnedIsStoredPinned() async throws {
-        let store = fixture.store()
-        let ids = try await storePieces(store, 0..<2, isPinned: true)
-
-        #expect(fixture.index.rows.map(\.piece.isPinned) == [true, true])
-        #expect(try await store.applyRetention(policy(cap: 0), resumePositions: [:]) == .nothing)
-        #expect(storedIDs == Set(ids))
+        #expect(finished.lastPlayed != nil)
+        #expect(Set(fixture.index.rows.filter { $0.piece.lastPlayed != nil }.map(\.id)) == Set(stored + [arrivingPiece.id]))
+        #expect(fixture.index.row(other[0])?.piece.lastPlayed == nil)
     }
 
     // MARK: - Speed as synthesis and downloads (design-2 §1.8, design-3 §7.2, §7.6)
@@ -336,17 +296,18 @@ struct RetentionTests {
     @Test func totalsByKind() async throws {
         let store = fixture.store()
         _ = try await storePieces(store, 0..<2)
-        _ = try await storePieces(store, 2..<5, isPinned: true)
+        let heard = try await storePieces(store, 2..<5)
+        try await store.markPlayed(heard)
         _ = try await storePieces(store, 5..<6)
         // Neither audio still arriving nor audio the voice could not make counts.
         let arriving = try await store.openSink(for: plannedPiece(sentences, 6..<7))
         try await arriving.append(audio(500))
         try await store.recordUnusable(plannedPiece(sentences, 7..<8))
-        // One download holds 0...2 (the pinned piece 2 counts as the download's), shared by a second.
+        // One download holds 0...2 (the played piece 2 counts as the download's), shared by a second.
         let totals = try await store.storedAudioTotals(holds: [hold(0..<3), hold(1..<3)])
         #expect(totals[.downloads] == StoredAudioTotal(pieceCount: 3, byteCount: 3_000, seconds: 900))
-        #expect(totals[.kept] == StoredAudioTotal(pieceCount: 2, byteCount: 2_000, seconds: 600))
-        #expect(totals[.other] == StoredAudioTotal(pieceCount: 1, byteCount: 1_000, seconds: 300))
+        #expect(totals[.behind] == StoredAudioTotal(pieceCount: 2, byteCount: 2_000, seconds: 600))
+        #expect(totals[.ahead] == StoredAudioTotal(pieceCount: 1, byteCount: 1_000, seconds: 300))
     }
 
     /// design-3 §7.6: the audio root is kept out of backups again at every launch, because

@@ -8,8 +8,8 @@ import TTSPlanning
 
 /// Settings → Storage / 存储 (design-3 §7.6, §8.6): all of NovelHere's audio, so what iPhone
 /// Storage shows as NovelHere's Documents & Data can be accounted for and reclaimed in the
-/// app. Downloads (opens the list, where each one is deleted), Kept Audio and Other Stored
-/// Audio with a confirmed Delete…, and Download Notifications.
+/// app. Downloads (opens the list, where each one is deleted), Buffer Ahead and Keep
+/// Behind with a confirmed Delete…, and Download Notifications.
 ///
 /// Delete… always leaves what downloads hold, each book's resume reserve and the playing
 /// book's wanted ahead window (`NovelHereServices.deleteStoredAudio`).
@@ -53,7 +53,7 @@ struct StorageSettingsSection: View {
         }
     }
 
-    /// Kept Audio or Other Stored Audio: its size and a confirmed Delete….
+    /// Keep Behind or Buffer Ahead: its size and a confirmed Delete….
     private func storedAudioRow(_ audio: DeletableAudio, total: StoredAudioTotal) -> some View {
         LabeledContent {
             HStack(spacing: 12) {
@@ -80,7 +80,7 @@ struct StorageSettingsSection: View {
             Label {
                 Text(StorageText.name(of: audio))
             } icon: {
-                Image(systemName: audio == .kept ? "pin" : "waveform")
+                Image(systemName: audio == .ahead ? "forward.end" : "backward.end")
             }
         }
     }
@@ -102,12 +102,12 @@ struct StorageSettingsSection: View {
 /// The two kinds of stored audio Settings → Storage deletes (downloads are deleted one by
 /// one in their list).
 enum DeletableAudio: CaseIterable {
-    case kept, other
+    case ahead, behind
 
     var kind: StoredAudioKind {
         switch self {
-        case .kept: .kept
-        case .other: .other
+        case .behind: .behind
+        case .ahead: .ahead
         }
     }
 }
@@ -116,36 +116,36 @@ enum DeletableAudio: CaseIterable {
 enum StorageText {
     static func name(of audio: DeletableAudio) -> LocalizedStringResource {
         switch audio {
-        case .kept:
-            LocalizedStringResource("Kept Audio", comment: "Settings → Storage: audio kept with Keep Everything that no download holds.")
-        case .other:
-            LocalizedStringResource("Other Stored Audio", comment: "Settings → Storage: the short-term ahead buffer and the audio Keep Behind keeps.")
+        case .behind:
+            LocalizedStringResource("Keep Behind")
+        case .ahead:
+            LocalizedStringResource("Buffer Ahead")
         }
     }
 
     /// The Delete… button's accessibility label, which names what it deletes.
     static func deleteLabel(of audio: DeletableAudio) -> LocalizedStringResource {
         switch audio {
-        case .kept:
-            LocalizedStringResource("Delete Kept Audio…", comment: "Settings → Storage: VoiceOver and Voice Control name of the Delete… button of Kept Audio.")
-        case .other:
-            LocalizedStringResource("Delete Other Stored Audio…", comment: "Settings → Storage: VoiceOver and Voice Control name of the Delete… button of Other Stored Audio.")
+        case .behind:
+            LocalizedStringResource("Delete Keep Behind…", comment: "Settings → Storage: VoiceOver and Voice Control name of the Delete… button of Keep Behind.")
+        case .ahead:
+            LocalizedStringResource("Delete Buffer Ahead…", comment: "Settings → Storage: VoiceOver and Voice Control name of the Delete… button of Buffer Ahead.")
         }
     }
 
-    /// The Delete… confirmation: "Delete 300 MB of kept audio? Downloads and the audio
+    /// The Delete… confirmation: "Delete 300 MB from Keep Behind? Downloads and the audio
     /// you're about to hear stay."
     static func confirmation(_ audio: DeletableAudio, byteCount: Int64) -> LocalizedStringResource {
         let size = ByteCountText.string(byteCount)
         switch audio {
-        case .kept:
+        case .behind:
             return LocalizedStringResource(
-                "Delete \(size) of kept audio? Downloads and the audio you're about to hear stay.",
-                comment: "Settings → Storage: confirmation of Delete… for Kept Audio, with its size.")
-        case .other:
+                "Delete \(size) from Keep Behind? Downloads and the audio you're about to hear stay.",
+                comment: "Settings → Storage: confirmation of Delete… for Keep Behind, with its size.")
+        case .ahead:
             return LocalizedStringResource(
-                "Delete \(size) of other stored audio? Downloads and the audio you're about to hear stay.",
-                comment: "Settings → Storage: confirmation of Delete… for Other Stored Audio, with its size.")
+                "Delete \(size) from Buffer Ahead? Downloads and the audio you're about to hear stay.",
+                comment: "Settings → Storage: confirmation of Delete… for Buffer Ahead, with its size.")
         }
     }
 }

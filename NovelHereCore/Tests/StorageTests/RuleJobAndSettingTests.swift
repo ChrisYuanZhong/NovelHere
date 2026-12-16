@@ -349,6 +349,9 @@ import TTSPlanning
         #expect(try database.strings(Self.bufferRow) == [
             #"{"aheadMinutes":10,"behind":"audioMinutes","behindMinutes":15,"resumeReserveSeconds":180,"sizeCapBytes":500000000}"#,
         ])
+        let unlimited = BufferSettings(sizeCapBytes: BufferSettings.unlimitedStorage)
+        try await database.settings.set(unlimited, for: ListeningSettings.buffer)
+        #expect(try await database.settings.value(for: ListeningSettings.buffer) == unlimited)
         let mine = BufferSettings(aheadMinutes: 30, behind: .keepAll, sizeCapBytes: 5_000_000_000, resumeReserveSeconds: 240.5)
         try await database.settings.set(mine, for: ListeningSettings.buffer)
         #expect(try database.strings(Self.bufferRow) == [

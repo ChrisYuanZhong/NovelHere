@@ -6,7 +6,7 @@ import TTSPlanning
 
 /// 缓冲与离线 (PLAN 6.3): how far ahead audio is kept ready, what stays behind, Wi-Fi only
 /// for the ahead buffer (a download has its own Use Cellular Data switch), the size cap of
-/// audio that is not pinned or downloaded, and Play First (decision 51).
+/// buffered audio outside downloads, and Play First (decision 51).
 ///
 /// The words keep the short-term ahead buffer ("Buffer", 缓冲) apart from Downloads
 /// (离线下载), as the owner asked (design-3 §1).
@@ -15,7 +15,7 @@ struct BufferSettingsView: View {
     @State private var pending = PendingChanges()
 
     /// Choices for the size cap; the plan gives only the default (500 MB, PLAN 6.3).
-    private static let sizeCapOptions: [Int64] = [250_000_000, 500_000_000, 1_000_000_000, 2_000_000_000, 5_000_000_000]
+    private static let sizeCapOptions: [Int64] = [250_000_000, 500_000_000, 1_000_000_000, 2_000_000_000, 5_000_000_000, BufferSettings.unlimitedStorage]
 
     var body: some View {
         let buffer = pending.setting(ListeningSettings.buffer, in: model) { $0.buffer }
@@ -52,11 +52,15 @@ struct BufferSettingsView: View {
             Section {
                 Picker("Storage Limit", selection: buffer.sizeCapBytes) {
                     ForEach(Self.including(shown.sizeCapBytes, in: Self.sizeCapOptions), id: \.self) { bytes in
-                        Text(ByteCountText.string(bytes)).tag(bytes)
+                        if bytes == BufferSettings.unlimitedStorage {
+                            Text("Unlimited").tag(bytes)
+                        } else {
+                            Text(ByteCountText.string(bytes)).tag(bytes)
+                        }
                     }
                 }
             } footer: {
-                Text("When stored audio grows past this, the audio played longest ago is removed. Downloads, and audio kept with Keep Everything, don't count.")
+                Text("This limit applies to Buffer Ahead and Keep Behind, even with Keep Everything selected. Downloads are excluded.")
             }
             PlayFirstSection()
         }
