@@ -3,6 +3,8 @@ import SwiftUI
 /// 设置 (PLAN 10): the screens this version has, in this order, Storage (design-3 §8.6),
 /// Contact Support (PLAN M9) and the app's version.
 struct SettingsView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         NavigationStack {
             List {
@@ -61,11 +63,11 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Label {
                             Text("From the Developer")
+                                .font(.headline)
+                                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                         } icon: {
                             Image(systemName: "heart.fill").foregroundStyle(.pink)
                         }
-                            .font(.headline)
-                            .labelStyle(.titleAndIcon)
                         Text("Thank you for choosing this app! It was built with a lot of care, and it’s completely free. If you have a moment, leaving a review on the App Store would mean a lot to me and help other readers discover it. I’d also love to hear any feedback or suggestions you have!")
                             .font(.subheadline)
                             .fixedSize(horizontal: false, vertical: true)
@@ -78,7 +80,11 @@ struct SettingsView: View {
                     }
                     ContactSupportRow()
                 }
-                .listRowBackground(Color.accentColor.opacity(0.08))
+                .tint(colorScheme == .dark ? Color(red: 0.47, green: 0.78, blue: 1) : .accentColor)
+                .listRowBackground(
+                    Color.accentColor.opacity(colorScheme == .dark ? 0.23 : 0.08)
+                        .background(colorScheme == .dark ? Color(uiColor: .secondarySystemGroupedBackground) : .clear)
+                )
             }
             .navigationTitle("Settings")
             .readableWidth()
