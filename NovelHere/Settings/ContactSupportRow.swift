@@ -42,7 +42,7 @@ struct ContactSupportRow: View {
                 if !accepted { showsAddress = true }
             }
         } label: {
-            Label("Contact Support", systemImage: "envelope")
+            Label("Send Feedback", systemImage: "envelope")
         }
         .alert(Text("Contact Support"), isPresented: $showsAddress) {
             Button("Copy Address") {

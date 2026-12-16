@@ -27,15 +27,13 @@ struct SettingsView: View {
                     } label: {
                         Label("Reading Aloud", systemImage: "text.bubble")
                     }
-                }
-                StorageSettingsSection()
-                Section {
                     NavigationLink {
                         SiriShortcutsView()
                     } label: {
                         Label("Siri Shortcuts", systemImage: "mic")
                     }
                 }
+                StorageSettingsSection()
                 Section {
                     NavigationLink {
                         PrivacySettingsView()
@@ -52,7 +50,6 @@ struct SettingsView: View {
                     } label: {
                         Label("Acknowledgments", systemImage: "heart")
                     }
-                    ContactSupportRow()
                 }
                 Section {
                     LabeledContent("Version", value: Self.version)
@@ -60,6 +57,28 @@ struct SettingsView: View {
                     // The synthetic-voice disclosure (PLAN 14), here as in the voice picker.
                     Text("All voices in NovelHere are computer-generated, not human narrators.")
                 }
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label {
+                            Text("From the Developer")
+                        } icon: {
+                            Image(systemName: "heart.fill").foregroundStyle(.pink)
+                        }
+                            .font(.headline)
+                            .labelStyle(.titleAndIcon)
+                        Text("Thank you for choosing this app! It was built with a lot of care, and it’s completely free. If you have a moment, leaving a review on the App Store would mean a lot to me and help other readers discover it. I’d also love to hear any feedback or suggestions you have!")
+                            .font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, 5)
+                    if let url = ReviewPolicy.current.settingsURL {
+                        Link(destination: url) {
+                            Label(ReviewPolicy.current.settingsTitle, systemImage: "star")
+                        }
+                    }
+                    ContactSupportRow()
+                }
+                .listRowBackground(Color.accentColor.opacity(0.08))
             }
             .navigationTitle("Settings")
             .readableWidth()

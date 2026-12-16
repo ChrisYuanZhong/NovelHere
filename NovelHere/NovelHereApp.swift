@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct NovelHereApp: App {
+    @State private var countedForegroundLaunch = false
     @State private var model: AppModel
     /// Names the scene delegate that receives the Home Screen icon's actions (decision 78).
     @UIApplicationDelegateAdaptor(NovelHereAppDelegate.self) private var appDelegate
@@ -40,6 +41,11 @@ struct NovelHereApp: App {
         // From the phase the app starts in: a launch into the background (a remote command,
         // later an intent or a background task) starts there and changes nothing.
         .onChange(of: scenePhase, initial: true) { _, phase in
+            // Count the first foreground activation of this process, excluding background-only launches.
+            if phase == .active && !countedForegroundLaunch {
+                countedForegroundLaunch = true
+                ReviewPolicy.current.recordLaunch(in: model.defaults)
+            }
             model.scenePhaseChanged(to: phase)
         }
     }

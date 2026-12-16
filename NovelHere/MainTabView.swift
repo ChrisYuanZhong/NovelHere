@@ -55,6 +55,7 @@ struct MainTabView: View {
         }
         // The tab bar never folds into its minimized pill on a scroll (decision 111).
         .tabBarNeverMinimizes()
+        .modifier(ReaderReviewRequest())
         // The status bar shows here: its place is known before the reader opens at this size,
         // where the text keeps it with the bars hidden too (`StatusBarPlace`).
         .background { StatusBarPlace.Recorder().ignoresSafeArea().accessibilityHidden(true) }
