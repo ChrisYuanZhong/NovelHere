@@ -22,7 +22,8 @@ import SwiftUI
 /// swiped away while there is one, and Done, or tapping another theme, asks for its name
 /// first (`ThemeNameAlert`). A user theme is changed in place.
 struct ReaderAppearanceSheet: View {
-    let reader: any ReaderNavigating
+    let reader: ReaderModel
+    @Binding var secondsPerPage: Double
     let bookLanguage: String?
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -98,6 +99,29 @@ struct ReaderAppearanceSheet: View {
                     Toggle("Keep Screen On", isOn: reader.appearanceSetting(\.keepsScreenOn))
                 }
                 Section {
+                    Button {
+                        reader.toggleAutoTurn()
+                        if reader.autoTurning { leave(then: .close) }
+                    } label: {
+                        AutoTurnLabel(running: reader.autoTurning)
+                    }
+                    .disabled(!reader.autoTurning && !reader.canStartAutoTurn)
+                    AppearanceStepper(
+                        reader.appearance.pageTurn.scrolls ? "Seconds per Screen" : "Seconds per Page",
+                        value: $secondsPerPage, in: 2...120, step: 1, shown: Self.number)
+                } header: {
+                    Text("Auto Page Turn")
+                } footer: {
+                    if reader.isPlayingHere {
+                        Text("Pause listening to start Auto Page Turn.")
+                    } else if reader.appearance.pageTurn.scrolls {
+                        Text("Text scrolls continuously across chapters. Scrolling stops at the end of the book.")
+                    } else {
+                        Text("Each page turns after the selected time. Turn a page yourself to restart the timer.")
+                    }
+                }
+                Section {
+                    Toggle("Show Auto Page Turn Button", isOn: barPreference.toggle(.autoTurn))
                     Toggle("Show Go Back / Go Forward Buttons", isOn: barPreference.toggle(.skipButtons))
                     Toggle("Show Headphone (Control Panel) Button", isOn: barPreference.toggle(.headphones))
                 } header: {

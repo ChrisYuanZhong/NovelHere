@@ -1778,6 +1778,16 @@
         }
       }
     },
+    "Auto Page Turn" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动翻页"
+          }
+        }
+      }
+    },
     "Automatic" : {
       "localizations" : {
         "en" : {
@@ -4407,6 +4417,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每一章都是单独查找的，规则不会匹配从一章开始、到下一章才结束的内容。"
+          }
+        }
+      }
+    },
+    "Each page turns after the selected time. Turn a page yourself to restart the timer." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每隔设定的时间自动翻页。手动翻页后会重新计时。"
           }
         }
       }
@@ -8730,6 +8750,16 @@
         }
       }
     },
+    "Pause listening to start Auto Page Turn." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先暂停朗读，再开始自动翻页。"
+          }
+        }
+      }
+    },
     "Paused" : {
       "comment" : "A download's state: paused by the person (design-3 §4.3).",
       "localizations" : {
@@ -9937,6 +9967,16 @@
         }
       }
     },
+    "Show Auto Page Turn Button" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示自动翻页按钮"
+          }
+        }
+      }
+    },
     "Show Go Back / Go Forward Buttons" : {
       "localizations" : {
         "zh-Hans" : {
@@ -10229,6 +10269,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "秒"
+          }
+        }
+      }
+    },
+    "Seconds per Page" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每页秒数"
+          }
+        }
+      }
+    },
+    "Seconds per Screen" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每屏秒数"
           }
         }
       }
@@ -11296,6 +11356,16 @@
         }
       }
     },
+    "Start Auto Page Turn" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始自动翻页"
+          }
+        }
+      }
+    },
     "Start Timer" : {
       "comment" : "Sleep timer popover: starts the timer at the slider's length.",
       "localizations" : {
@@ -11400,6 +11470,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "状态"
+          }
+        }
+      }
+    },
+    "Stop Auto Page Turn" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止自动翻页"
           }
         }
       }
@@ -12874,6 +12954,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此语音的设置不完整。"
+          }
+        }
+      }
+    },
+    "Text scrolls continuously across chapters. Scrolling stops at the end of the book." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正文会跨章节连续滚动。到达书末时自动停止。"
           }
         }
       }

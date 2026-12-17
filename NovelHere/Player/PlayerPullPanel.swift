@@ -137,7 +137,12 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
     private func icons(_ geometry: PlayerPullGeometry) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(geometry.symbols.enumerated()), id: \.offset) { _, symbol in
-                Image(systemName: symbol)
+                Group {
+                    switch symbol {
+                    case .autoTurn(let running): AutoTurnSymbol(running: running)
+                    case .system(let name): Image(systemName: name)
+                    }
+                }
                     .font(ReaderBottomBar.iconFont)
                     .frame(width: geometry.itemWidth, height: geometry.capsule.height)
             }

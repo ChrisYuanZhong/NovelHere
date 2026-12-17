@@ -35,6 +35,12 @@ final class ReaderModel {
     private(set) var chapterIndex = 0
     private(set) var chapterTitle = ""
     var isChromeVisible = false
+    // The pace is a preference, but starting is local to this open book.
+    var autoTurning = false
+    var canStartAutoTurn: Bool { phase == .reading && !isPlayingHere }
+    func toggleAutoTurn() {
+        if autoTurning || canStartAutoTurn { autoTurning.toggle() }
+    }
     /// The sentence where listening is in this book, as last received: read aloud, or where
     /// it resumes (`ListeningMark.shown`), placed in the text the reader displays
     /// (`ListeningMark.placed`, decision 121): what the surface is given.

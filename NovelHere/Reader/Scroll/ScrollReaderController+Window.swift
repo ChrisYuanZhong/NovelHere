@@ -296,7 +296,12 @@ extension ScrollReaderController {
         refreshJoins()
         // Scroll keeps the place's chapter and the parts it is cut into together; the
         // indicator shows only while the strip can hold the whole of what is read.
-        let stretch = joins.stretch(containing: place)
+        var stretch = joins.stretch(containing: place)
+        if !isContinuous && keepsVisibleNeighbors {
+            let kept = ScrollWindow.keepingVisible(in: strip, visible: visibleRange, stretch: stretch)
+            keepsVisibleNeighbors = kept != stretch
+            stretch = kept
+        }
         let showsIndicator = !isContinuous && stretch.count == 1
         if scrollView.showsVerticalScrollIndicator != showsIndicator { scrollView.showsVerticalScrollIndicator = showsIndicator }
         for _ in 0..<ScrollWindow.maximumBlocks {

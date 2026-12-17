@@ -23,7 +23,7 @@ struct PlayerPullGeometry: Equatable {
     var sheet: FloatingSheet
     /// The capsule's symbols, leading to trailing, and each one's width: the panel draws
     /// them over its glass as they fade out (the bar's own are hidden while it pulls).
-    var symbols: [String] = []
+    var symbols: [PlayerPullSource.Symbol] = []
     var itemWidth: CGFloat = 0
     /// The screen's bottom safe area: the large sheet's content ends above it.
     var bottomInset: CGFloat = 0
@@ -53,7 +53,7 @@ struct PlayerPullGeometry: Equatable {
     @MainActor
     static func forPlayerSheet(
         capsule: CGRect, screen: CGSize, dynamicTypeSize: DynamicTypeSize, bottomInset: CGFloat,
-        symbols: [String] = [], itemWidth: CGFloat = 0, systemDimming: SheetDimming? = nil,
+        symbols: [PlayerPullSource.Symbol] = [], itemWidth: CGFloat = 0, systemDimming: SheetDimming? = nil,
         capsuleGlassStays: Bool = false
     ) -> PlayerPullGeometry {
         let compact = PlayerSheetHeight.currentCompact(dynamicTypeSize: dynamicTypeSize, screenHeight: screen.height)

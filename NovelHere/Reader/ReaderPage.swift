@@ -39,6 +39,13 @@ import UIKit
 /// the background, and when memory runs short, the reader lets go of what it can make again.
 struct ReaderPage: View {
     @State private var reader: ReaderModel
+    @AppStorage("readerSecondsPerPage") private var secondsPerPage = 30.0
+
+    private var autoInterval: Double? {
+        guard reader.autoTurning, reader.canStartAutoTurn, scenePhase == .active,
+            !isCoveringSheetUp, !reader.isBarHeld else { return nil }
+        return min(120, max(2, secondsPerPage))
+    }
     @Environment(\.systemColorScheme) private var systemColorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
@@ -215,7 +222,10 @@ struct ReaderPage: View {
         .onChange(of: theme, initial: true) { _, theme in
             reader.setTheme(theme)
         }
-        .onChange(of: reader.appearance.keepsScreenOn, initial: true) { _, keepsOn in
+        .onChange(of: reader.canStartAutoTurn) { _, allowed in
+            if !allowed { reader.autoTurning = false }
+        }
+        .onChange(of: reader.appearance.keepsScreenOn || reader.autoTurning, initial: true) { _, keepsOn in
             UIApplication.shared.isIdleTimerDisabled = keepsOn
         }
         .onChange(of: wantsControls, initial: true) { _, wants in
@@ -347,7 +357,7 @@ struct ReaderPage: View {
         .sheet(isPresented: $isShowingAppearance) {
             let language = reader.surface?.shownChapter(reader.chapterIndex)?.text.language
                 ?? reader.book?.metadata.language
-            ReaderAppearanceSheet(reader: reader, bookLanguage: language)
+            ReaderAppearanceSheet(reader: reader, secondsPerPage: $secondsPerPage, bookLanguage: language)
                 .withAppEnvironment(reader.app)
         }
         // The player reports the frame it covers, so the text the voice reads stays above it,
@@ -405,9 +415,15 @@ struct ReaderPage: View {
     private var surface: some View {
         let turn = reader.appearance.pageTurn
         if turn.scrolls {
-            ScrollReaderView(reader: reader, continuous: turn == .infiniteScroll)
+            ScrollReaderView(
+                reader: reader, infinite: turn == .infiniteScroll, autoTurning: reader.autoTurning,
+                autoInterval: autoInterval)
         } else {
             PagedReaderView(reader: reader, turn: turn == .curl && reduceMotion ? .slide : turn)
+                .task(id: autoInterval) {
+                    guard let interval = autoInterval else { return }
+                    await reader.turnPages(every: interval)
+                }
         }
     }
 

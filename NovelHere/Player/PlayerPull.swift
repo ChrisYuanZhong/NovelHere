@@ -206,6 +206,11 @@ struct PlayerCloseEnvironment: Equatable {
 /// none (its own content fades out under the panel).
 struct PlayerPullSource: Equatable {
     var frame: CGRect
-    var symbols: [String] = []
+    enum Symbol: Equatable {
+        case system(String)
+        case autoTurn(running: Bool)
+    }
+
+    var symbols: [Symbol] = []
     var itemWidth: CGFloat = 0
 }

@@ -92,6 +92,18 @@ enum ScrollWindow {
         return steps
     }
 
+    /// Stopping auto-scroll midway across a chapter boundary must not pull the
+    /// previous chapter back into view. Release each neighbor once it leaves the screen.
+    static func keepingVisible(
+        in strip: ScrollStrip, visible: Range<CGFloat>, stretch: ClosedRange<Int>
+    ) -> ClosedRange<Int> {
+        var kept = stretch
+        for block in strip.blocks where block.bottom > visible.lowerBound && block.top < visible.upperBound {
+            kept = min(kept.lowerBound, block.chapter)...max(kept.upperBound, block.chapter)
+        }
+        return kept
+    }
+
     /// The chapters to join at either end of `blocks` while its ends are short of the reach,
     /// within `joinable`; at the cap, one exchange.
     private static func growth(

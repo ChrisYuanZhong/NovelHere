@@ -53,6 +53,14 @@ struct ScrollWindowTests {
         return nil
     }
 
+    @Test func stoppingAutoScrollKeepsOnlyNeighborsStillOnScreen() {
+        let strip = strip(0...3, height: 1000)
+        #expect(ScrollWindow.keepingVisible(in: strip, visible: 1700..<2500, stretch: 1...1) == 1...2)
+        #expect(ScrollWindow.keepingVisible(in: strip, visible: 1700..<2500, stretch: 2...2) == 1...2)
+        #expect(ScrollWindow.keepingVisible(in: strip, visible: 2000..<2800, stretch: 2...2) == 2...2)
+        #expect(ScrollWindow.keepingVisible(in: strip, visible: 1200..<2000, stretch: 1...1) == 1...1)
+    }
+
     @Test func theChapterAboveJoinsWithinThreeScreens() {
         let strip = strip(5...5, height: 10_000)
         #expect(steps(strip, at: 100, place: 5) == [.prepend(4)])

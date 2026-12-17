@@ -156,6 +156,9 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     var glideSentence: TextPosition?
     /// Moves the text each display frame of the glide; its target is a weak proxy.
     var glideLink: CADisplayLink?
+    var autoLink: CADisplayLink?
+    var autoScroll = AutoScrollMotion()
+    var keepsVisibleNeighbors = false
     /// The room under the strip's end (requests-10): the scroll view's bottom inset, and what
     /// following and Back to Listening Position may use, so the last lines can rise above
     /// the reader's compact player (`updateRoom`).
@@ -228,6 +231,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         unmarking?.cancel()
         scrubLink?.invalidate()
         glideLink?.invalidate()
+        autoLink?.invalidate()
     }
 
     override func viewDidLoad() {
