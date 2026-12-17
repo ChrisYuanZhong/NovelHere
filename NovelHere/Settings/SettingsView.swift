@@ -80,9 +80,10 @@ struct SettingsView: View {
                     }
                     ContactSupportRow()
                 }
-                .tint(colorScheme == .dark ? Color(red: 0.47, green: 0.78, blue: 1) : .accentColor)
+                .tint(colorScheme == .dark ? Color(red: 0.47, green: 0.78, blue: 1) : .blue)
                 .listRowBackground(
-                    Color.accentColor.opacity(colorScheme == .dark ? 0.23 : 0.08)
+                    // Decorative color must stay blue even when a sheet dims the presenting view’s tint.
+                    Color.blue.opacity(colorScheme == .dark ? 0.23 : 0.08)
                         .background(colorScheme == .dark ? Color(uiColor: .secondarySystemGroupedBackground) : .clear)
                 )
             }

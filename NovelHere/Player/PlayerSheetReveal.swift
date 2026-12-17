@@ -60,7 +60,7 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     private var hidden: [HiddenView] = []
     /// The presenter, its tint undimmed while the sheet is hidden, and the tab view it
     /// hosts, kept dimmed meanwhile.
-    private weak var undimmedPresenter: UIView?
+    private weak var tintPresenter: UIView?
     private var keptDimmed: [UIView] = []
     private weak var controller: UIViewController?
     /// The sheet hides in the panel's next update (`panelShown`).
@@ -183,16 +183,15 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         keptDimmed = presenter.subviews.filter { String(describing: type(of: $0)).contains("TabView") }
         for view in keptDimmed { view.tintAdjustmentMode = .dimmed }
         presenter.tintAdjustmentMode = .normal
-        undimmedPresenter = presenter
+        tintPresenter = presenter
     }
 
     /// The presenter's tint as the system had it, the sheet showing again: dimmed while the
     /// sheet stays, as the system leaves it once the sheet is gone.
     private func redimPresenter(sheetStays: Bool? = nil) {
-        guard let presenter = undimmedPresenter else { return }
-        undimmedPresenter = nil
         let stays = sheetStays ?? controller.map { $0.presentingViewController != nil && !$0.isBeingDismissed } ?? false
-        presenter.tintAdjustmentMode = stays ? .dimmed : .automatic
+        tintPresenter?.tintAdjustmentMode = stays ? .dimmed : .automatic
+        if !stays { tintPresenter = nil }
         for view in keptDimmed { view.tintAdjustmentMode = .automatic }
         keptDimmed = []
     }
@@ -224,12 +223,10 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     func sheetGone() {
         isPending = false
         watchesDismissal = false
-        if isClosing {
-            // The presenter's tint goes back to the system's (the tab view's stayed gray).
-            redimPresenter(sheetStays: false)
-        } else {
-            restore()
-        }
+        // Opening the reader bypasses closeEnded(). Release any explicit dimming
+        // from the sheet hand-off even when the masks were already restored.
+        redimPresenter(sheetStays: false)
+        if !isClosing { restore() }
     }
 
     // MARK: Swipe down
