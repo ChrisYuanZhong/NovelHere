@@ -6,6 +6,19 @@ import Testing
 /// The reader's capsule with Stop (decision 68): which item a firm tap after a hold lands on
 /// (`CapsuleHit`), and the items' width on narrow bars (`CapsuleLayout`, C21).
 struct ReaderCapsuleTests {
+    @Test func skipButtonsSurroundPlayback() {
+        func hits(stop: Bool, rtl: Bool = false) -> [CapsuleHit] {
+            let centers: [CGFloat] = stop ? [-66, -22, 22, 66] : [-44, 0, 44]
+            return centers.map {
+                CapsuleHit.item(atX: $0, midX: 0, showsStop: stop, showsHeadphones: false,
+                                showsSkipButtons: true, itemWidth: 44, rightToLeft: rtl)
+            }
+        }
+        #expect(hits(stop: false) == [.back, .playPause, .forward])
+        #expect(hits(stop: true) == [.back, .playPause, .stop, .forward])
+        #expect(hits(stop: true, rtl: true) == [.forward, .stop, .playPause, .back])
+    }
+
     @Test func hiddenHeadphonesLeaveOnlyPlaybackAndOptionalStop() {
         func hit(_ x: CGFloat, stop: Bool, rtl: Bool = false) -> CapsuleHit {
             CapsuleHit.item(atX: x, midX: 0, showsStop: stop, showsHeadphones: false, itemWidth: 50, rightToLeft: rtl)

@@ -1,11 +1,39 @@
+import Listening
 import ListeningCoordinator
 import OSLog
 import SwiftUI
+import TTSPlanning
+
+/// Store both switches as one choice so a change is visible to the entire reader at once.
+/// Existing installations keep their previous choice until the first change.
+struct ReaderBarPreference: DynamicProperty {
+    enum Controls: String {
+        case headphones, skipButtons, neither
+    }
+
+    @AppStorage("readerBarControls") private var selection: Controls?
+    @AppStorage("readerShowsHeadphones") private var legacyHeadphones = true
+    @AppStorage("readerShowsSkipButtons") private var legacySkipButtons = false
+
+    var controls: Controls {
+        selection ?? (legacySkipButtons ? .skipButtons : (legacyHeadphones ? .headphones : .neither))
+    }
+
+    func toggle(_ option: Controls) -> Binding<Bool> {
+        Binding(get: { controls == option }, set: { enabled in
+            if enabled {
+                selection = option
+            } else if controls == option {
+                selection = .neither
+            }
+        })
+    }
+}
 
 /// The reader's bottom bar (design.md §1.2–§1.4, §1.9, §1.13–§1.15): ‹ previous chapter |
 /// ▶︎ ■ 🎧 in a glass capsule | next chapter ›, Stop (■, decision 68) only while a book's
 /// listening is the active listening progress, this book's or another's (decision 91), which
-/// Play/Pause and Stop then act on: the capsule is 159 × 48 with it, 106 × 48 without, centered, its items
+/// Play/Pause and Stop then act on: the optional skip buttons flank these controls in place of headphones, with items
 /// shrinking on narrow widths so the glass shapes never merge (`CapsuleLayout`). Stop's coming
 /// and going animates the capsule's width; Play/Pause's own symbol changes at once. After a
 /// Stop, VoiceOver's focus moves to Play. A custom glass bar, not the system's bottom
@@ -58,7 +86,9 @@ struct ReaderBottomBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
     @Environment(\.layoutDirection) private var layoutDirection
-    @AppStorage("readerShowsHeadphones") private var showsHeadphones = true
+    private var barPreference = ReaderBarPreference()
+    private var showsHeadphones: Bool { barPreference.controls == .headphones }
+    private var showsSkipButtons: Bool { barPreference.controls == .skipButtons }
 
     @Namespace private var glass
     /// A finger is on the capsule (from touch-down; reset on lift and on cancellation).
@@ -113,7 +143,7 @@ struct ReaderBottomBar: View {
                 center
             }
         }
-        .padding(.horizontal, Self.sideMargin)
+        .padding(.horizontal, sideMargin)
         .frame(maxWidth: .infinity)
         // The outer bar, not the morphing center: a change of the bar's width (rotation, a
         // split view) ends the scrub, the morph itself never does.
@@ -128,6 +158,13 @@ struct ReaderBottomBar: View {
     }
 
     // MARK: - Chapter buttons
+
+    private var sideMargin: CGFloat {
+        guard showsSkipButtons, barFrame.width > 0 else { return Self.sideMargin }
+        // Keep four 44-point targets clear of the chapter buttons on compact screens.
+        return min(Self.sideMargin, max(0, (barFrame.width - 4 * CapsuleLayout.minimumWidth) / 2
+            - Self.circleSize - CapsuleLayout.gapToCircles))
+    }
 
     private var previousChapter: some View {
         chapterButton("Previous Chapter", systemImage: "chevron.backward", towardLeading: true) {
@@ -225,6 +262,7 @@ struct ReaderBottomBar: View {
         let width = itemWidth
         let other = reader.otherListenedTitle
         return HStack(spacing: 0) {
+            if showsSkipButtons { skipButton(.backward, width: width) }
             playPause(width: width, other: other)
             if showsStop {
                 Button("Stop Listening", systemImage: "stop.fill") { stopTapped() }
@@ -233,7 +271,8 @@ struct ReaderBottomBar: View {
                     .disabled(!isReading)
                     .transition(stopTransition)
             }
-            if isVoiceOverOn { positionInChapter }
+            if showsSkipButtons { skipButton(.forward, width: width) }
+            if isVoiceOverOn && !showsSkipButtons { positionInChapter }
             if showsHeadphones {
                 Button("Now Playing", systemImage: "headphones") {
                     guard !didHold else { return }
@@ -250,9 +289,35 @@ struct ReaderBottomBar: View {
     /// triangle and a pause icon"). Pause while any book is read aloud (decision 91) or a play
     /// waits for its chapter (`ReaderModel.offersPause`); acting
     /// on another book, VoiceOver names it (`other`).
+    private var goStep: SkipStep { reader.app.settings.steps.goStep(.buttons) }
+
+    private func skipSymbol(_ direction: SeekDirection) -> String {
+        reader.app.settings.stepButtonStyle.symbol(direction, step: goStep)
+    }
+
+    private func skipButton(_ direction: SeekDirection, width: CGFloat) -> some View {
+        let title = direction == .backward
+            ? String(localized: "Go Back \(goStep.distance)")
+            : String(localized: "Go Forward \(goStep.distance)")
+        return Button(title, systemImage: skipSymbol(direction)) {
+            if !didHold { skip(direction) }
+        }
+        .modifier(CapsuleItem(width: width))
+        .disabled(!isReading)
+    }
+
+    private func skip(_ direction: SeekDirection) {
+        guard isReading else { return }
+        Task {
+            try? await reader.app.services.coordinator.navigate(
+                direction == .backward ? .goBack : .goForward, from: .buttons)
+        }
+    }
+
+    @ViewBuilder
     private func playPause(width: CGFloat, other: String?) -> some View {
         let isPlaying = reader.offersPause
-        return Button {
+        let button = Button {
             togglePlayback()
         } label: {
             Label {
@@ -269,6 +334,15 @@ struct ReaderBottomBar: View {
             if !showsHeadphones && isVoiceOverOn {
                 Button("Now Playing") { showsPlayer(nil) }
             }
+        }
+
+        // Share Play's target with the adjustable position when all four buttons are needed.
+        if isVoiceOverOn && showsSkipButtons, let span = reader.chapterSpan {
+            button
+                .accessibilityValue(span.accessibilityValue ?? "")
+                .accessibilityAdjustableAction(adjustPosition)
+        } else {
+            button
         }
     }
 
@@ -295,8 +369,8 @@ struct ReaderBottomBar: View {
     /// Each capsule item's width for the bar's width now (`CapsuleLayout`).
     private var itemWidth: CGFloat {
         // With VoiceOver, Position in Chapter takes its room in the capsule too.
-        let extra = isVoiceOverOn && reader.chapterSpan != nil ? positionWidth : 0
-        let count = 1 + (showsStop ? 1 : 0) + (showsHeadphones ? 1 : 0)
+        let extra = isVoiceOverOn && !showsSkipButtons && reader.chapterSpan != nil ? positionWidth : 0
+        let count = 1 + (showsStop ? 1 : 0) + (showsSkipButtons ? 2 : (showsHeadphones ? 1 : 0))
         return CapsuleLayout.itemWidth(barWidth: barFrame.width, items: count, extra: extra)
     }
 
@@ -306,7 +380,7 @@ struct ReaderBottomBar: View {
     /// across Now Playing, so its transition offsets it back by as much (`CapsuleLayout.edgeShift`).
     private var stopTransition: AnyTransition {
         let shift = barFrame.width > 0
-            ? CapsuleLayout.edgeShift(barWidth: barFrame.width, showsHeadphones: showsHeadphones)
+            ? CapsuleLayout.edgeShift(barWidth: barFrame.width, showsHeadphones: showsHeadphones, showsSkipButtons: showsSkipButtons)
             : Self.capsuleItem.width / 2
         let appearance: AnyTransition = reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.6))
         return appearance.combined(with: .offset(x: -shift))
@@ -342,13 +416,15 @@ struct ReaderBottomBar: View {
                 .accessibilityElement()
                 .accessibilityLabel(Text("Position in Chapter"))
                 .accessibilityValue(span.accessibilityValue ?? "")
-                .accessibilityAdjustableAction { direction in
-                    switch direction {
-                    case .increment: reader.adjustChapterPosition(forward: true)
-                    case .decrement: reader.adjustChapterPosition(forward: false)
-                    @unknown default: break
-                    }
-                }
+                .accessibilityAdjustableAction(adjustPosition)
+        }
+    }
+
+    private func adjustPosition(_ direction: AccessibilityAdjustmentDirection) {
+        switch direction {
+        case .increment: reader.adjustChapterPosition(forward: true)
+        case .decrement: reader.adjustChapterPosition(forward: false)
+        @unknown default: break
         }
     }
 
@@ -410,9 +486,12 @@ struct ReaderBottomBar: View {
         // The pull's panel covers the capsule until the sheet takes its place.
         guard !practicingSwipe, !pull.isActive else { return }
         let hit = CapsuleHit.item(
-            atX: x, midX: barFrame.midX, showsStop: showsStop, showsHeadphones: showsHeadphones, itemWidth: itemWidth,
+            atX: x, midX: barFrame.midX, showsStop: showsStop, showsHeadphones: showsHeadphones,
+            showsSkipButtons: showsSkipButtons, itemWidth: itemWidth,
             rightToLeft: layoutDirection == .rightToLeft)
         switch hit {
+        case .back: skip(.backward)
+        case .forward: skip(.forward)
         case .playPause:
             guard reader.offersPause || isReading else { return }
             Task { await reader.playOrPause() }
@@ -477,7 +556,12 @@ struct ReaderBottomBar: View {
         let width = itemWidth
         var symbols = [reader.offersPause ? "pause.fill" : "play.fill"]
         if showsStop { symbols.append("stop.fill") }
-        if showsHeadphones { symbols.append("headphones") }
+        if showsSkipButtons {
+            symbols.insert(skipSymbol(.backward), at: 0)
+            symbols.append(skipSymbol(.forward))
+        } else if showsHeadphones {
+            symbols.append("headphones")
+        }
         let capsuleWidth = width * CGFloat(symbols.count)
         let capsule = CGRect(
             x: barFrame.midX - capsuleWidth / 2, y: barFrame.minY, width: capsuleWidth, height: Self.capsuleItem.height)
@@ -606,26 +690,28 @@ enum CapsuleLayout {
 
     /// How far each end of the centered capsule moves when Stop comes or goes: half the width
     /// it adds (Stop, and the other items narrowing on a narrow bar).
-    static func edgeShift(barWidth: CGFloat, showsHeadphones: Bool = true) -> CGFloat {
+    static func edgeShift(barWidth: CGFloat, showsHeadphones: Bool = true, showsSkipButtons: Bool = false) -> CGFloat {
         func width(_ count: Int) -> CGFloat {
             CGFloat(count) * itemWidth(barWidth: barWidth, items: count)
         }
-        let count = showsHeadphones ? 2 : 1
+        let count = showsSkipButtons ? 3 : (showsHeadphones ? 2 : 1)
         return (width(count + 1) - width(count)) / 2
     }
 }
 
 /// Which capsule button a firm tap that the hold turned into the scrubber lands on (pure).
-/// Items leading → trailing: play/pause, Stop (while shown), Now Playing, centered on the
-/// bar's middle.
+/// Skip buttons flank Play/Pause and optional Stop. Otherwise Now Playing can trail them.
 enum CapsuleHit: Equatable {
-    case playPause, stop, nowPlaying
+    case back, playPause, stop, forward, nowPlaying
 
     static func item(
         atX x: CGFloat, midX: CGFloat, showsStop: Bool, showsHeadphones: Bool = true,
-        itemWidth: CGFloat, rightToLeft: Bool
+        showsSkipButtons: Bool = false, itemWidth: CGFloat, rightToLeft: Bool
     ) -> CapsuleHit {
-        let items: [CapsuleHit] = [.playPause] + (showsStop ? [.stop] : []) + (showsHeadphones ? [.nowPlaying] : [])
+        var items: [CapsuleHit] = showsSkipButtons ? [.back, .playPause] : [.playPause]
+        if showsStop { items.append(.stop) }
+        if showsSkipButtons { items.append(.forward) }
+        else if showsHeadphones { items.append(.nowPlaying) }
         let width = itemWidth * CGFloat(items.count)
         let fromLeading = rightToLeft ? (midX + width / 2) - x : x - (midX - width / 2)
         let index = Int((fromLeading / max(itemWidth, 1)).rounded(.down))

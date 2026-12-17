@@ -2142,6 +2142,16 @@
         }
       }
     },
+    "Bottom Bar" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "底部栏"
+          }
+        }
+      }
+    },
     "Calibrate Usage" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9927,12 +9937,22 @@
         }
       }
     },
-    "Show Headphones Button" : {
+    "Show Go Back / Go Forward Buttons" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "显示耳机按钮"
+            "value" : "显示后退／前进按钮"
+          }
+        }
+      }
+    },
+    "Show Headphone (Control Panel) Button" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示耳机（控制面板）按钮"
           }
         }
       }

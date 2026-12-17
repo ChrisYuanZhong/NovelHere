@@ -30,7 +30,7 @@ struct ReaderAppearanceSheet: View {
     @State private var nameRequest: ThemeNameRequest?
     @State private var presence = AppearanceSheetPresence()
 
-    @AppStorage("readerShowsHeadphones") private var showsHeadphones = true
+    private var barPreference = ReaderBarPreference()
 
     var body: some View {
         NavigationStack {
@@ -98,7 +98,10 @@ struct ReaderAppearanceSheet: View {
                     Toggle("Keep Screen On", isOn: reader.appearanceSetting(\.keepsScreenOn))
                 }
                 Section {
-                    Toggle("Show Headphones Button", isOn: $showsHeadphones)
+                    Toggle("Show Go Back / Go Forward Buttons", isOn: barPreference.toggle(.skipButtons))
+                    Toggle("Show Headphone (Control Panel) Button", isOn: barPreference.toggle(.headphones))
+                } header: {
+                    Text("Bottom Bar")
                 } footer: {
                     Text("You can always swipe up on the playback controls at the bottom of the reader to open the player.")
                 }

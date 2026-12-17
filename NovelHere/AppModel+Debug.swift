@@ -122,7 +122,9 @@ enum DebugLaunch {
         }
         defaults.removeObject(forKey: AppModel.firstRunDismissedKey)
         defaults.removeObject(forKey: "readerTutorialStep")
+        defaults.removeObject(forKey: "readerBarControls")
         defaults.removeObject(forKey: "readerShowsHeadphones")
+        defaults.removeObject(forKey: "readerShowsSkipButtons")
         logger.info("Application Support data deleted")
     }
 
