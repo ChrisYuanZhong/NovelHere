@@ -78,6 +78,9 @@ final class PlayerSheetHandOff {
         self.pull = pull
         reveal.onDragMoved = { [weak self] dy in self?.dragMoved(dy) }
         reveal.onDragEnded = { [weak self] velocity, canceled in self?.dragEnded(velocity: velocity, canceled: canceled) }
+        reveal.onSlidingAway = { [weak self] in
+            withoutAnimation { self?.host.dismiss() }
+        }
     }
 
     // MARK: The player asked for

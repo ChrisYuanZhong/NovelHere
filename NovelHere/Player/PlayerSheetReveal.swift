@@ -50,6 +50,9 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     /// The finger let go at this speed (points a second, positive down), or the system canceled the touch
     /// (true: not a choice to close).
     var onDragEnded: ((_ velocity: CGFloat, _ canceled: Bool) -> Void)?
+    /// A picture of the sheet is sliding off the screen, the sheet hidden (`slideAway`): the
+    /// presenter turns its presentation off with no animation.
+    var onSlidingAway: (() -> Void)?
     /// Moves the sheet to a height while it is hidden (the player sets it).
     var setDetent: ((PlayerDetent) -> Void)?
     /// The system's dimming beside the presenter as it rests under each sheet, with the
@@ -103,12 +106,7 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         guard hidden.isEmpty, let controller, let container = controller.presentationController?.containerView else {
             return
         }
-        var views = [container]
-        if let presenter = controller.presentingViewController?.view, let parent = presenter.superview {
-            views += parent.subviews.filter {
-                $0 !== presenter && String(describing: type(of: $0)).contains("Dimming")
-            }
-        }
+        let views = [container] + dimmingViews(of: controller)
         hidden = views.map { HiddenView(view: $0, mask: $0.layer.mask) }
         undimPresenter()
         CATransaction.begin()
@@ -117,6 +115,14 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         CATransaction.commit()
         // A finger on the sheet keeps its touch until it lifts (`sheetDragged`).
         if dragStart == nil { stopTouches() }
+    }
+
+    /// The system's dimming under `controller`'s sheet, beside its presenter.
+    private func dimmingViews(of controller: UIViewController) -> [UIView] {
+        guard let presenter = controller.presentingViewController?.view, let parent = presenter.superview else { return [] }
+        return parent.subviews.filter {
+            $0 !== presenter && String(describing: type(of: $0)).contains("Dimming")
+        }
     }
 
     /// The hidden sheet and its dimming take no touches: they reach the panel's shield and the
@@ -227,6 +233,65 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         // from the sheet hand-off even when the masks were already restored.
         redimPresenter(sheetStays: false)
         if !isClosing { restore() }
+    }
+
+    // MARK: Open in Reader
+
+    /// How long the sheet takes to leave the screen for the reader (`slideAway`): about what
+    /// the system's own slide shows of itself, and what its dismissal takes underneath.
+    private static let slideAwayDuration: TimeInterval = 0.34
+
+    /// The sheet leaves for the reader, which can't come up before the sheet's dismissal has
+    /// finished. The system's slide finishes only once its spring has settled, about a quarter
+    /// of a second after the sheet has left the screen, and even a dismissal with no animation
+    /// takes the system 0.3 s (both measured, iOS 27.0). So the two run at once: a picture of
+    /// the sheet slides off the screen, its dimming fading with it, over the sheet itself,
+    /// hidden and dismissed with no animation (`onSlidingAway`). With cross-fades preferred the
+    /// picture fades. False, with nothing done, while a transition of the sheet runs or it is
+    /// hidden: the system then dismisses it its own way.
+    ///
+    /// - Parameter glass: the sheet's outline where its glass shows (below the large height):
+    ///   a picture of the sheet alone has none, so the window is pictured there instead.
+    func slideAway(glass: SheetOutline?) -> Bool {
+        guard hidden.isEmpty, let onSlidingAway, let controller, controller.transitionCoordinator == nil,
+              let sheet = controller.presentationController?.presentedView, let window = sheet.window,
+              let frame = glass?.frame ?? drawnSheetFrame,
+              let picture = glass == nil
+                  ? sheet.snapshotView(afterScreenUpdates: false)
+                  : window.resizableSnapshotView(from: frame, afterScreenUpdates: false, withCapInsets: .zero)
+        else { return false }
+        if let glass { picture.layer.mask = glass.mask }
+        // Takes the touches meanwhile.
+        let stage = UIView(frame: window.bounds)
+        stage.accessibilityElementsHidden = true
+        let shade = UIView(frame: stage.bounds)
+        if let dimming = restingDimming?.dimming {
+            shade.backgroundColor = UIColor(dimming.color).withAlphaComponent(dimming.opacity)
+        }
+        picture.frame = frame
+        stage.addSubview(shade)
+        stage.addSubview(picture)
+        window.addSubview(stage)
+        isClosing = true
+        hide()
+        let slide = UIViewPropertyAnimator(
+            duration: Self.slideAwayDuration, controlPoint1: CGPoint(x: 0.3, y: 0.1), controlPoint2: CGPoint(x: 0.7, y: 0.8)
+        ) {
+            shade.alpha = 0
+            if UIAccessibility.prefersCrossFadeTransitions {
+                picture.alpha = 0
+            } else {
+                picture.frame.origin.y = window.bounds.maxY
+            }
+        }
+        slide.addCompletion { _ in stage.removeFromSuperview() }
+        slide.startAnimation()
+        Task {
+            // The slide is on its way before the dismissal takes the main thread.
+            await DisplayFrame.next()
+            onSlidingAway()
+        }
+        return true
     }
 
     // MARK: Swipe down

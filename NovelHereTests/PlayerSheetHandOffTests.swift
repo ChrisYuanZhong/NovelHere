@@ -340,4 +340,27 @@ struct PlayerSheetHandOffTests {
         #expect(wentBackIntoTheSource(handOff.pull, from: token))
         #expect(presenter.ended == 1)
     }
+
+    /// Open in Reader (decision 134): the sheet's presentation goes as its picture slides away;
+    /// with no sheet on screen to picture, the system dismisses it its own way.
+    @Test func theSheetGoesAsItsPictureSlidesAway() {
+        let presenter = Presenter()
+        presenter.isPresented = true
+        let handOff = handOff(presenter)
+        handOff.host.dismiss = { presenter.isPresented = false }
+        #expect(!handOff.reveal.slideAway(glass: nil))
+        #expect(presenter.isPresented)
+        handOff.reveal.onSlidingAway?()
+        #expect(!presenter.isPresented)
+    }
+
+    /// Open in Reader over another book's reader keeps its cover; any other opening is a new one.
+    @Test func aBookOpenedInPlaceKeepsTheReadersCover() {
+        let first = ReaderRoute(bookID: "a")
+        let second = ReaderRoute(bookID: "b", replacing: first)
+        #expect(second.bookID == "b")
+        #expect(second.id == first.id)
+        #expect(second != first)
+        #expect(ReaderRoute(bookID: "b").id != first.id)
+    }
 }

@@ -292,7 +292,7 @@ struct FullPlayerView: View {
             onSheetFrame?(nil)
             guard let bookID = readerBookID else { return }
             readerBookID = nil
-            Task { await model.openReader(bookID: bookID) }
+            Task { await model.openReader(bookID: bookID, inPlace: true) }
         }
     }
 
@@ -654,8 +654,10 @@ struct FullPlayerView: View {
                 Button("Open in Reader", systemImage: "book") {
                     // Over the reader of this book, the sheet closes into the reader's bar.
                     guard onClose?(book.bookID) != true else { return }
+                    guard readerBookID == nil else { return }
                     readerBookID = book.bookID
-                    dismiss()
+                    // The system's own slide would keep the reader waiting (`slideAway`).
+                    if reveal?.slideAway(glass: travel < 1 ? motion.outline : nil) != true { dismiss() }
                 }
             }
         }

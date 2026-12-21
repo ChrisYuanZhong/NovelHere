@@ -482,5 +482,12 @@ enum ListenDestination: Hashable {
 /// The book the reader shows.
 struct ReaderRoute: Identifiable, Hashable {
     let bookID: String
-    var id: String { bookID }
+    /// The cover's identity: a book opened in the reader on screen takes its cover's, and
+    /// replaces its book there; with another, that reader closes and a new one comes up.
+    let id: String
+
+    init(bookID: String, replacing current: ReaderRoute? = nil) {
+        self.bookID = bookID
+        id = current?.id ?? bookID
+    }
 }

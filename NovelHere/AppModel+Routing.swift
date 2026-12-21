@@ -5,8 +5,10 @@ import ListeningCoordinator
 // The helpers several areas share for moving around and for the play button.
 extension AppModel {
     /// Shows the book in the reader, and opens it for listening as `openForReader` decides.
-    func openReader(bookID: String) async {
-        reader = ReaderRoute(bookID: bookID)
+    /// `inPlace`: a reader on screen stays up and shows this book instead, with no closing
+    /// and opening of its cover (Open in Reader from the player over another book's reader).
+    func openReader(bookID: String, inPlace: Bool = false) async {
+        reader = ReaderRoute(bookID: bookID, replacing: inPlace ? reader : nil)
         await openForReader(bookID: bookID)
     }
 

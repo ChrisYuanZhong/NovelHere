@@ -121,7 +121,8 @@ struct MainTabView: View {
         }
         .fullScreenCover(item: $model.reader) { route in
             // Another book while the cover is up (Open in Reader from the full player over
-            // the reader) is a new reader, not the old one's state with another id.
+            // the reader, which keeps the cover: `ReaderRoute.id`) is a new reader, not the
+            // old one's state with another id.
             ReaderView(bookID: route.bookID)
                 .id(route.bookID)
                 .environment(\.systemColorScheme, colorScheme)

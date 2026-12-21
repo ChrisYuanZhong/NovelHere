@@ -190,6 +190,17 @@ struct SheetOutline: Equatable {
     var cornerRadius: CGFloat
     var bottomCornerRadius: CGFloat
 
+    /// The outline's shape, as drawn, for a layer of its frame's size.
+    @MainActor var mask: CALayer {
+        let top = cornerRadius * scale, bottom = bottomCornerRadius * scale
+        let shape = CAShapeLayer()
+        shape.path = UnevenRoundedRectangle(
+            topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top,
+            style: .continuous
+        ).path(in: CGRect(origin: .zero, size: frame.size)).cgPath
+        return shape
+    }
+
     /// The first view up from `view` that rounds its corners: the sheet's clipping view.
     @MainActor static func read(from view: UIView) -> SheetOutline? {
         var current = view.superview
