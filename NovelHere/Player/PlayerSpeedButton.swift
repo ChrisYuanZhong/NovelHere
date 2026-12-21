@@ -78,7 +78,7 @@ struct PlayerSpeedButton: View {
                 PlayerSpeedPopover(editor: editor, onClose: closed)
                     .withAppEnvironment(model)
                     .presentationCompactAdaptation(dynamicTypeSize.isAccessibilitySize ? .sheet : .popover)
-                    .presentationDetents([.medium, .large])
+                    .sheetDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
         }

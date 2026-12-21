@@ -50,7 +50,7 @@ struct BookDetailsView: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         .task(id: book.id) {
             fileSize = await BookFileSize.ofSource(of: book, in: model.services.library)
         }

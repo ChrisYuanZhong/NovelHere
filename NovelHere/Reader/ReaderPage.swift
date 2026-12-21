@@ -721,8 +721,9 @@ struct ReaderPage: View {
     /// The headphones (requests-10 decision 65): the reader's book is opened for listening
     /// when no book with a listening position is (`openForReader`, decision 68), then the
     /// full player, compact over the text, and the listening sentence brought above it once
-    /// the sheet settles when the reader wants that (`playerWillOpen`). On an iPad at full
-    /// width the sheet is a form sheet, which has no heights: it opens large, as before.
+    /// the sheet settles when the reader wants that (`playerWillOpen`). In an iPad window at
+    /// regular width it opens large (before iPadOS 26 a card in the middle of the screen, its
+    /// one height, `SheetPlacement`).
     private func openPlayer(_ opening: PlayerDetent? = nil) {
         Task {
             await reader.app.openForReader(bookID: reader.bookID)

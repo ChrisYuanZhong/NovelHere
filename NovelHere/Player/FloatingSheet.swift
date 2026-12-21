@@ -133,15 +133,25 @@ struct SheetOutline: Equatable {
     @MainActor static func read(from view: UIView) -> SheetOutline? {
         var current = view.superview
         while let candidate = current {
-            let top = candidate.effectiveRadius(corner: .topLeft)
+            let top = radius(of: candidate, corner: .topLeft)
             if top > 0, candidate.bounds.width > 0 {
                 let frame = candidate.convert(candidate.bounds, to: nil)
                 return SheetOutline(
                     frame: frame, scale: frame.width / candidate.bounds.width, cornerRadius: top,
-                    bottomCornerRadius: candidate.effectiveRadius(corner: .bottomLeft))
+                    bottomCornerRadius: radius(of: candidate, corner: .bottomLeft))
             }
             current = candidate.superview
         }
         return nil
+    }
+
+    /// `view`'s radius at `corner`: its corner configuration's (iOS 26), else its layer's where
+    /// the layer rounds that corner. (`effectiveRadius(corner:)` is in an iOS 26 category the
+    /// compiler does not hold to its availability: called on iPadOS 18.6 it threw an
+    /// unrecognized selector as the player sheet came, ending the app.)
+    @MainActor private static func radius(of view: UIView, corner: UIRectCorner) -> CGFloat {
+        if #available(iOS 26, *) { return view.effectiveRadius(corner: corner) }
+        let masked: CACornerMask = corner == .topLeft ? .layerMinXMinYCorner : .layerMinXMaxYCorner
+        return view.layer.maskedCorners.contains(masked) ? view.layer.cornerRadius : 0
     }
 }

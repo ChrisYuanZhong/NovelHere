@@ -94,7 +94,7 @@ struct AddVoiceSheet: View {
                     }
                 }
         }
-        .presentationDetents([compact, .large], selection: $detent)
+        .sheetDetents([compact, .large], selection: $detent)
         .presentationDragIndicator(path.isEmpty ? .visible : .hidden)
         .onAppear {
             if detent == .height(0) { detent = compact }

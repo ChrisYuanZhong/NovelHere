@@ -117,7 +117,7 @@ struct ReaderContentsSheet: View {
         }
         // Over whichever page shows: a change of the replacements that could not be saved.
         .saveFailureAlert($replacements.failure)
-        .presentationDetents([.medium, .large], selection: $detent)
+        .sheetDetents([.medium, .large], selection: $detent)
         .readerSheetColorScheme()
         .onChange(of: segment) { _, segment in
             if segment.opensLarge { detent = .large }

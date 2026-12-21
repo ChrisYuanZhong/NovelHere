@@ -20,7 +20,7 @@ struct PlayFirstSheet: View {
                     }
                 }
         }
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 }

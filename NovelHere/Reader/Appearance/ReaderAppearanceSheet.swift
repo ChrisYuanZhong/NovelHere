@@ -150,10 +150,12 @@ struct ReaderAppearanceSheet: View {
             model.themeWrites.flush()
             model.discardThemeDraft()
         }
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         .presentationContentInteraction(.scrolls)
         .presentationDragIndicator(.visible)
-        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        // Where it is a card in the middle of the screen (`SheetPlacement`), at its one
+        // height, the page around it stays undimmed and turning too.
+        .presentationBackgroundInteraction(.enabled(upThrough: SheetPlacement.shared.isCentered ? .large : .medium))
         .readerSheetColorScheme()
     }
 

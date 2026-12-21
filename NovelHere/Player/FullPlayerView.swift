@@ -38,7 +38,8 @@ import SwiftUI
 /// layout follows the sheet's height under the finger, both ways, and the sheet's settle
 /// once let go (decision 76, `PlayerCollapse`). In iPhone landscape the system shows the
 /// sheet full height, and the large layout shows. On an iPad the layout changes with the
-/// height, without following it.
+/// height, without following it; an iPad window at regular width before iPadOS 26 shows the
+/// sheet as a card in the middle of the screen, at the large height only (`SheetPlacement`).
 /// While open, it reports its frame on screen and its height to whoever presented it (the
 /// reader keeps the text it follows above it). Over the reader the compact sheet is nonmodal
 /// (addendum A5, `PlayerOverReader`): the reader stays usable under it; elsewhere, and at
@@ -290,7 +291,15 @@ struct FullPlayerView: View {
     /// large, not compact.
     private var showsCompactLayout: Bool {
         PlayerDetent.showsCompactLayout(
-            at: detent, hasPushedPage: !pages.isEmpty, isLandscapePhone: verticalSizeClass == .compact)
+            at: shownDetent, hasPushedPage: !pages.isEmpty, isLandscapePhone: verticalSizeClass == .compact)
+    }
+
+    /// The height the sheet has: the selected one, except where sheets are cards in the middle
+    /// of the screen (an iPad window at regular width before iPadOS 26, `SheetPlacement`),
+    /// which offer only the large height (a compact one there cut the card down from its top,
+    /// still in the middle). The selection is kept for a window that turns compact.
+    private var shownDetent: PlayerDetent {
+        SheetPlacement.shared.isCentered ? .large : detent
     }
 
     /// The compact detent: the column as measured, else as last measured at this text size
@@ -306,6 +315,8 @@ struct FullPlayerView: View {
     /// itself (`drawsOwnDimming`), the system dims at no height and the reader's dimming
     /// takes its touches above compact.
     private var backgroundInteraction: PresentationBackgroundInteraction {
+        // A card in the middle of the screen, at its one height: modal, as at large.
+        if SheetPlacement.shared.isCentered { return .automatic }
         if ownsDimming { return .enabled(upThrough: .large) }
         return isNonmodalAtCompact && pages.isEmpty && verticalSizeClass != .compact
             ? .enabled(upThrough: .height(compactHeight)) : .automatic
@@ -318,15 +329,16 @@ struct FullPlayerView: View {
             && PlayerPullGeometry.isAvailable(horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass)
     }
 
-    /// The two heights.
+    /// The two heights (only the large one with a page pushed, or as a card in the middle of
+    /// the screen, `shownDetent`).
     private var detents: Set<PresentationDetent> {
-        guard pages.isEmpty else { return [.large] }
+        guard pages.isEmpty, !SheetPlacement.shared.isCentered else { return [.large] }
         return [.height(compactHeight), .large]
     }
 
     private var selection: Binding<PresentationDetent> {
         Binding(
-            get: { detent.presentationDetent(compactHeight: compactHeight) },
+            get: { shownDetent.presentationDetent(compactHeight: compactHeight) },
             set: { detent = PlayerDetent($0) })
     }
 

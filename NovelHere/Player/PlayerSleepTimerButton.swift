@@ -19,7 +19,7 @@ struct PlayerSleepTimerButton: View {
             PlayerSleepTimerPopover()
                 .withAppEnvironment(model)
                 .presentationCompactAdaptation(dynamicTypeSize.isAccessibilitySize ? .sheet : .popover)
-                .presentationDetents([.medium, .large])
+                .sheetDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
     }
