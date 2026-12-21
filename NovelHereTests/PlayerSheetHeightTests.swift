@@ -48,6 +48,23 @@ struct PlayerSheetHeightTests {
         #expect(PlayerSheetHeight.measuredBar(container: 154, compactHeight: 224, displayScale: 0) == nil)
     }
 
+    /// A card in the middle of the screen fits its bar and the whole column, as measured on
+    /// iPadOS 18.6: the 640-point form sheet's 56-point bar over a 696.5-point column asks
+    /// for 753, and the card at 753, or clamped to 730 in landscape, asks for the same.
+    @Test func aCenteredCardFitsItsBarAndTheWholeColumn() {
+        #expect(PlayerSheetHeight.cardHeight(sheet: 640, container: 584, column: 696.5) == 753)
+        #expect(PlayerSheetHeight.cardHeight(sheet: 753, container: 697, column: 696.5) == 753)
+        #expect(PlayerSheetHeight.cardHeight(sheet: 730, container: 674, column: 696.5) == 753)
+    }
+
+    /// The card's first layout, at the window's size before it is presented, gives the
+    /// container the whole height: no bar, no fit; nor with no container or column yet.
+    @Test func aLayoutWithNoBarFitsNoCard() {
+        #expect(PlayerSheetHeight.cardHeight(sheet: 1180, container: 1180, column: 696.5) == nil)
+        #expect(PlayerSheetHeight.cardHeight(sheet: 640, container: 0, column: 696.5) == nil)
+        #expect(PlayerSheetHeight.cardHeight(sheet: 640, container: 584, column: 0) == nil)
+    }
+
     @Test func theDetentAndThePanelTakeTheRememberedBar() {
         let saved = PlayerSheetHeight.rememberedBar
         defer { PlayerSheetHeight.rememberedBar = saved }

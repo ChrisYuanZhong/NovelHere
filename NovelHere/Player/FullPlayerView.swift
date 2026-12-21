@@ -105,6 +105,13 @@ struct FullPlayerView: View {
     @State private var lastColumnSize: (size: CGSize, travel: CGFloat)?
     /// The scroll view's container's height as last laid out (`barRested`).
     @State private var lastContainerHeight: CGFloat?
+    /// The sheet's layout height as last reported, whether the layout follows it or not.
+    @State private var lastSheetLayoutHeight: CGFloat?
+    /// The whole player's height as measured in this sheet, where it is a card in the middle
+    /// of the screen (`fitCard`).
+    @State private var cardHeight: CGFloat?
+    /// The wait for the card and its scroll view to stay put before the player is measured.
+    @State private var cardFitting: Task<Void, Never>?
     /// The wait for the sheet and its scroll view to stay put before the top bar is read.
     @State private var barLearning: Task<Void, Never>?
     /// The top bar measured in this sheet at rest at compact, by text size: the next sheet's
@@ -190,6 +197,8 @@ struct FullPlayerView: View {
             // differ are crossfaded instead (`playerFillBlend`).
             .environment(\.backgroundMaterial, nil)
         }
+        // The card's height, asked of the root by the sheet's sizing (`PlayerCardSizing`).
+        .frame(idealHeight: shownCardHeight)
         // The visible sheet above its home indicator band, in window points (probed on iOS
         // 27.1: the floating compact sheet reads 0.96 of its layout, as drawn).
         .background {
@@ -226,6 +235,8 @@ struct FullPlayerView: View {
         // The selection is derived from `detent`, so a new compact height keeps compact
         // selected and the sheet moves to it.
         .presentationDetents(detents, selection: selection)
+        // A card in the middle of the screen is as tall as the whole player, where it fits.
+        .presentationSizing(PlayerCardSizing(fitsPlayer: SheetPlacement.shared.isCentered))
         // A swipe up anywhere on the compact sheet expands it before anything scrolls.
         .presentationContentInteraction(.resizes)
         .presentationDragIndicator(.visible)
@@ -274,6 +285,7 @@ struct FullPlayerView: View {
             motion.stop()
             floatingLearning?.cancel()
             barLearning?.cancel()
+            cardFitting?.cancel()
             // Never this sheet's own: its detent, and the panels that close it or take it
             // under a finger, are shaped for the bar it opened with.
             if !isPreview { PlayerSheetHeight.rememberedBar.merge(measuredBars) { _, measured in measured } }
@@ -404,6 +416,42 @@ struct FullPlayerView: View {
         guard !isPreview else { return }
         lastContainerHeight = height
         learnBarAtRest()
+        fitCardAtRest()
+    }
+
+    /// The card's height: as measured in this sheet, else as last measured at this text size
+    /// in this process, else the estimate; nil where the sheet is no card in the middle of the
+    /// screen.
+    private var shownCardHeight: CGFloat? {
+        guard SheetPlacement.shared.isCentered else { return nil }
+        return cardHeight ?? PlayerSheetHeight.rememberedCard[dynamicTypeSize] ?? PlayerSheetHeight.estimatedCard
+    }
+
+    /// The card is measured once its height, its scroll view's and the column have stayed put
+    /// for `learningDelay`: read while the card changes height, the bar was the new height
+    /// less the old container, and every fit asked for a taller card (753, 866, 979, seen).
+    private func fitCardAtRest() {
+        guard SheetPlacement.shared.isCentered, !isPreview else { return }
+        cardFitting?.cancel()
+        cardFitting = Task {
+            try? await Task.sleep(for: Self.learningDelay)
+            guard !Task.isCancelled else { return }
+            fitCard()
+        }
+    }
+
+    /// Where the sheet is a card in the middle of the screen, it is made as tall as the whole
+    /// player: its bar and its column as laid out, with the player's own page showing (a
+    /// pushed page keeps the height). Remembered for the next open at this text size.
+    private func fitCard() {
+        guard SheetPlacement.shared.isCentered, pages.isEmpty,
+              let sheet = lastSheetLayoutHeight, let container = lastContainerHeight,
+              let column = lastColumnSize?.size, PlayerSheetHeight.accepts(width: column.width),
+              let height = PlayerSheetHeight.cardHeight(sheet: sheet, container: container, column: column.height),
+              height != cardHeight
+        else { return }
+        cardHeight = height
+        PlayerSheetHeight.rememberedCard[dynamicTypeSize] = height
     }
 
     /// The top bar is read once nothing has moved for `learningDelay`: not the sheet's frame,
@@ -442,6 +490,7 @@ struct FullPlayerView: View {
     /// jumped as the sheet took the panel's place.)
     private func columnLaidOut(_ size: CGSize) {
         lastColumnSize = (size, travel)
+        fitCardAtRest()
         guard showsCompactLayout, travel == 0, !follow.isSettling,
               PlayerSheetHeight.accepts(width: size.width) else {
             return
@@ -483,6 +532,8 @@ struct FullPlayerView: View {
         defer { hasHeight = true }
         // The panel sets the preview's travel itself.
         guard previewTravel == nil else { return }
+        lastSheetLayoutHeight = height
+        fitCardAtRest()
         guard followsDrag else {
             sheetHeight = nil
             followSheet()

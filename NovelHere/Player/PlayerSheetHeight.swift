@@ -99,6 +99,26 @@ enum PlayerSheetHeight {
         width >= minimumMeasuredWidth
     }
 
+    /// The player's height as a card in the middle of the screen before it is first measured
+    /// at a text size: a 56-point bar over a 696.5-point column at the default text size
+    /// (iPad Air 11-inch simulator, iPadOS 18.6, a book read with an on-device voice), so the
+    /// first open comes at its height there.
+    static let estimatedCard: CGFloat = 753
+    /// The player's height as a card in the middle of the screen, last measured in this
+    /// process at each text size, so a later open comes at its height (`PlayerCardSizing`).
+    static var rememberedCard: [DynamicTypeSize: CGFloat] = [:]
+
+    /// The height that shows the whole player in a card in the middle of the screen: its top
+    /// bar (what of the card's height, `sheet`, the scroll view's container does not get) and
+    /// the column, rounded up to a point. Nil unless the card has a bar: its first layout,
+    /// at the window's size before it is presented, gives the container the whole height
+    /// (measured on the iPad Air 11-inch simulator, iPadOS 18.6: a 56-point bar over a
+    /// 696.5-point column at the default text size).
+    static func cardHeight(sheet: CGFloat, container: CGFloat, column: CGFloat) -> CGFloat? {
+        guard container > 0, column > 0, sheet > container else { return nil }
+        return (sheet - container + column).rounded(.up)
+    }
+
     /// The detent's height: the bar and the column, rounded up to a point, capped at 55% of
     /// the screen (`screenHeight` 0: not known yet, no cap).
     static func compact(column: CGFloat, bar: CGFloat, screenHeight: CGFloat) -> CGFloat {
