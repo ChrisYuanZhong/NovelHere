@@ -21,10 +21,24 @@ final class SheetPlacement {
 
     /// Sheets show as cards in the middle of the screen, whatever height they ask for.
     var isCentered: Bool {
-        let risesFromBottom: Bool = if #available(iOS 26, *) { true } else { false }
-        return Self.isCentered(
+        Self.isCentered(
             idiom: UIDevice.current.userInterfaceIdiom, windowWidth: windowWidth,
-            sheetsRiseFromBottom: risesFromBottom)
+            sheetsRiseFromBottom: Self.sheetsRiseFromBottom)
+    }
+
+    /// Sheets rise from the bottom edge as cards narrower than the window, the same card at
+    /// every height: an iPad window at regular width from iPadOS 26 (on the iPad Air 11-inch
+    /// simulator, iPadOS 27: 580 points wide, centered, 20 points above the screen's bottom
+    /// edge, unscaled, every corner 32, in either orientation; `FloatingSheet.cardWidth`).
+    var isRisingCard: Bool {
+        Self.isRisingCard(
+            idiom: UIDevice.current.userInterfaceIdiom, windowWidth: windowWidth,
+            sheetsRiseFromBottom: Self.sheetsRiseFromBottom)
+    }
+
+    /// iPadOS 26 and later: sheets rise from the bottom edge at every window width.
+    nonisolated static var sheetsRiseFromBottom: Bool {
+        if #available(iOS 26, *) { true } else { false }
     }
 
     /// Whether a sheet is a card in the middle of the screen: an iPad window at regular width
@@ -33,6 +47,14 @@ final class SheetPlacement {
         idiom: UIUserInterfaceIdiom, windowWidth: UserInterfaceSizeClass?, sheetsRiseFromBottom: Bool
     ) -> Bool {
         !sheetsRiseFromBottom && idiom == .pad && windowWidth == .regular
+    }
+
+    /// Whether a sheet is a card rising from the bottom edge: an iPad window at regular width
+    /// where sheets rise from there (iPadOS 26 and later). Pure.
+    nonisolated static func isRisingCard(
+        idiom: UIUserInterfaceIdiom, windowWidth: UserInterfaceSizeClass?, sheetsRiseFromBottom: Bool
+    ) -> Bool {
+        sheetsRiseFromBottom && idiom == .pad && windowWidth == .regular
     }
 }
 

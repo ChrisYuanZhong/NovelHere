@@ -138,7 +138,7 @@ extension ReaderModel {
                 guard let window = (self?.surface as? any ReaderSurfaceController)?.view.window else { return }
                 let bounds = window.bounds
                 let sheet = FloatingSheet.current(screen: bounds.size)
-                let width = bounds.width * sheet.scale
+                let width = sheet.width(onScreen: bounds.width)
                 let frame = CGRect(
                     x: (bounds.width - width) / 2, y: top, width: width, height: max(sheet.bottom - top, 0))
                 Self.logger.info("Fake player sheet: opening")

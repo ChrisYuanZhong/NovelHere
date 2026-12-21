@@ -15,12 +15,22 @@ import UIKit
 /// The corners were once fixed at what that simulator showed: on an iPhone 15 Pro, whose
 /// display's corners are smaller, the panel's bottom corners then did not fit the display's
 /// and changed to the sheet's in one frame as the sheet took its place (the owner, seen).
+///
+/// An iPad window at regular width from iPadOS 26 draws the sheet as a card instead
+/// (`cardWidth`, `SheetPlacement.isRisingCard`): narrower than the window, centered, unscaled,
+/// its glass the content's own, every corner rounded alike, and the same at the large height,
+/// only taller (iPad Air 11-inch simulator, iPadOS 27: 580 points wide in either orientation,
+/// 20 above the screen's bottom edge, corners of 32; its large top at the safe area's).
 struct FloatingSheet: Equatable {
     var scale: CGFloat
     var bottom: CGFloat
     var glassBottom: CGFloat
     var cornerRadius: CGFloat
     var bottomCornerRadius: CGFloat
+    /// The card's drawn width, where the sheet is one (an iPad's); nil where the sheet is the
+    /// screen's width at `scale` and goes out to the screen's edges at the large height (an
+    /// iPhone's).
+    var cardWidth: CGFloat?
 
     /// The content's bottom above the screen's where the window's safe area is not known
     /// (the iPhone 18 Pro's: the glass's inset and its 34-point home indicator band at 0.96).
@@ -32,6 +42,27 @@ struct FloatingSheet: Equatable {
     nonisolated static let estimatedCornerRadius: CGFloat = 38
     /// The display's corners where they cannot be read (`DisplayCorner`).
     nonisolated static let estimatedDisplayCornerRadius: CGFloat = 62
+    /// An iPad's card until the real one is read: its width, its gap above the screen's
+    /// bottom edge and its corners (iPad Air 11-inch simulator, iPadOS 27).
+    nonisolated static let estimatedCardWidth: CGFloat = 580
+    nonisolated static let estimatedCardBottomGap: CGFloat = 20
+    nonisolated static let estimatedCardCornerRadius: CGFloat = 32
+
+    /// The sheet is a card here (`cardWidth`).
+    var isCard: Bool { cardWidth != nil }
+
+    /// The sheet's drawn width on a screen `screenWidth` wide.
+    func width(onScreen screenWidth: CGFloat) -> CGFloat {
+        cardWidth ?? screenWidth * scale
+    }
+
+    /// The width the sheet lays its content out at, which it draws at `scale`.
+    func layoutWidth(onScreen screenWidth: CGFloat) -> CGFloat {
+        width(onScreen: screenWidth) / max(scale, 0.01)
+    }
+
+    /// The system draws sheets here as cards (`SheetPlacement.isRisingCard`).
+    @MainActor static var drawsCards: Bool { SheetPlacement.shared.isRisingCard }
 
     /// The sheet's top corners in its own points: the large sheet's as drawn.
     var layoutCornerRadius: CGFloat { cornerRadius / max(scale, 0.01) }
@@ -45,10 +76,21 @@ struct FloatingSheet: Equatable {
     @MainActor static var learnedLargeCornerRadius: [CGFloat: CGFloat] = [:]
 
     @MainActor static func current(screen: CGSize) -> FloatingSheet {
-        learned[screen.height]
-            ?? estimate(
+        let isCard = drawsCards
+        if let learned = learned[screen.height], learned.isCard == isCard { return learned }
+        return isCard
+            ? estimateCard(screen: screen)
+            : estimate(
                 screen: screen, displayCornerRadius: DisplayCorner.radius,
                 bottomSafeArea: WindowSafeArea.insets?.bottom)
+    }
+
+    /// An iPad's card before it has been seen (`estimatedCardWidth` and the rest). Pure.
+    nonisolated static func estimateCard(screen: CGSize) -> FloatingSheet {
+        let bottom = screen.height - estimatedCardBottomGap
+        return FloatingSheet(
+            scale: 1, bottom: bottom, glassBottom: bottom, cornerRadius: estimatedCardCornerRadius,
+            bottomCornerRadius: estimatedCardCornerRadius, cardWidth: min(estimatedCardWidth, screen.width))
     }
 
     /// The sheet as this device would draw it, before it has been seen: inset
@@ -82,8 +124,13 @@ struct FloatingSheet: Equatable {
     /// `displayCornerRadius` and `bottomSafeArea`: this device's, which tests give as another's.
     @MainActor static func learn(
         frame: CGRect, outline: SheetOutline? = nil, screenHeight: CGFloat,
-        displayCornerRadius: CGFloat? = DisplayCorner.radius, bottomSafeArea: CGFloat? = WindowSafeArea.insets?.bottom
+        displayCornerRadius: CGFloat? = DisplayCorner.radius, bottomSafeArea: CGFloat? = WindowSafeArea.insets?.bottom,
+        isCard: Bool = drawsCards
     ) {
+        if isCard {
+            learnCard(frame: frame, outline: outline, screenHeight: screenHeight)
+            return
+        }
         guard frame.minX > 0.5, frame.width > 0, screenHeight > 0 else { return }
         let inset = frame.minX
         let scale = frame.width / (frame.width + 2 * inset)
@@ -96,6 +143,20 @@ struct FloatingSheet: Equatable {
             glassBottom: outline?.frame.maxY ?? screenHeight - inset,
             cornerRadius: outline.map { $0.cornerRadius * $0.scale } ?? estimatedCornerRadius * scale,
             bottomCornerRadius: outline.map { $0.bottomCornerRadius * $0.scale } ?? max(display - inset, 0) * scale)
+    }
+
+    /// An iPad's card at rest at compact: its frame is its glass, unscaled. One drawn smaller
+    /// (pushed back under another sheet) or far from the estimate's bottom is not learned.
+    @MainActor private static func learnCard(frame: CGRect, outline: SheetOutline?, screenHeight: CGFloat) {
+        guard frame.width > 0, screenHeight > 0 else { return }
+        let scale = outline?.scale ?? 1
+        let expected = estimateCard(screen: CGSize(width: frame.maxX + frame.minX, height: screenHeight))
+        guard isPlausible(bottom: frame.maxY, scale: scale, expected: expected) else { return }
+        learned[screenHeight] = FloatingSheet(
+            scale: scale, bottom: frame.maxY, glassBottom: outline?.frame.maxY ?? frame.maxY,
+            cornerRadius: outline.map { $0.cornerRadius * $0.scale } ?? estimatedCardCornerRadius,
+            bottomCornerRadius: outline.map { $0.bottomCornerRadius * $0.scale } ?? estimatedCardCornerRadius,
+            cardWidth: outline?.frame.width ?? frame.width)
     }
 
     /// Whether a sheet seen at rest at compact is one to learn: close to where this device

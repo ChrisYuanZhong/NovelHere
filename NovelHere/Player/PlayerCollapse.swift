@@ -140,16 +140,20 @@ enum PlayerCollapse {
 /// The sheet's travel between its heights as the layout follows it (decision 76).
 enum PlayerSheetTravel {
     /// The large height before it is first measured is the screen less the status bar's band
-    /// above the sheet and the home indicator's below it (`largeInset`: on the iPhone 18 Pro
+    /// above the sheet and the home indicator's below it (`largeInset(screenHeight:)`: on the iPhone 18 Pro
     /// simulator, iOS 27.2, 874 − 778 = 62 + 34, the window's safe area). This is that
     /// simulator's, for when the window's safe area cannot be read.
     static let estimatedLargeInset: CGFloat = 96
 
-    /// The large sheet's inset from the screen's height on this device: the window's safe
-    /// area above and below (an iPhone 15 Pro's status bar band is 59, not 62).
-    @MainActor static var largeInset: CGFloat {
+    /// The large sheet's inset from the height of a screen `screenHeight` tall on this device:
+    /// the window's safe area above and below (an iPhone 15 Pro's status bar band is 59, not
+    /// 62); an iPad's card's, from the safe area's top down to the card's own bottom, as at
+    /// compact (iPad Air 11-inch simulator, iPadOS 27: 32 above, 20 below, either orientation).
+    @MainActor static func largeInset(screenHeight: CGFloat) -> CGFloat {
         guard let insets = WindowSafeArea.insets, insets.top > 0 else { return estimatedLargeInset }
-        return insets.top + insets.bottom
+        guard FloatingSheet.drawsCards else { return insets.top + insets.bottom }
+        let card = FloatingSheet.learned[screenHeight].flatMap { $0.isCard ? $0.bottom : nil }
+        return insets.top + screenHeight - (card ?? screenHeight - FloatingSheet.estimatedCardBottomGap)
     }
 
     /// The sheet's large layout height: as measured, else the screen less `inset`; nil when
@@ -168,7 +172,7 @@ enum PlayerSheetTravel {
     @MainActor static func currentLarge(measured: CGFloat? = nil, screenHeight: CGFloat) -> CGFloat? {
         largeHeight(
             measured: measured ?? PlayerSheetHeight.rememberedLarge[screenHeight], screenHeight: screenHeight,
-            inset: largeInset)
+            inset: largeInset(screenHeight: screenHeight))
     }
 }
 

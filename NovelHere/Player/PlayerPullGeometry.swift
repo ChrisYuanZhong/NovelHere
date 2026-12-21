@@ -12,7 +12,8 @@ import UIKit
 /// the player fades in from 15% to 60%. Past compact the panel goes from the floating sheet's
 /// shape to the large sheet's as its top rises to the large sheet's (`fullness`): full width,
 /// down to the screen's bottom edge, its content unscaled, its background opaque; the reader
-/// under it dims as under the real sheet (`dim`).
+/// under it dims as under the real sheet (`dim`). An iPad's sheet is a card at both heights
+/// (`FloatingSheet.cardWidth`): past compact the panel only grows taller.
 struct PlayerPullGeometry: Equatable {
     /// The capsule as it stood when the pull began.
     var capsule: CGRect
@@ -69,13 +70,31 @@ struct PlayerPullGeometry: Equatable {
     }
 
     /// Where the panel stands in for the sheet: an iPhone in portrait (where the sheet has
-    /// its compact height, floating), not landscape, not a form sheet at regular width, and
-    /// not an iPad window at compact width, whose sheet the panel was never matched to.
+    /// its compact height, floating), not landscape; and an iPad window at regular width from
+    /// iPadOS 26, whose sheet is a card rising from the bottom edge
+    /// (`SheetPlacement.isRisingCard`). Not before iPadOS 26, whose sheet there is a card in
+    /// the middle of the screen, and not an iPad window at compact width, whose sheet the
+    /// panel was never matched to. An iPad's is the window's width class, which a sheet's own
+    /// environment does not tell (compact inside every sheet).
     @MainActor static func isAvailable(
         horizontalSizeClass: UserInterfaceSizeClass?, verticalSizeClass: UserInterfaceSizeClass?
     ) -> Bool {
-        UIDevice.current.userInterfaceIdiom == .phone && horizontalSizeClass != .regular
-            && verticalSizeClass != .compact
+        isAvailable(
+            idiom: UIDevice.current.userInterfaceIdiom, horizontalSizeClass: horizontalSizeClass,
+            verticalSizeClass: verticalSizeClass, windowWidth: SheetPlacement.shared.windowWidth,
+            sheetsRiseFromBottom: SheetPlacement.sheetsRiseFromBottom)
+    }
+
+    /// `isAvailable` for a device, its size classes and the window's width class. Pure.
+    nonisolated static func isAvailable(
+        idiom: UIUserInterfaceIdiom, horizontalSizeClass: UserInterfaceSizeClass?,
+        verticalSizeClass: UserInterfaceSizeClass?, windowWidth: UserInterfaceSizeClass?, sheetsRiseFromBottom: Bool
+    ) -> Bool {
+        switch idiom {
+        case .phone: horizontalSizeClass != .regular && verticalSizeClass != .compact
+        case .pad: SheetPlacement.isRisingCard(idiom: idiom, windowWidth: windowWidth, sheetsRiseFromBottom: sheetsRiseFromBottom)
+        default: false
+        }
     }
 
     nonisolated static let widenShare: CGFloat = 0.4
@@ -89,8 +108,15 @@ struct PlayerPullGeometry: Equatable {
 
     /// The panel's drawn top at compact (the floating sheet's).
     var compactTop: CGFloat { sheet.bottom - compactHeight * sheet.scale }
-    /// The large sheet's top: its content full height above the bottom safe area.
-    var largeTop: CGFloat { screen.height - bottomInset - max(largeHeight, compactHeight) }
+    /// The large sheet's top: its content full height above the bottom safe area (an iPad's
+    /// card: above its own bottom, as at compact).
+    var largeTop: CGFloat { largeBottom - max(largeHeight, compactHeight) }
+
+    /// The large sheet's content's bottom.
+    private var largeBottom: CGFloat { sheet.isCard ? sheet.bottom : screen.height - bottomInset }
+
+    /// The width the panel lays the player out at: the sheet's.
+    var layoutWidth: CGFloat { sheet.layoutWidth(onScreen: screen.width) }
 
     func clampedTop(_ top: CGFloat) -> CGFloat {
         min(max(top, largeTop), capsule.minY)
@@ -132,7 +158,7 @@ struct PlayerPullGeometry: Equatable {
     private func drawnLayoutHeight(top: CGFloat) -> CGFloat {
         let top = clampedTop(top)
         let share = fullness(top: top)
-        let bottom = Self.lerp(sheet.bottom, screen.height - bottomInset, share)
+        let bottom = Self.lerp(sheet.bottom, largeBottom, share)
         return (bottom - top) / max(contentScale(top: top), 0.01)
     }
 
@@ -142,11 +168,11 @@ struct PlayerPullGeometry: Equatable {
     }
 
     /// The panel as drawn: its top at `top`; past compact, `fullness` of the way from the
-    /// floating sheet's sides and bottom to the large sheet's (the screen's).
+    /// floating sheet's sides and bottom to the large sheet's (the screen's; a card's stay).
     func panel(top: CGFloat) -> CGRect {
         let floating = floatingPanel(top: top)
         let share = fullness(top: top)
-        guard share > 0 else { return floating }
+        guard share > 0, !sheet.isCard else { return floating }
         let minX = Self.lerp(floating.minX, 0, share)
         let maxX = Self.lerp(floating.maxX, screen.width, share)
         let maxY = Self.lerp(floating.maxY, screen.height, share)
@@ -172,7 +198,7 @@ struct PlayerPullGeometry: Equatable {
         let top = clampedTop(top)
         let p = progress(top: top)
         let w = widening(top: top)
-        let sheetWidth = screen.width * sheet.scale
+        let sheetWidth = sheet.width(onScreen: screen.width)
         let sheetMinX = (screen.width - sheetWidth) / 2
         let minX = Self.lerp(capsule.minX, sheetMinX, w)
         let maxX = Self.lerp(capsule.maxX, sheetMinX + sheetWidth, w)
@@ -189,9 +215,11 @@ struct PlayerPullGeometry: Equatable {
             fullness(top: top))
     }
 
-    /// The panel's bottom corners' radius, from the capsule's to the sheet's, then square.
+    /// The panel's bottom corners' radius, from the capsule's to the sheet's, then square (a
+    /// card's stay).
     func bottomCornerRadius(top: CGFloat) -> CGFloat {
-        Self.lerp(radius(toward: sheet.bottomCornerRadius, top: top), 0, fullness(top: top))
+        let toward = radius(toward: sheet.bottomCornerRadius, top: top)
+        return sheet.isCard ? toward : Self.lerp(toward, 0, fullness(top: top))
     }
 
     private func radius(toward sheetRadius: CGFloat, top: CGFloat) -> CGFloat {
@@ -247,7 +275,7 @@ struct PlayerPullGeometry: Equatable {
     /// its height's top (let go between the heights) is the panel at its top.
     func swipeStart(sheet: CGRect) -> (top: CGFloat, drop: CGFloat) {
         let compactDrawn = compactHeight * self.sheet.scale
-        let largeDrawn = screen.height - largeTop
+        let largeDrawn = (self.sheet.isCard ? self.sheet.glassBottom : screen.height) - largeTop
         let rest = sheet.height > (compactDrawn + largeDrawn) / 2 ? largeTop : compactTop
         guard sheet.minY > rest else { return (clampedTop(sheet.minY), 0) }
         return (rest, sheet.minY - rest)

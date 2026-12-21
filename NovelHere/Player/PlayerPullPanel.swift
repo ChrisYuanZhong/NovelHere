@@ -51,6 +51,17 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
         .ignoresSafeArea()
     }
 
+    /// The preview's width: the sheet's layout width (the screen's on an iPhone, an iPad's
+    /// card's), also while it waits hidden, so a pull's first frame lays nothing out anew.
+    private var layoutWidth: CGFloat {
+        sheet.layoutWidth(onScreen: screen.width)
+    }
+
+    /// The sheet the panel takes the shape of: the pull's, else as one would be now.
+    private var sheet: FloatingSheet {
+        pull.geometry?.sheet ?? FloatingSheet.current(screen: screen)
+    }
+
     /// The preview's one layout height: the large sheet's, as the reader computes it for the
     /// pull, so the tallest layout fits.
     private var previewHeight: CGFloat {
@@ -77,6 +88,9 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
         return ZStack(alignment: .topLeading) {
             if let geometry {
                 geometry.dimColor.opacity(geometry.dim(top: top, drop: drop))
+                if geometry.sheet.isCard, geometry.sheetIsModal {
+                    cardShadow(shape, rect: rect, strength: geometry.widening(top: top))
+                }
                 shape.fill(.clear)
                     .glassOrMaterial(in: shape)
                     .opacity(geometry.glassOpacity(top: top))
@@ -84,6 +98,12 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
                     .overlay(shape.fill(.white.opacity(
                         PlayerPullLook.glassWash(sheetIsModal: geometry.sheetIsModal, isDark: colorScheme == .dark)
                             * geometry.widening(top: top))))
+                    // An iPad's card's glass, darker in the light, as the panel widens to it.
+                    .overlay(shape.fill(.black.opacity(
+                        geometry.sheet.isCard
+                            ? PlayerPullLook.cardGlassShade(sheetIsModal: geometry.sheetIsModal, isDark: colorScheme == .dark)
+                                * geometry.widening(top: top)
+                            : 0)))
                     // The player's own background, as the real sheet paints it, coming in as the
                     // layout goes large (`PlayerSheetBackground`).
                     .overlay(shape.fill(PlayerSheetBackground.color.opacity(travel)))
@@ -92,10 +112,10 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
             }
             // The player, its top at the panel's, centered, cut by the panel's shape.
             ZStack(alignment: .topLeading) {
-                preview(width: screen.width, travel: travel)
+                preview(width: layoutWidth, travel: travel)
                     .scaleEffect(scale, anchor: .top)
-                    .offset(y: previewTop)
-                grabber
+                    .offset(x: (screen.width - layoutWidth) / 2, y: previewTop)
+                grabber(travel: travel)
                     .scaleEffect(scale, anchor: .top)
                     .offset(x: (screen.width - PlayerPullLook.grabberSize.width) / 2, y: rect.minY + PlayerPullLook.grabberTop * scale)
             }
@@ -115,6 +135,27 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
         }
     }
 
+    /// The wide shadow an iPad's modal card casts over the dimming, around the panel's shape
+    /// and never under its glass (`PlayerPullLook.cardShadow`).
+    private func cardShadow(_ shape: UnevenRoundedRectangle, rect: CGRect, strength: CGFloat) -> some View {
+        shape.fill(.black)
+            .frame(width: rect.width, height: rect.height)
+            .shadow(
+                color: .black.opacity(PlayerPullLook.cardShadowOpacity * Double(strength)),
+                radius: PlayerPullLook.cardShadowRadius)
+            .offset(x: rect.minX, y: rect.minY)
+            .frame(width: screen.width, height: screen.height, alignment: .topLeading)
+            .mask(alignment: .topLeading) {
+                Rectangle()
+                    .overlay(alignment: .topLeading) {
+                        shape.frame(width: rect.width, height: rect.height)
+                            .offset(x: rect.minX, y: rect.minY)
+                            .blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+            }
+    }
+
     /// The full player as the sheet lays it out (`FullPlayerView`, a preview: no side
     /// effects), its layout `travel` of the way from compact to large. It keeps one layout
     /// height, the large one, top-aligned: the panel's shape cuts it where the sheet's edge
@@ -123,13 +164,16 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
         FullPlayerView(opening: .compact, screenHeight: screen.height, previewTravel: travel)
             .frame(width: width, height: previewHeight, alignment: .top)
             // The sheet's content is drawn this far below its top.
-            .offset(y: PlayerPullLook.contentTop)
+            .offset(y: PlayerPullLook.contentTop(isCard: sheet.isCard))
             .ignoresSafeArea()
     }
 
-    private var grabber: some View {
+    private func grabber(travel: CGFloat) -> some View {
         Capsule()
-            .fill(PlayerPullLook.grabberColor)
+            .fill(
+                sheet.isCard
+                    ? PlayerPullLook.cardGrabberColor(isDark: colorScheme == .dark, travel: travel)
+                    : PlayerPullLook.grabberColor)
             .frame(width: PlayerPullLook.grabberSize.width, height: PlayerPullLook.grabberSize.height)
     }
 
@@ -205,8 +249,12 @@ enum PlayerPullLook {
     static let expand = Animation.timingCurve(0.3, 0, 0.1, 1, duration: 0.5)
 
     /// How far below the sheet's top its content is drawn, in layout points: 17 pixels lower
-    /// than the preview's at 3x and 0.96 (measured, iPhone 18 Pro, iOS 27.2).
-    static let contentTop: CGFloat = 5.9
+    /// than the preview's at 3x and 0.96 (measured, iPhone 18 Pro, iOS 27.2); an iPad's card
+    /// draws it at its top (the preview's toolbar 12 pixels low at 2x with the iPhone's,
+    /// iPad Air 11-inch simulator, iPadOS 27).
+    static func contentTop(isCard: Bool) -> CGFloat {
+        isCard ? 0 : 5.9
+    }
 
     /// The sheet's grabber as drawn at the large height, its top below the sheet's; the
     /// floating sheet draws it at its scale (measured, iPhone 18 Pro, iOS 27.2: 60 by 4
@@ -222,6 +270,15 @@ enum PlayerPullLook {
         traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.38) : UIColor(white: 0, alpha: 0.2)
     })
 
+    /// An iPad's card draws its grabber darker in the light: 181 of 255 over its compact
+    /// glass's 239 and 197 over the large background's 255, where the iPhone's black at 0.2
+    /// drew 195 over the glass (iPad Air 11-inch simulator, iPadOS 27); the panel's goes from
+    /// the one to the other with the layout's `travel`. In the dark the iPhone's matched
+    /// within two levels.
+    static func cardGrabberColor(isDark: Bool, travel: CGFloat) -> Color {
+        isDark ? Color(white: 1, opacity: 0.38) : Color(white: 0, opacity: 0.25 + (0.23 - 0.25) * Double(travel))
+    }
+
     /// The sheet's glass is a private material, lighter than the public glass the panel
     /// draws, and no API gives it or the difference: a white wash this strong over the panel's
     /// glass, coming in as the panel widens, matches it. Over the reader's page a little; over
@@ -233,6 +290,20 @@ enum PlayerPullLook {
         if sheetIsModal { return isDark ? 0.045 : 0.23 }
         return isDark ? 0.02 : 0
     }
+
+    /// An iPad's card's glass is a little darker than the panel's in the light over the
+    /// reader, even with no wash: a black wash this strong matches it (the panel's 243.5 of
+    /// 255 against the card's 239.3, iPad Air 11-inch simulator, iPadOS 27); in the dark they
+    /// met within a level.
+    static func cardGlassShade(sheetIsModal: Bool, isDark: Bool) -> Double {
+        !isDark && !sheetIsModal ? 0.017 : 0
+    }
+
+    /// The shadow an iPad's card casts where it is modal (over the tab view; over the reader,
+    /// nonmodal, it casts none): about 17 levels of 255 darker at its edge over the light
+    /// dimming, gone some 90 points out (iPad Air 11-inch simulator, iPadOS 27).
+    static let cardShadowOpacity: Double = 0.12
+    static let cardShadowRadius: CGFloat = 75
 
     /// The system's dimming under a modal sheet, black at its dimming view's opacity (read,
     /// iOS 27.2: 0.48 in the dark, 0.2 in the light): the panel's over the tab view until this

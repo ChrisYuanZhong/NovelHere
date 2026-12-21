@@ -258,6 +258,7 @@ struct FullPlayerView: View {
                 withoutAnimation { detent = next }
             }
         }
+        .onChange(of: screenHeight) { screenChanged() }
         .onChange(of: followsDrag) {
             // A height reported while the layout did not follow (iPhone landscape) is not one
             // between the two heights: the next report is.
@@ -322,8 +323,9 @@ struct FullPlayerView: View {
             ? .enabled(upThrough: .height(compactHeight)) : .automatic
     }
 
-    /// The reader draws its dimming only where the pull's panel is (an iPhone in portrait),
-    /// so the same test decides it here: an iPad window at compact width keeps the system's.
+    /// The reader draws its dimming only where the pull's panel is (an iPhone in portrait, an
+    /// iPad's card from iPadOS 26), so the same test decides it here: an iPad window at
+    /// compact width keeps the system's.
     private var ownsDimming: Bool {
         drawsOwnDimming
             && PlayerPullGeometry.isAvailable(horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass)
@@ -449,14 +451,27 @@ struct FullPlayerView: View {
     }
 
     /// Whether the layout follows the sheet's height between the two: the sheet has both
-    /// (an iPhone in portrait, no page pushed); not under Reduce Motion, where the layout
-    /// changes once, with the height. Not on an iPad: its sheet's content is compact width
-    /// too, but the large height there is the form sheet's, which a rotation changes, so a
-    /// large sheet read as one partway down (the landscape player showed half collapsed).
+    /// (an iPhone in portrait, an iPad's card from iPadOS 26, no page pushed); not under
+    /// Reduce Motion, where the layout changes once, with the height. Not in an iPad window
+    /// at compact width, nor before iPadOS 26 (a card in the middle of the screen, at its one
+    /// height): its sheet's content is compact width too, but the panel was never matched to
+    /// it. A rotation changes an iPad card's large height: the one kept is the new screen's
+    /// (`screenChanged`; kept across, the landscape player showed half collapsed).
     private var followsDrag: Bool {
-        !reduceMotion && horizontalSizeClass == .compact && UIDevice.current.userInterfaceIdiom == .phone
-            && PlayerDetent.showsCompactLayout(
-                at: .compact, hasPushedPage: !pages.isEmpty, isLandscapePhone: verticalSizeClass == .compact)
+        guard !reduceMotion, horizontalSizeClass == .compact,
+              UIDevice.current.userInterfaceIdiom == .phone
+                || PlayerPullGeometry.isAvailable(horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass)
+        else { return false }
+        return PlayerDetent.showsCompactLayout(
+            at: .compact, hasPushedPage: !pages.isEmpty, isLandscapePhone: verticalSizeClass == .compact)
+    }
+
+    /// The screen's height changed (an iPad turned): the large height is the new screen's, as
+    /// last measured there, else its estimate, and the next report is the sheet's height there.
+    private func screenChanged() {
+        largeHeight = PlayerSheetHeight.rememberedLarge[screenHeight]
+        sheetHeight = nil
+        followSheet()
     }
 
     /// A report of the sheet's layout height. The tallest reported while the large height is

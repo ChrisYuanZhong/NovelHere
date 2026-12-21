@@ -21,4 +21,11 @@ struct SheetPlacementTests {
         // A large iPhone in landscape is regular width; its sheets show full height anyway.
         #expect(!SheetPlacement.isCentered(idiom: .phone, windowWidth: .regular, sheetsRiseFromBottom: false))
     }
+
+    @Test func anIPadWindowAtRegularWidthRisesCardsFromIPadOS26() {
+        #expect(SheetPlacement.isRisingCard(idiom: .pad, windowWidth: .regular, sheetsRiseFromBottom: true))
+        #expect(!SheetPlacement.isRisingCard(idiom: .pad, windowWidth: .regular, sheetsRiseFromBottom: false))
+        #expect(!SheetPlacement.isRisingCard(idiom: .pad, windowWidth: .compact, sheetsRiseFromBottom: true))
+        #expect(!SheetPlacement.isRisingCard(idiom: .phone, windowWidth: .regular, sheetsRiseFromBottom: true))
+    }
 }

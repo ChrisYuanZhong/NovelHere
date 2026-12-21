@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 import UIKit
 @testable import NovelHere
@@ -141,7 +142,100 @@ struct PlayerPullTests {
     /// `learningTolerance`, and nothing was learned.
     @MainActor static func learn(frame: CGRect, outline: SheetOutline? = nil, screenHeight: CGFloat) {
         FloatingSheet.learn(
-            frame: frame, outline: outline, screenHeight: screenHeight, displayCornerRadius: 62, bottomSafeArea: 34)
+            frame: frame, outline: outline, screenHeight: screenHeight, displayCornerRadius: 62, bottomSafeArea: 34,
+            isCard: false)
+    }
+
+    // MARK: An iPad's card (iPadOS 26 and later)
+
+    /// The iPad Air 11-inch's shapes (measured, iPadOS 27, portrait): its card 580 wide,
+    /// centered, 20 points above the screen's bottom edge, unscaled, every corner 32; its
+    /// large top 32, the safe area's top.
+    private let card = PlayerPullGeometry(
+        capsule: CGRect(x: 330, y: 1121, width: 160, height: 48), screen: CGSize(width: 820, height: 1180),
+        compactHeight: 225, largeHeight: 1128, sheet: FloatingSheet.estimateCard(screen: CGSize(width: 820, height: 1180)),
+        bottomInset: 20)
+
+    @Test func anIPadsCardIsEstimatedAsMeasured() {
+        let sheet = FloatingSheet.estimateCard(screen: CGSize(width: 820, height: 1180))
+        #expect(sheet.isCard && sheet.scale == 1 && sheet.cardWidth == 580)
+        #expect(sheet.bottom == 1160 && sheet.glassBottom == 1160)
+        #expect(sheet.cornerRadius == 32 && sheet.bottomCornerRadius == 32)
+        // Turned: the same card, centered on the wider screen.
+        let turned = FloatingSheet.estimateCard(screen: CGSize(width: 1180, height: 820))
+        #expect(turned.cardWidth == 580 && turned.bottom == 800)
+        // The player is laid out at the card's width, unscaled; an iPhone's at the screen's.
+        #expect(sheet.layoutWidth(onScreen: 820) == 580)
+        #expect(near(geometry.layoutWidth, 402))
+    }
+
+    @Test func anIPadsPanelGrowsIntoTheCardAndStaysOneToTheLargeHeight() {
+        #expect(card.compactTop == 935)
+        #expect(card.largeTop == 32)
+        let compact = card.panel(top: card.compactTop)
+        #expect(compact == CGRect(x: 120, y: 935, width: 580, height: 225))
+        #expect(card.cornerRadius(top: card.compactTop) == 32 && card.bottomCornerRadius(top: card.compactTop) == 32)
+        // At the large height: the same sides and bottom, the same corners, only taller.
+        let large = card.panel(top: card.largeTop)
+        #expect(large == CGRect(x: 120, y: 32, width: 580, height: 1128))
+        #expect(card.cornerRadius(top: card.largeTop) == 32 && card.bottomCornerRadius(top: card.largeTop) == 32)
+        let middle = (card.compactTop + card.largeTop) / 2
+        #expect(card.panel(top: middle).minX == 120 && card.panel(top: middle).maxY == 1160)
+        // Never scaled; laid out at the height drawn.
+        #expect(card.contentScale(top: card.compactTop) == 1 && card.contentScale(top: card.largeTop) == 1)
+        #expect(near(card.layoutHeight(top: middle), 1160 - middle))
+        #expect(near(card.travel(top: card.largeTop), 1) && card.travel(top: card.compactTop) == 0)
+        // At the capsule, the panel is the capsule.
+        #expect(card.panel(top: card.capsule.minY) == card.capsule)
+    }
+
+    @Test func anIPadsSwipedCardClosesFromItsHeight() {
+        // The large card let go a little down: the panel at the large top.
+        let large = card.swipeStart(sheet: CGRect(x: 120, y: 60, width: 580, height: 1128))
+        #expect(large.top == 32 && large.drop == 28)
+        // The compact card swiped 100 points down.
+        let compact = card.swipeStart(sheet: CGRect(x: 120, y: 1035, width: 580, height: 225))
+        #expect(compact.top == 935 && compact.drop == 100)
+    }
+
+    @MainActor
+    @Test func anIPadsCardIsLearnedAtRestUnscaled() {
+        let screen: CGFloat = 1179
+        FloatingSheet.learned[screen] = nil
+        let frame = CGRect(x: 120, y: 934, width: 580, height: 225)
+        // Pushed back under another sheet, drawn smaller: not a rest.
+        let pushed = SheetOutline(frame: frame, scale: 0.9, cornerRadius: 32, bottomCornerRadius: 32)
+        FloatingSheet.learn(frame: frame, outline: pushed, screenHeight: screen, isCard: true)
+        #expect(FloatingSheet.learned[screen] == nil)
+        let outline = SheetOutline(frame: frame, scale: 1, cornerRadius: 30, bottomCornerRadius: 30)
+        FloatingSheet.learn(frame: frame, outline: outline, screenHeight: screen, isCard: true)
+        let learned = FloatingSheet.learned[screen]
+        #expect(learned?.cardWidth == 580 && learned?.bottom == 1159 && learned?.scale == 1)
+        #expect(learned?.cornerRadius == 30 && learned?.bottomCornerRadius == 30)
+        FloatingSheet.learned[screen] = nil
+    }
+
+    @Test func thePanelIsAvailableOnAnIPhoneInPortraitAndAnIPadsRisingCard() {
+        func available(
+            _ idiom: UIUserInterfaceIdiom, _ width: UserInterfaceSizeClass?, _ height: UserInterfaceSizeClass?,
+            window: UserInterfaceSizeClass?, rises: Bool = true
+        ) -> Bool {
+            PlayerPullGeometry.isAvailable(
+                idiom: idiom, horizontalSizeClass: width, verticalSizeClass: height, windowWidth: window,
+                sheetsRiseFromBottom: rises)
+        }
+        #expect(available(.phone, .compact, .regular, window: .compact))
+        #expect(available(.phone, .compact, .regular, window: .compact, rises: false))
+        // iPhone landscape: the sheet shows full height.
+        #expect(!available(.phone, .compact, .compact, window: .compact))
+        #expect(!available(.phone, .regular, .compact, window: .regular))
+        // An iPad window at regular width from iPadOS 26, told by the window's width class
+        // (a sheet's own says compact).
+        #expect(available(.pad, .regular, .regular, window: .regular))
+        #expect(available(.pad, .compact, .regular, window: .regular))
+        // Before iPadOS 26 (a card in the middle of the screen), and at compact width.
+        #expect(!available(.pad, .regular, .regular, window: .regular, rises: false))
+        #expect(!available(.pad, .compact, .regular, window: .compact))
     }
 
     @MainActor

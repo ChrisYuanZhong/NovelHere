@@ -721,9 +721,11 @@ struct ReaderPage: View {
     /// The headphones (requests-10 decision 65): the reader's book is opened for listening
     /// when no book with a listening position is (`openForReader`, decision 68), then the
     /// full player, compact over the text, and the listening sentence brought above it once
-    /// the sheet settles when the reader wants that (`playerWillOpen`). In an iPad window at
-    /// regular width it opens large (before iPadOS 26 a card in the middle of the screen, its
-    /// one height, `SheetPlacement`).
+    /// the sheet settles when the reader wants that (`playerWillOpen`). At regular width it
+    /// opens large (an iPhone in landscape, which shows it full height anyway; an iPad before
+    /// iPadOS 26, a card in the middle of the screen at its one height, `SheetPlacement`),
+    /// except where it is a card rising from the bottom edge (an iPad from iPadOS 26), compact
+    /// there as on an iPhone.
     private func openPlayer(_ opening: PlayerDetent? = nil) {
         Task {
             await reader.app.openForReader(bookID: reader.bookID)
@@ -738,7 +740,7 @@ struct ReaderPage: View {
     /// (decision 82).
     private func presentPlayer(_ opening: PlayerDetent?, animated: Bool = true) {
         guard !isShowingPlayer else { return }
-        let opening = opening ?? (horizontalSizeClass == .regular ? .large : .compact)
+        let opening = opening ?? (horizontalSizeClass == .regular && !SheetPlacement.shared.isRisingCard ? .large : .compact)
         playerOpening = opening
         playerDetent = opening
         reader.playerWillOpen()
@@ -751,7 +753,7 @@ struct ReaderPage: View {
 
     /// Whether the bar's swipe up pulls the player's panel with the finger: where the sheet
     /// has its compact height and the panel was matched to it (`PlayerPullGeometry
-    /// .isAvailable`: an iPhone in portrait).
+    /// .isAvailable`: an iPhone in portrait, an iPad window at regular width from iPadOS 26).
     private var canPullPlayer: Bool {
         PlayerPullGeometry.isAvailable(horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass)
     }
