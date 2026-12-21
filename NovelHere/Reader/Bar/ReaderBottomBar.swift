@@ -260,32 +260,22 @@ struct ReaderBottomBar: View {
 
     // MARK: - Center
 
-    /// The capsule, or the stretched track: one glass shape morphing between them (the same
-    /// glass ID; under Reduce Motion two IDs that dissolve). The container stays across the
-    /// morph, so the hold's gesture keeps tracking.
+    /// The capsule, or the stretched track: one glass shape stretching between them
+    /// (`stretchingCenter`); under Reduce Motion two shapes that dissolve (two glass IDs). The
+    /// container stays across the change, so the hold's gesture keeps tracking.
     private var center: some View {
         ZStack {
-            if reader.isScrubbing {
-                ScrubTrackView(reader: reader)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: Self.capsuleItem.height)
+            if !reduceMotion {
+                stretchingCenter
+            } else if reader.isScrubbing {
+                track(maxWidth: .infinity)
                     .glassOrMaterial(in: .capsule)
-                    .glassID(reduceMotion ? "track" : "center", in: glass, matchedGeometry: !reduceMotion)
+                    .glassID("track", in: glass, matchedGeometry: false)
             } else {
-                // While the pull's panel shows it is the capsule's glass and draws its icons
-                // (`PlayerPullPanel`); under an iPad's sheet nothing is drawn.
-                let isHidden = pull.isActive || hidesCapsule
-                capsule
-                    // The surrounding gesture still takes drags. A short practice swipe
-                    // must not accidentally start playback or clear listening progress.
-                    .allowsHitTesting(!practicingSwipe)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { capsuleMeasured($0) }
-                    .opacity(isHidden ? 0 : 1)
-                    .glassOrMaterial(in: .capsule, interactive: true, hidden: isHidden)
-                    .glassID("center", in: glass, matchedGeometry: !reduceMotion)
-                    // Stop's coming and going: the glass's width animates with the items it
-                    // holds, so its edges and the items move in one motion.
-                    .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.3), value: showsStop)
+                capsuleItems
+                    .glassOrMaterial(in: .capsule, interactive: true, hidden: capsuleIsHidden)
+                    .glassID("center", in: glass, matchedGeometry: false)
+                    .animation(.easeInOut(duration: 0.2), value: showsStop)
             }
         }
         // The gap between the two icons takes the hold too, enabled or not.
@@ -303,6 +293,54 @@ struct ReaderBottomBar: View {
         .onChange(of: isVoiceOverOn ? nil : capsuleSource, initial: true) { _, source in
             capsuleChanged(source)
         }
+    }
+
+    /// One glass shape whose width follows what it holds, on the bar's spring: the capsule's
+    /// buttons shrink, blur and fade into its middle as it stretches into the track, and grow
+    /// back out of it as it closes, the track fading out. The system's morph between two glass
+    /// shapes shrank them toward the capsule's leading end, off its middle once Go Back /
+    /// Go Forward joined it (owner, 2026-12-21: "let's change it to shrink to the center").
+    private var stretchingCenter: some View {
+        let scrubbing = reader.isScrubbing
+        // Both stay, each centered in the glass, so neither rides its leading edge as it
+        // stretches (a view inserted or removed would): the track grows out of the middle,
+        // the buttons shrink into it where they stand. Their actions are off from the hold on
+        // (`didHold`).
+        return ZStack {
+            track(maxWidth: scrubbing ? .infinity : 0)
+                // The dot and the line up to it come with the scrub at their full length:
+                // kept inside the growing track.
+                .clipShape(.capsule)
+                .opacity(scrubbing ? 1 : 0)
+            capsuleItems
+                .modifier(ShrinkIntoCenter(progress: scrubbing ? 1 : 0))
+                .allowsHitTesting(!scrubbing)
+                .accessibilityHidden(scrubbing)
+        }
+        .glassOrMaterial(in: .capsule, interactive: !scrubbing, hidden: !scrubbing && capsuleIsHidden)
+        .glassID("center", in: glass, matchedGeometry: true)
+        // Stop's coming and going: the glass's width animates with the items it holds, so its
+        // edges and the items move in one motion.
+        .animation(.smooth(duration: 0.3), value: showsStop)
+    }
+
+    private func track(maxWidth: CGFloat) -> some View {
+        ScrubTrackView(reader: reader)
+            .frame(maxWidth: maxWidth)
+            .frame(height: Self.capsuleItem.height)
+    }
+
+    /// While the pull's panel shows it is the capsule's glass and draws its icons
+    /// (`PlayerPullPanel`); under an iPad's sheet nothing is drawn.
+    private var capsuleIsHidden: Bool { pull.isActive || hidesCapsule }
+
+    private var capsuleItems: some View {
+        capsule
+            // The surrounding gesture still takes drags. A short practice swipe
+            // must not accidentally start playback or clear listening progress.
+            .allowsHitTesting(!practicingSwipe)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { capsuleMeasured($0) }
+            .opacity(capsuleIsHidden ? 0 : 1)
     }
 
     /// Play/Pause, Stop (while a book's listening is the active progress), Position in Chapter
@@ -712,6 +750,19 @@ private struct CapsuleItem: ViewModifier {
             .contentShape(Rectangle())
             .buttonStyle(.plain)
             .dynamicTypeSize(.large)
+    }
+}
+
+/// The capsule's buttons going into the stretching glass's middle (`progress` 1): smaller,
+/// blurred and fading, about their own center, the capsule's and the bar's middle.
+private struct ShrinkIntoCenter: ViewModifier {
+    var progress: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(1 - 0.7 * progress, anchor: .center)
+            .blur(radius: 6 * progress)
+            .opacity(1 - progress)
     }
 }
 
