@@ -31,6 +31,19 @@ struct AutoPageTurnTests {
         #expect(hits(headphones: false, rtl: false) == [.playPause, .stop, .autoTurn])
     }
 
+    /// With the rule lifted (`ReaderBarPreference.limitsCombinations`), all three show at once:
+    /// the skip buttons flank playback and Stop, Auto Page Turn and Now Playing trail them.
+    @Test func firmTapsMatchAllThreeButtonsTogether() {
+        let hits = [-110, -66, -22, 22, 66, 110].map {
+            CapsuleHit.item(atX: CGFloat($0), midX: 0, showsStop: true, showsHeadphones: true,
+                            showsSkipButtons: true, showsAutoTurn: true, itemWidth: 44, rightToLeft: false)
+        }
+        #expect(hits == [.back, .playPause, .stop, .forward, .autoTurn, .nowPlaying])
+        // Stop's coming adds a sixth 44-point item to five on an iPhone 18 Pro Max's 440 points.
+        #expect(CapsuleLayout.edgeShift(barWidth: 440, showsSkipButtons: true, showsAutoTurn: true)
+            == (6 * 44 - 5 * CapsuleLayout.itemWidth(barWidth: 440, items: 5)) / 2)
+    }
+
     @Test func speedChangesApplyWithoutCatchingUp() {
         var motion = AutoScrollMotion()
         motion.seconds = 10

@@ -125,6 +125,7 @@ enum DebugLaunch {
         defaults.removeObject(forKey: "readerBarControls")
         defaults.removeObject(forKey: "readerShowsHeadphones")
         defaults.removeObject(forKey: "readerShowsSkipButtons")
+        defaults.removeObject(forKey: "readerBarSkipButtonsAlongside")
         logger.info("Application Support data deleted")
     }
 
