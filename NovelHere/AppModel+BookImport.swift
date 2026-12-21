@@ -4,11 +4,13 @@ import Foundation
 extension AppModel {
     /// Imports the file through the library's importer (`bookImporter`: progress, the
     /// encoding question of a TXT file, a duplicate opening the book, failures in an alert)
-    /// and shows the library, where those appear: the reader and the full player close. A
-    /// copy the system put in the app's Inbox (Info.plist: not opened in place) is removed
-    /// afterward, as the library keeps a copy of its own (and at the next launch if this one
-    /// cannot: `removeStrayInboxFiles`). Before the launch has finished the file waits for
-    /// it. Returns once the file is done (or held for its encoding).
+    /// and shows the library, where those appear: the reader and the full player close.
+    /// Files' Open With hands over the original in place (Info.plist:
+    /// `LSSupportsOpeningDocumentsInPlace`, which Open With requires), which stays where it
+    /// is; a copy the system put in the app's Inbox (the share sheet, AirDrop, Mail) is
+    /// removed afterward, as the library keeps a copy of its own (and at the next launch if
+    /// this one cannot: `removeStrayInboxFiles`). Before the launch has finished the file
+    /// waits for it. Returns once the file is done (or held for its encoding).
     func importBook(at url: URL) async {
         guard url.isFileURL else { return }
         guard launchedServices != nil else {

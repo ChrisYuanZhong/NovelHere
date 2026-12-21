@@ -161,7 +161,7 @@
 	<key>LSHasLocalizedDisplayName</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<false/>
+	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
@@ -196,6 +196,7 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>mobi</string>
+					<string>prc</string>
 				</array>
 				<key>public.mime-type</key>
 				<array>
@@ -218,6 +219,7 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>azw3</string>
+					<string>azw</string>
 				</array>
 				<key>public.mime-type</key>
 				<array>
