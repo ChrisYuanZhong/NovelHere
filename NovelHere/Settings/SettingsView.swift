@@ -131,7 +131,7 @@ private struct DeveloperMessage: UIViewRepresentable {
 }
 
 private extension HorizontalAlignment {
-    enum DeveloperTitle: AlignmentID {
+    nonisolated enum DeveloperTitle: AlignmentID {
         static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.leading] }
     }
 

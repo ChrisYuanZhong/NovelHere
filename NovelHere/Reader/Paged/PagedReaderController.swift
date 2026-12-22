@@ -419,10 +419,11 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
 
     /// The next and the previous page are drawn while the reader reads the one shown, so a turn
     /// to either finds its bitmap ready (`makePage`). A sliding page view keeps its neighbors
-    /// itself; the other page turns ask for a page only as they turn to it. Not while scrubbing,
-    /// which passes over the neighbors.
+    /// itself, but none while scrubbing; the other page turns ask for a page only as they turn
+    /// to it. A slow scrub goes from page to page, so its next one is ready too; a fast one
+    /// passes over them.
     func makeAhead() {
-        guard turn != .slide, !isScrubbing, let current, current.shown != nil else {
+        guard turn != .slide || isScrubbing, let current, current.shown != nil else {
             ahead = []
             return
         }
