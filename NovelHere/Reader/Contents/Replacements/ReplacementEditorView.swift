@@ -245,12 +245,8 @@ struct ReplacementEditorView: View {
         } else if problem != nil {
             Text("Found exactly as typed, spaces included.")
         } else if let current {
-            if current.count == 0 {
-                Text("No matches in this chapter")
-            } else {
-                Text("^[\(current.count) match](inflect: true) in this chapter")
-                    .monospacedDigit()
-            }
+            Text(Self.matches(current.count))
+                .monospacedDigit()
         } else {
             Text("Counting matches…")
         }
@@ -259,17 +255,42 @@ struct ReplacementEditorView: View {
     /// Counts `query`'s matches in the chapter on screen once the fields have been still for
     /// `countDelay`, however long the matching takes. The task is canceled when the fields
     /// change or the editor goes, which stops the matching, and a count that comes after
-    /// that is dropped.
+    /// that is dropped. What the footer then says is announced: VoiceOver's focus is on the
+    /// field.
     private func count(_ query: Query) async {
-        guard let check = await findCheck(query), check.problem == nil else { return }
+        guard let check = await findCheck(query) else { return }
         guard counted?.query != query else { return }
         try? await Task.sleep(for: Self.countDelay)
         guard !Task.isCancelled else { return }
+        if let problem = check.problem {
+            announce(ReplacementText.message(problem))
+            return
+        }
         // Counted as the rule would be saved; whether it is used does not matter to a count.
         let rule = draft.rule(id: target.id, bookID: bookID)
         let count = await model.services.matchCount(of: rule, bookID: bookID, chapterIndex: chapterIndex)
         guard !Task.isCancelled else { return }
         counted = Counted(query: query, count: count)
+        if let problem = draft.problem(check, matches: count) {
+            announce(ReplacementText.message(problem))
+        } else {
+            announce(String(Self.matches(count).characters))
+        }
+    }
+
+    private static func matches(_ count: Int) -> AttributedString {
+        count == 0
+            ? AttributedString(localized: "No matches in this chapter")
+            : AttributedString(localized: "^[\(count) match](inflect: true) in this chapter")
+    }
+
+    /// Only of what was typed or switched here: a rule just opened, or an empty Find not yet
+    /// touched, is read as VoiceOver comes to it.
+    private func announce(_ text: String) {
+        let opened = Query(find: target.draft.find, isRegex: target.draft.isRegex, kind: target.draft.kind)
+        guard hasEditedFind || query != opened else { return }
+        guard !draft.find.isEmpty || hasEditedFind else { return }
+        AccessibilityNotification.Announcement(text).post()
     }
 
     /// What the letters of `query`'s Find say of it: an expression's is worked out off the

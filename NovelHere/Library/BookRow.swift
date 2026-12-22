@@ -7,6 +7,9 @@ import SwiftUI
 /// `ShelfDownloadIndicator` do), so a position that moves at every sentence, or a download's
 /// progress, re-renders that part only.
 struct BookRow: View {
+    /// The cover's box, also of 听书's card.
+    static let coverSize = CGSize(width: 48, height: 68)
+
     let book: BookRecord
     let progress: ShelfProgress
     @Environment(AppModel.self) private var model
@@ -16,7 +19,7 @@ struct BookRow: View {
         HStack(spacing: 12) {
             BookCoverView(
                 bookID: book.id, title: book.metadata.title, author: book.metadata.author,
-                size: CGSize(width: 48, height: 68))
+                size: Self.coverSize)
             VStack(alignment: .leading, spacing: 2) {
                 Text(book.metadata.title)
                     .font(.body)

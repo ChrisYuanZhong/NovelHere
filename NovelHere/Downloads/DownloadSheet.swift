@@ -72,7 +72,7 @@ struct DownloadSheet: View {
     private var content: some View {
         switch phase {
         case .loading:
-            ProgressView()
+            DelayedProgressView()
         case .unavailable(let reason):
             unavailable(reason)
                 // Back from Server Voices or Privacy (its own links): with a usable server

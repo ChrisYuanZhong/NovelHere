@@ -11,8 +11,8 @@ import Observation
 /// text only (`onCommittedTextChange`): while an input method composes (Pinyin's "rizi"
 /// before 日子 is chosen) nothing is searched. A new query cancels the search under way,
 /// which stops the library before its next chapter, and its late hits are dropped.
-/// Submitting searches at once. Results stay until the new search starts, so the list does
-/// not blink empty at every key.
+/// Submitting searches at once. Results stay until the new search's first hits take their
+/// place, or it ends with none, so the list does not blink empty at every pause in typing.
 ///
 /// Hits are shown in batches, every `batchInterval`, at most `batchSize` at a time: one by
 /// one, a common word's thousand hits redrew the list a thousand times and took seconds to
@@ -61,6 +61,15 @@ final class BookSearch {
     private(set) var chapters: [ChapterHits] = []
     private(set) var hitCount = 0
     private(set) var status = Status.idle
+    /// The hit limit the results shown stopped at (`Status.capped`), also while they stay
+    /// under the next search: the notice above them goes when they do, and the list does not
+    /// jump under it.
+    private(set) var resultsLimit: Int?
+    /// How many searches have shown their first hits: the list then starts at its top.
+    private(set) var resultsShown = 0
+    /// How many searches have ended, for VoiceOver: one that ends as the one before it did,
+    /// at once, may change nothing else that is seen.
+    private(set) var searchesEnded = 0
 
     /// The reader's `textVersion`, as the sheet last gave it.
     @ObservationIgnored private var readerVersion = 0
@@ -69,6 +78,8 @@ final class BookSearch {
     @ObservationIgnored private var running: Task<Void, Never>?
     /// Hits received and not shown yet.
     @ObservationIgnored private var pending: [SearchHit] = []
+    /// The results shown are an earlier search's: the next hits replace them.
+    @ObservationIgnored private var holdsEarlierResults = false
 
     /// How long the keys rest before a typed query is searched.
     static let typingPause = Duration.milliseconds(300)
@@ -82,8 +93,8 @@ final class BookSearch {
     func queryChanged(_ query: String, bookID: String, services: NovelHereServices, now: Bool) {
         guard !query.allSatisfy(\.isWhitespace) else {
             stop()
-            chapters = []
-            hitCount = 0
+            clearResults()
+            pending = []
             searchedQuery = ""
             status = .idle
             results.cleared()
@@ -131,12 +142,21 @@ final class BookSearch {
         }
     }
 
-    private func run(_ query: String, hits: AsyncThrowingStream<SearchHit, Error>) async {
-        guard !Task.isCancelled else { return }
-        results.made(under: readerVersion)
-        searchedQuery = query
+    private func clearResults() {
         chapters = []
         hitCount = 0
+        resultsLimit = nil
+        holdsEarlierResults = false
+    }
+
+    /// One search, from its hits as they come to its end. Not private for the tests.
+    func run(_ query: String, hits: AsyncThrowingStream<SearchHit, Error>) async {
+        guard !Task.isCancelled else { return }
+        // Stale hits are places of a text the reader no longer shows: they go at once.
+        if results.isStale { clearResults() }
+        holdsEarlierResults = hitCount > 0
+        results.made(under: readerVersion)
+        searchedQuery = query
         pending = []
         status = .searching
         let batches = Task { [weak self] in
@@ -169,14 +189,20 @@ final class BookSearch {
             try? await Task.sleep(for: Self.batchInterval)
         }
         guard !Task.isCancelled else { return }
+        // It found nothing: the earlier results go with its end.
+        if holdsEarlierResults { clearResults() }
         status = ending
+        if case .capped(let limit) = ending { resultsLimit = limit }
+        searchesEnded += 1
     }
 
-    /// Adds up to `batchSize` of the hits that came in to their chapters.
+    /// Adds up to `batchSize` of the hits that came in to their chapters; a search's first
+    /// ones take the place of the earlier results, in one step.
     private func showPending() {
         guard !pending.isEmpty else { return }
         let batch = pending.prefix(Self.batchSize)
-        var shown = chapters
+        let isFirst = holdsEarlierResults || hitCount == 0
+        var shown = isFirst ? [] : chapters
         for hit in batch {
             if shown.last?.chapterIndex == hit.chapterIndex {
                 shown[shown.count - 1].hits.append(hit)
@@ -184,8 +210,11 @@ final class BookSearch {
                 shown.append(ChapterHits(chapterIndex: hit.chapterIndex, title: hit.chapterTitle, hits: [hit]))
             }
         }
-        hitCount += batch.count
+        hitCount = isFirst ? batch.count : hitCount + batch.count
         pending.removeFirst(batch.count)
         chapters = shown
+        if isFirst { resultsLimit = nil }
+        holdsEarlierResults = false
+        if isFirst { resultsShown += 1 }
     }
 }

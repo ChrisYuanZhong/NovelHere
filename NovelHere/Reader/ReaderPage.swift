@@ -442,7 +442,7 @@ struct ReaderPage: View {
         switch reader.phase {
         case .opening:
             VStack(spacing: 12) {
-                ProgressView()
+                DelayedProgressView()
                 if reader.isApplyingReplacements {
                     Text("Applying replacements…")
                         .font(.footnote)
@@ -450,14 +450,19 @@ struct ReaderPage: View {
                 }
             }
         case .failed(let message):
-            ContentUnavailableView("Can't Open the Book", systemImage: "exclamationmark.triangle", description: Text(message))
+            ContentUnavailableView("Couldn't Open the Book", systemImage: "exclamationmark.triangle", description: Text(message))
                 .background(.background)
         case .reading:
-            if reader.isApplyingReplacements {
-                waitNotice(String(localized: "Applying replacements…"))
-            } else if let word = reader.playWaitWord {
-                waitNotice(word)
+            let words = reader.isApplyingReplacements
+                ? String(localized: "Applying replacements…") : reader.playWaitWord
+            ZStack(alignment: .top) {
+                if let words {
+                    waitNotice(words)
+                        .transition(.opacity)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .animation(.easeInOut(duration: 0.2), value: words)
         }
     }
 
@@ -476,7 +481,6 @@ struct ReaderPage: View {
         .padding(.vertical, 8)
         .glassOrMaterial(in: .capsule)
         .padding(.top, 8)
-        .frame(maxHeight: .infinity, alignment: .top)
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
     }
@@ -583,28 +587,40 @@ struct ReaderPage: View {
     /// text and the home indicator, so it covers no line; while the bars show, just above
     /// the bottom bar. Its type grows with Dynamic Type only as far as that band leaves
     /// room. It shows while a finger scrubs but takes no touch: the scrub holds the text.
-    @ViewBuilder
+    /// It fades as the page's footer does in its place (`PageViewController.setFooterHidden`).
     private var returnToListening: some View {
-        if showsReturnButton {
-            Button("Back to Listening Position", systemImage: "arrow.uturn.down") { reader.returnToListening() }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                .accessibilityShowsLargeContentViewer()
-                .fixedSize()
-                // The capsule is drawn small, in the footer band; a tap 44 points tall
-                // around it takes it all the same.
-                .background {
-                    Color.clear
-                        .frame(height: 44)
-                        .contentShape(.rect)
-                        .onTapGesture { reader.returnToListening() }
-                        .accessibilityHidden(true)
-                }
-                .frame(height: PageGeometry.footerHeight)
-                .allowsHitTesting(!reader.isBarHeld)
+        ZStack {
+            if showsReturnButton {
+                returnButton
+                    .transition(.opacity)
+            }
         }
+        // The same room with and without the button, which so fades where it stands.
+        .frame(height: PageGeometry.footerHeight)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showsReturnButton)
+        // The fade's animation stays in here: where the line stands is the player sheet's to
+        // say (`ReturnButtonLine`), with no lag behind it.
+        .geometryGroup()
+    }
+
+    private var returnButton: some View {
+        Button("Back to Listening Position", systemImage: "arrow.uturn.down") { reader.returnToListening() }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .accessibilityShowsLargeContentViewer()
+            .fixedSize()
+            // The capsule is drawn small, in the footer band; a tap 44 points tall
+            // around it takes it all the same.
+            .background {
+                Color.clear
+                    .frame(height: 44)
+                    .contentShape(.rect)
+                    .onTapGesture { reader.returnToListening() }
+                    .accessibilityHidden(true)
+            }
+            .allowsHitTesting(!reader.isBarHeld)
     }
 
     /// The Play First notice (design-3 §8.9; decision 51, PLAN 6.11): opaque, for its few seconds (until
@@ -720,14 +736,18 @@ struct ReaderPage: View {
         return String(localized: "Contents")
     }
 
-    @ViewBuilder
+    /// One button in both states, so its symbol changes in place and VoiceOver stays on it.
     private var bookmarkButton: some View {
-        if reader.isBookmarkedHere {
-            Button("Remove Bookmark", systemImage: "bookmark.fill") { Task { await reader.toggleBookmarkHere() } }
-        } else {
-            Button("Add Bookmark", systemImage: "bookmark") { Task { await reader.toggleBookmarkHere() } }
-                .disabled(!isReading)
+        let isBookmarked = reader.isBookmarkedHere
+        return Button {
+            Task { await reader.toggleBookmarkHere() }
+        } label: {
+            Label(
+                isBookmarked ? LocalizedStringKey("Remove Bookmark") : LocalizedStringKey("Add Bookmark"),
+                systemImage: isBookmarked ? "bookmark.fill" : "bookmark")
+                .contentTransition(.symbolEffect(.replace))
         }
+        .disabled(!isBookmarked && !isReading)
     }
 
     // MARK: - The player

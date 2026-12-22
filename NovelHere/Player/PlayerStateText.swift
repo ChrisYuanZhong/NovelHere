@@ -12,12 +12,16 @@ enum PlayerStateText {
     /// `wait`: the chapter of the book shown that the listener waits for
     /// (`NowPlayingParts.openBookWait`). The play state is still the one of before the
     /// command, so the wait's word takes its place (`waitWord`).
-    static func word(for state: PlayState, waitingFor wait: ChapterWait? = nil) -> String? {
+    ///
+    /// `saysWaiting`: loading and waiting for the network have a word
+    /// (`NowPlayingParts.isWaitWorded`): not at an ordinary play or jump, whose audio is
+    /// there before a word could be read.
+    static func word(for state: PlayState, waitingFor wait: ChapterWait? = nil, saysWaiting: Bool = true) -> String? {
         if let wait, let word = waitWord(wait, state: state) { return word }
         return switch state {
         case .onDeviceVoice: onDeviceVoice
-        case .waitingForNetwork: String(localized: "Waiting for network")
-        case .loading: String(localized: "Loading")
+        case .waitingForNetwork: saysWaiting ? String(localized: "Waiting for network") : nil
+        case .loading: saysWaiting ? String(localized: "Loading") : nil
         case .ended: String(localized: "Finished")
         case .idle, .paused, .playing: nil
         }
@@ -38,8 +42,8 @@ enum PlayerStateText {
     }
 
     /// The chapter's title, after the state's word when there is one.
-    static func subtitle(state: PlayState, chapterTitle: String?, waitingFor wait: ChapterWait? = nil) -> String? {
-        let parts = [word(for: state, waitingFor: wait), chapterTitle].compactMap { $0 }.filter { !$0.isEmpty }
+    static func subtitle(word: String?, chapterTitle: String?) -> String? {
+        let parts = [word, chapterTitle].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

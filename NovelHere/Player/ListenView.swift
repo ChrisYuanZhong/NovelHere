@@ -88,6 +88,7 @@ struct ListenView: View {
             }
             .readableWidth()
             .animation(.default, value: notices.shown?.id)
+            .modifier(ListenRowChanges())
             .navigationTitle("Listen")
             .navigationDestination(for: ListenDestination.self) { destination in
                 switch destination {
@@ -124,6 +125,25 @@ extension ListenView {
         if configID == nil, case .cloud(let id, _) = playing.voice { configID = id }
         guard let configID else { return nil }
         return model.usage.first { $0.configIDs.contains(configID) }
+    }
+}
+
+/// The list's rows move as the book being heard comes and goes and as downloads finish: not
+/// before the first contents have been shown, nor under Reduce Motion, as in the library. A
+/// modifier of its own, so the list is not made again with every step of a download.
+private struct ListenRowChanges: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hasShownContents = false
+
+    func body(content: Content) -> some View {
+        let animation: Animation? = hasShownContents && !reduceMotion ? .default : nil
+        content
+            .animation(animation, value: model.playing.isListened)
+            .animation(animation, value: model.downloads.unfinished.map(\.id))
+            .onChange(of: model.playing.isLoaded && model.downloads.isLoaded, initial: true) { _, isKnown in
+                if isKnown { hasShownContents = true }
+            }
     }
 }
 

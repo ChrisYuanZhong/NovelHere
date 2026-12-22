@@ -21,14 +21,17 @@ struct OpenAICompatibleVoicePage: View {
                     LabeledContent("Voice", value: setup.voiceDisplayName)
                 }
             } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    if setup.isCheckingVoice {
-                        Text("Checking that the server speaks with this voice…")
-                    } else if let failure = setup.voiceCheckFailure {
-                        FailureLabel(text: failure)
-                    }
-                    if !setup.options.sendsSpeed {
-                        Text("This voice always speaks at 1×: Server Changes Speed is off in Advanced.")
+                // No stack around nothing: an empty one takes a footer's height.
+                if setup.isCheckingVoice || setup.voiceCheckFailure != nil || !setup.options.sendsSpeed {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if setup.isCheckingVoice {
+                            Text("Checking that the server speaks with this voice…")
+                        } else if let failure = setup.voiceCheckFailure {
+                            FailureLabel(text: failure)
+                        }
+                        if !setup.options.sendsSpeed {
+                            Text("This voice always speaks at 1×: Server Changes Speed is off in Advanced.")
+                        }
                     }
                 }
             }
@@ -69,6 +72,7 @@ struct OpenAICompatibleVoicePage: View {
             setup.sample.stop()
             if !setup.showsNamePage { setup.cancelVoiceCheck() }
         }
+        .stopsSampleWhenBookPlays { setup.sample.stop() }
     }
 }
 

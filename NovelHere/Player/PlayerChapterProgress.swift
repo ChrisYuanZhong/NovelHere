@@ -12,13 +12,15 @@ import SwiftUI
 /// title block's chapter line to the chapter alone) gives the play state's word (Loading,
 /// Waiting for network, On-device voice, Finished) to show centered between the two times,
 /// or on a line of its own above them when it does not fit there whole; VoiceOver reads it
-/// before the times ("Loading · 24:02 of 24:16").
+/// before the times, which it hears in words ("Loading · 24 minutes, 2 seconds of 24 minutes,
+/// 16 seconds").
 ///
 /// It stands still while it is not drawn (`isPlayerDrawn`), and reads the clock itself as it is
 /// drawn again: the timeline's date is then still the one it stopped at.
 struct PlayerChapterProgress: View {
     @Environment(AppModel.self) private var model
     @Environment(\.isPlayerDrawn) private var isDrawn
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// `PlayerStateText.word(for:)`, or nil where something else says it (听书's card).
     var stateWord: String?
     /// The word fades out as the full player goes large when the large title block says the
@@ -51,6 +53,7 @@ struct PlayerChapterProgress: View {
                         .clipped()
                         .opacity(stateWordOpacity)
                         .layoutValue(key: TimeRowLayout.Role.self, value: .word)
+                        .transition(.playerFade)
                     }
                     if let duration = timing.duration {
                         Text(verbatim: PlayerFormat.duration(duration))
@@ -59,6 +62,7 @@ struct PlayerChapterProgress: View {
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
+                .animation(reduceMotion ? nil : .default, value: stateWord)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Chapter Progress"))
@@ -70,11 +74,17 @@ struct PlayerChapterProgress: View {
         .geometryGroup()
     }
 
-    /// "24:02 of 24:16", the elapsed time alone while the chapter's length is unknown, and the
-    /// state's word first when there is one ("Loading · 24:02 of 24:16").
+    /// "24 minutes, 2 seconds of 24 minutes, 16 seconds", the elapsed time alone while the
+    /// chapter's length is unknown, and the state's word first when there is one.
     static func accessibilityValueText(word: String?, elapsed: TimeInterval, duration: TimeInterval?) -> String {
-        let elapsedText = PlayerFormat.duration(elapsed)
-        let times = duration.map { String(localized: "\(elapsedText) of \(PlayerFormat.duration($0))") } ?? elapsedText
+        let elapsedText = PlayerFormat.spokenDuration(elapsed)
+        let times = duration.map { duration in
+            // A key of its own: the shown "%@ of %@" is a slash in Chinese.
+            String(
+                localized: "Spoken Time: %@ of %@",
+                defaultValue: "\(elapsedText) of \(PlayerFormat.spokenDuration(duration))",
+                comment: "VoiceOver: the time in the playing chapter and the chapter's length, both in words, such as “24 minutes, 2 seconds of 24 minutes, 16 seconds”.")
+        } ?? elapsedText
         guard let word, !word.isEmpty else { return times }
         return [word, times].joined(separator: " · ")
     }

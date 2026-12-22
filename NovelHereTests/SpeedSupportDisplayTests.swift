@@ -182,6 +182,8 @@ struct SpeedSupportDisplayTests {
 
     @Test func spokenRateNamesNormalSpeed() {
         #expect(PlayerFormat.spokenRate(1) == String(localized: "Normal Speed"))
+        #expect(PlayerFormat.spokenRate(1, locale: Locale(identifier: "zh-Hans")) == "正常速度")
+        #expect(PlayerFormat.spokenRate(1.2, locale: Locale(identifier: "zh-Hans")) == "1.2 倍速")
         #expect(PlayerFormat.spokenRate(1.35) != PlayerFormat.spokenRate(1))
         #expect(PlayerFormat.spokenRate(1.35).contains(1.35.formatted(.number.precision(.fractionLength(0...2)))))
     }

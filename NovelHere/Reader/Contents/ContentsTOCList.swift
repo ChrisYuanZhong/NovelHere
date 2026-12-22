@@ -33,6 +33,15 @@ struct ContentsTOCList: View {
     /// across openings (the owner: collapsed by default).
     @State private var chosenExpansion: Set<Int>?
     @ScaledMetric(relativeTo: .body) private var indentStep = 16.0
+    @AccessibilityFocusState private var focus: RowFocus?
+
+    /// One of a row's two buttons, for VoiceOver's focus. A volume's row in the list and the
+    /// header it becomes are two places: focus goes from one to the other.
+    private struct RowFocus: Hashable {
+        var entry: Int
+        var isChevron: Bool
+        var isHeader: Bool
+    }
 
     var body: some View {
         let tree = trees.tree(entries: entries, current: current)
@@ -53,7 +62,7 @@ struct ContentsTOCList: View {
                         }
                     } header: {
                         if let header = section.header {
-                            rowView(header, in: tree, isMarked: header.entry == marked, proxy: proxy)
+                            rowView(header, in: tree, isMarked: header.entry == marked, isHeader: true, proxy: proxy)
                                 .id(header.entry)
                                 .textCase(nil)
                                 .font(.body)
@@ -86,7 +95,7 @@ struct ContentsTOCList: View {
     /// The title button (go there, or for a parent that is only a label, show or hide its
     /// entries) and, for a parent with a page of its own, the chevron button beside it.
     private func rowView(
-        _ row: TOCOutline.Row, in tree: ContentsTree, isMarked: Bool, proxy: ScrollViewProxy
+        _ row: TOCOutline.Row, in tree: ContentsTree, isMarked: Bool, isHeader: Bool = false, proxy: ScrollViewProxy
     ) -> some View {
         let entry = tree.entries[row.entry]
         let isCurrent = row.entry == tree.currentIndex
@@ -115,6 +124,7 @@ struct ContentsTOCList: View {
             }
             // Its own style per button: two default buttons in a list row would both fire.
             .buttonStyle(.plain)
+            .accessibilityFocused($focus, equals: RowFocus(entry: row.entry, isChevron: false, isHeader: isHeader))
             .accessibilityAddTraits(isMarked ? .isSelected : [])
             .accessibilityValue(
                 Self.value(
@@ -125,12 +135,13 @@ struct ContentsTOCList: View {
                 }
             }
             if row.isParent && hasTarget {
-                Button { toggle(row.entry, in: tree, proxy: proxy) } label: {
+                Button { toggle(row.entry, byChevron: true, in: tree, proxy: proxy) } label: {
                     chevron(isExpanded: row.isExpanded)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityFocused($focus, equals: RowFocus(entry: row.entry, isChevron: true, isHeader: isHeader))
                 // Named for its volume: VoiceOver's rotor and Voice Control list many of them.
                 .accessibilityLabel(
                     row.isExpanded
@@ -187,18 +198,28 @@ struct ContentsTOCList: View {
     /// (requests-5 decision 37); one closed where it is shown stays where it is. That close
     /// is not animated: animated, the pinned header's removal left the system's scroll edge
     /// blur stuck over half the list (seen on iOS 27.1).
-    private func toggle(_ entry: Int, in tree: ContentsTree, proxy: ScrollViewProxy) {
+    ///
+    /// A top-level row becomes its section's header, or a plain row again: VoiceOver's focus
+    /// goes to the same button of the new one, or it would be lost among thousands.
+    private func toggle(_ entry: Int, byChevron: Bool = false, in tree: ContentsTree, proxy: ScrollViewProxy) {
         var expanded = chosenExpansion ?? tree.initialExpansion
         let wasOpen = expanded.remove(entry) != nil
         if !wasOpen { expanded.insert(entry) }
-        let closesVolume = wasOpen && tree.outline.ancestors(of: entry).isEmpty
-        guard closesVolume else {
+        let isVolume = tree.outline.ancestors(of: entry).isEmpty
+        let closesVolume = wasOpen && isVolume
+        if closesVolume {
+            chosenExpansion = expanded
+        } else {
             withAnimation(reduceMotion ? nil : .snappy) { chosenExpansion = expanded }
-            return
         }
-        chosenExpansion = expanded
+        guard isVolume else { return }
         // Once the list has the row again.
-        Task { proxy.scrollTo(entry) }
+        Task {
+            if closesVolume { proxy.scrollTo(entry) }
+            // The row scrolled to is made with the next frame.
+            await DisplayFrame.next()
+            focus = RowFocus(entry: entry, isChevron: byChevron, isHeader: !wasOpen)
+        }
     }
 
     // MARK: - Entries

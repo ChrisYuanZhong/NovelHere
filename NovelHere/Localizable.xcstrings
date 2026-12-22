@@ -72,7 +72,7 @@
       }
     },
     "%@ buffered, %@ arriving, target %@" : {
-      "comment" : "VoiceOver value of the buffer bar: stored, still downloading, and the target the app fills to (all m:ss).",
+      "comment" : "VoiceOver value of the buffer bar: stored, still downloading, and the target the app fills to, each in words, such as “3 minutes, 20 seconds”.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -171,6 +171,12 @@
     "%@ of this book, before and after where you are. Downloads aren't affected." : {
       "comment" : "Speed popover's clear question: the size of this book's audio buffered at other speeds of the voice, such as “12.3 MB”.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ of this book, before and after where you are. Downloads aren’t affected."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -207,7 +213,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 已被删除或关闭。"
+            "value" : "%@ 已被移除或关闭。"
           }
         }
       }
@@ -248,6 +254,12 @@
     "%@'s key or settings were rejected." : {
       "comment" : "A download's state: the voice's key or settings (an Azure region, a server's model or voice) were rejected and no other voice can take over; the voice's name (design-3 §6.6).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’s key or settings were rejected."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -753,7 +765,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A later command took this one's place."
+            "value" : "A later command took this one’s place."
           }
         },
         "zh-Hans" : {
@@ -865,6 +877,12 @@
     "A server's instructions often give an address with localhost, but here that would mean this device, not your computer. Use the computer's local IP address and the server's port instead, such as http://192.168.1.10:8880/v1, with this device and the computer on the same network (the same Wi-Fi, for example). The computer must stay on, with the server running, while you listen or download." : {
       "comment" : "Server guide: local network, the address to use. Keep localhost and the address as they are.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A server’s instructions often give an address with localhost, but here that would mean this device, not your computer. Use the computer’s local IP address and the server’s port instead, such as http://192.168.1.10:8880/v1, with this device and the computer on the same network (the same Wi-Fi, for example). The computer must stay on, with the server running, while you listen or download."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -887,6 +905,12 @@
     "A text replacement changes a word everywhere in this book, on the page and read aloud. The book's file stays as it is." : {
       "comment" : "Replacement guide: what a text replacement does.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A text replacement changes a word everywhere in this book, on the page and read aloud. The book’s file stays as it is."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1107,7 +1131,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用你自己的密钥添加 Microsoft Azure 语音，或添加自定义语音服务器的语音。在此之前，图书会用本地语音朗读。"
+            "value" : "用你自己的密钥添加 Microsoft Azure 语音，或添加自定义语音服务器的语音。在此之前，书籍会用本地语音朗读。"
           }
         }
       }
@@ -1190,6 +1214,12 @@
     "After you tap Next, choose the model and voice from the server's lists, or type the names its documentation gives. A service's model list may include models that can't speak, or, like OpenRouter's, none that can; then type the model's name." : {
       "comment" : "Server guide: step 2, the model and the voice on the next page. The Chinese doesn't name OpenRouter (decision 124).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After you tap Next, choose the model and voice from the server’s lists, or type the names its documentation gives. A service’s model list may include models that can’t speak, or, like OpenRouter’s, none that can; then type the model’s name."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1322,6 +1352,12 @@
     "An OpenAI-compatible server is a speech program you run on your own computer, or an online speech service, that takes the same requests as OpenAI's speech API. NovelHere sends it the book's text, and it sends the speech back as MP3 audio." : {
       "comment" : "Server guide: the intro, what the server type is. The only Chinese text in the app that names OpenAI (decision 124); the Chinese also names the interface 标准语音接口, the term the Add Voice line and the not-compatible failure use.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An OpenAI-compatible server is a speech program you run on your own computer, or an online speech service, that takes the same requests as OpenAI’s speech API. NovelHere sends it the book’s text, and it sends the speech back as MP3 audio."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1344,6 +1380,12 @@
     "An online service bills your account there at its own prices, and may count bytes or tokens rather than characters, so its figures can differ from NovelHere's. Monthly Allowance in Advanced stops nothing: it shows how many characters NovelHere has sent this month against the number you set." : {
       "comment" : "Server guide: costs, who bills and what Monthly Allowance does.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An online service bills your account there at its own prices, and may count bytes or tokens rather than characters, so its figures can differ from NovelHere’s. Monthly Allowance in Advanced stops nothing: it shows how many characters NovelHere has sent this month against the number you set."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1415,6 +1457,12 @@
     "Apple's on-device voices, Siri and Shortcuts, the downloadable Chinese fonts, notifications, the Photos picker and App Store downloads are provided by Apple under Apple's Privacy Policy. When you use Siri or Shortcuts with NovelHere, what you ask and what NovelHere answers (such as a book's title or the sentence being read) are handled by Apple. When you pick a picture for a theme, NovelHere receives only that picture, and it stays on your device. If you choose in iOS Settings to share analytics with app developers, Apple may pass crash reports on to the developer." : {
       "comment" : "Privacy policy: Apple and Other Apps.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple’s on-device voices, Siri and Shortcuts, the downloadable Chinese fonts, notifications, the Photos picker and App Store downloads are provided by Apple under Apple’s Privacy Policy. When you use Siri or Shortcuts with NovelHere, what you ask and what NovelHere answers (such as a book’s title or the sentence being read) are handled by Apple. When you pick a picture for a theme, NovelHere receives only that picture, and it stays on your device. If you choose in iOS Settings to share analytics with app developers, Apple may pass crash reports on to the developer."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1541,6 +1589,12 @@
     "Audio buffered ahead waits for Wi-Fi. What you're about to hear is always fetched. Downloads have their own Use Cellular Data switch." : {
       "comment" : "Buffer & Offline: footer of Buffer on Wi-Fi Only.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio buffered ahead waits for Wi-Fi. What you’re about to hear is always fetched. Downloads have their own Use Cellular Data switch."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1554,7 +1608,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Audio couldn't start on this output."
+            "value" : "Audio couldn’t start on this output."
           }
         },
         "zh-Hans" : {
@@ -1570,7 +1624,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Audio couldn't start. Another app may be using audio."
+            "value" : "Audio couldn’t start. Another app may be using audio."
           }
         },
         "zh-Hans" : {
@@ -1852,6 +1906,12 @@
     "Azure couldn't use this request." : {
       "comment" : "Azure setup and editor: a failed key check, voice list or Play Sample (design-2 §7.2's table), shown under the field at fault.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Azure couldn’t use this request."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1885,6 +1945,12 @@
     "Azure refused this resource. Check that it's enabled in the Azure portal." : {
       "comment" : "Azure setup and editor: a failed key check, voice list or Play Sample (design-2 §7.2's table), shown under the field at fault.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Azure refused this resource. Check that it’s enabled in the Azure portal."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1990,6 +2056,12 @@
     "Best for English: the Kokoro model's voice list grades its best English voice A and its Chinese voices D." : {
       "comment" : "Server guide: step 1, the note under the Kokoro-FastAPI link.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best for English: the Kokoro model’s voice list grades its best English voice A and its Chinese voices D."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2056,6 +2128,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "书签"
+          }
+        }
+      }
+    },
+    "Bookmark added" : {
+      "comment" : "VoiceOver announcement when a sentence of the book was bookmarked.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已添加书签"
           }
         }
       }
@@ -2227,26 +2310,15 @@
         }
       }
     },
-    "Can't Open the Book" : {
-      "comment" : "Reader: the reading position or a chapter could not be read.",
+    "Can't change speed or pitch" : {
+      "comment" : "Voice picker: the line under a Fixed Speed voice.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can't Open the Book"
+            "value" : "Can’t change speed or pitch"
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法打开此书"
-          }
-        }
-      }
-    },
-    "Can't change speed or pitch" : {
-      "comment" : "Voice picker: the line under a Fixed Speed voice.",
-      "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2348,18 +2420,8 @@
         }
       }
     },
-    "Cellular data is off for NovelHere in Settings." : {
-      "comment" : "A download's state: iOS says cellular data is off for NovelHere (design-3 §6.6).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已在“设置”中关闭“书在”的蜂窝数据。"
-          }
-        }
-      }
-    },
     "Cellular data is turned off for NovelHere." : {
+      "comment" : "A download's state: iOS says cellular data is off for NovelHere (design-3 §6.6).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2433,6 +2495,12 @@
     "Changes the text of the whole book, on the page and read aloud. The book's file stays as it is." : {
       "comment" : "Replacements: what a text replacement does (the section's footer, and under Kind in the editor).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes the text of the whole book, on the page and read aloud. The book’s file stays as it is."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2914,7 +2982,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clears this book's listening position."
+            "value" : "Clears this book’s listening position."
           }
         },
         "zh-Hans" : {
@@ -3027,16 +3095,6 @@
         }
       }
     },
-    "Contact Support" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "联系我们"
-          }
-        }
-      }
-    },
     "Contains the current chapter" : {
       "comment" : "Contents sheet: VoiceOver value of a collapsed volume row that holds the chapter the reader is in (it carries the current mark) (design-2 §6.2).",
       "localizations" : {
@@ -3100,6 +3158,12 @@
     "Continues the book you're listening to, or else reads aloud from where you last read." : {
       "comment" : "Description of Audiobook Continue (Shortcuts app and Settings → Siri Shortcuts): the active listening, else the book read last from where it was read (decision 91).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continues the book you’re listening to, or else reads aloud from where you last read."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3157,6 +3221,17 @@
         }
       }
     },
+    "Copied" : {
+      "comment" : "VoiceOver announcement when a sentence of the book was copied.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已拷贝"
+          }
+        }
+      }
+    },
     "Copy" : {
       "comment" : "Long-press menu on a sentence: copy it (拷贝).",
       "localizations" : {
@@ -3198,6 +3273,12 @@
     "Couldn't Add the Voice" : {
       "comment" : "Azure setup page 3: the alert when the voice couldn't be saved.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Add the Voice"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3208,6 +3289,12 @@
     },
     "Couldn't Change the Encoding" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Change the Encoding"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3219,6 +3306,12 @@
     "Couldn't Delete the Audio" : {
       "comment" : "Settings → Storage: alert when Delete… failed.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Delete the Audio"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3232,7 +3325,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't Delete the Book"
+            "value" : "Couldn’t Delete the Book"
           }
         },
         "zh-Hans" : {
@@ -3248,7 +3341,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't Delete the Font"
+            "value" : "Couldn’t Delete the Font"
           }
         },
         "zh-Hans" : {
@@ -3262,6 +3355,12 @@
     "Couldn't Download the Font" : {
       "comment" : "Title of the alert when one of Apple's fonts couldn't download (design-2 §5.3).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Download the Font"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3275,7 +3374,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't Import the Font"
+            "value" : "Couldn’t Import the Font"
           }
         },
         "zh-Hans" : {
@@ -3289,6 +3388,12 @@
     "Couldn't Import “%@”" : {
       "comment" : "Alert title; the name of the file that could not be imported.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Import “%@”"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3298,8 +3403,14 @@
       }
     },
     "Couldn't Open the Book" : {
-      "comment" : "Download sheet: the book is gone or its text can't be read.",
+      "comment" : "Reader: the reading position or a chapter could not be read. Download sheet: the book is gone or its text can't be read.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Open the Book"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3310,6 +3421,12 @@
     },
     "Couldn't Refresh the Voices" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Refresh the Voices"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3323,7 +3440,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't Save the Change"
+            "value" : "Couldn’t Save the Change"
           }
         },
         "zh-Hans" : {
@@ -3339,7 +3456,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't Search the Book"
+            "value" : "Couldn’t Search the Book"
           }
         },
         "zh-Hans" : {
@@ -3355,7 +3472,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't Start Listening"
+            "value" : "Couldn’t Start Listening"
           }
         },
         "zh-Hans" : {
@@ -3369,6 +3486,12 @@
     "Couldn't Start the Download" : {
       "comment" : "Alert title when Download could not start (design-3 §3.7).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Start the Download"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3382,7 +3505,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't Use the Picture"
+            "value" : "Couldn’t Use the Picture"
           }
         },
         "zh-Hans" : {
@@ -3395,6 +3518,12 @@
     },
     "Couldn't connect to the server securely, or this network needs you to sign in." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t connect to the server securely, or this network needs you to sign in."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3406,6 +3535,12 @@
     "Couldn't reach Azure. Check your connection and try again." : {
       "comment" : "Azure setup and editor: a failed key check, voice list or Play Sample (design-2 §7.2's table), shown under the field at fault.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t reach Azure. Check your connection and try again."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3417,6 +3552,12 @@
     "Couldn't reach the server. Check the address and your connection." : {
       "comment" : "OpenAI-compatible setup: no answer from the server.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t reach the server. Check the address and your connection."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3659,6 +3800,12 @@
     "Delete %@ of audio made with the earlier settings? It can't be used again." : {
       "comment" : "Voice editor: asked after a save that left the earlier settings' audio unused, with its size (Delete or Keep).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete %@ of audio made with the earlier settings? It can’t be used again."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3670,6 +3817,12 @@
     "Delete %@ from Keep Behind? Downloads and the audio you're about to hear stay." : {
       "comment" : "Settings → Storage: confirmation of Delete… for Keep Behind, with its size.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete %@ from Keep Behind? Downloads and the audio you’re about to hear stay."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3681,6 +3834,12 @@
     "Delete %@ from Buffer Ahead? Downloads and the audio you're about to hear stay." : {
       "comment" : "Settings → Storage: confirmation of Delete… for Buffer Ahead, with its size.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete %@ from Buffer Ahead? Downloads and the audio you’re about to hear stay."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3882,7 +4041,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除“书在”会删除它保存在本机的所有内容，但 iOS 可能会保留钥匙串中的密钥；下次安装并打开“书在”时，它会删除这些遗留的密钥。如果想立即删除，请在删除 App 之前先删除你的服务器语音。"
+            "value" : "删除“书在”会删除它保存在本机的所有内容，但 iOS 可能会保留钥匙串中的密钥；下次安装并打开“书在”时，它会删除这些遗留的密钥。如果想立即删除，请在删除 App 之前先移除你的服务器语音。"
           }
         }
       }
@@ -3983,6 +4142,12 @@
     "Don't Cancel" : {
       "comment" : "Cancel This Download?: keep downloading (design-3 §7.5).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Cancel"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3996,7 +4161,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Don't Wait"
+            "value" : "Don’t Wait"
           }
         },
         "zh-Hans" : {
@@ -4010,6 +4175,12 @@
     "Don't read %@ aloud" : {
       "comment" : "Replacements: the VoiceOver label of a pronunciation with nothing in Read As; the text found.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t read %@ aloud"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4685,6 +4856,12 @@
     "Enter the server's address, such as https://api.example.com/v1." : {
       "comment" : "OpenAI-compatible setup: the address typed isn't an http or https address. Keep the address as it is.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the server’s address, such as https://api.example.com/v1."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4982,6 +5159,12 @@
     "Fonts installed by other apps can't be shown here yet. To use one, import its font file under Imported Fonts." : {
       "comment" : "Font list: footer of the Other Fonts row; fonts from font apps need the paid Fonts capability (design-2 §5.3, §5.6).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fonts installed by other apps can’t be shown here yet. To use one, import its font file under Imported Fonts."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5019,6 +5202,12 @@
     "For Chinese, choose its Multilingual engine (23 languages) on the server's web page, and save Chinese there as the default language." : {
       "comment" : "Server guide: step 1, the note under the Chatterbox-TTS-Server link.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For Chinese, choose its Multilingual engine (23 languages) on the server’s web page, and save Chinese there as the default language."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5051,6 +5240,12 @@
     "For each sentence, the first source in this order that has it plays; when the server voice can't play, such as offline or out of quota, the next one plays at once. The on-device voice reads what none of them has." : {
       "comment" : "Play First footer: how the order is used.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For each sentence, the first source in this order that has it plays; when the server voice can’t play, such as offline or out of quota, the next one plays at once. The on-device voice reads what none of them has."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5235,6 +5430,12 @@
     "From where you're listening" : {
       "comment" : "Download sheet, Starts At: the download starts at the listening position (design-3 §3.3).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From where you’re listening"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5246,6 +5447,12 @@
     "From where you're reading" : {
       "comment" : "Download sheet, Starts At: the download starts at the reading position (design-3 §3.3).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From where you’re reading"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5553,6 +5760,12 @@
     },
     "Hasn't started downloading" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasn’t started downloading"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5583,9 +5796,32 @@
         }
       }
     },
+    "How long NovelHere waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When NovelHere finds the network or the voice's server can't be reached, the on-device voice reads at once. With Never Use On-Device Voice, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play." : {
+      "comment" : "Reading Aloud: footer under the two waits for the server voice, When You Play or Jump and When the Buffer Runs Out (decision 84).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How long NovelHere waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When NovelHere finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never Use On-Device Voice, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“书在”等待服务器语音多久后改用本地语音朗读。“播放或跳转时”也包括更改语速或语音。“书在”发现无法连接网络或该语音的服务器时，本地语音会立即朗读。选择“永不使用本地语音”或等待一分钟及以上时，后台播放在静音一分钟后会暂停，直到你再次按下播放。"
+          }
+        }
+      }
+    },
     "If It Doesn't Work" : {
       "comment" : "Server guide: the header of the troubleshooting section.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If It Doesn’t Work"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5597,6 +5833,12 @@
     "If a server makes speech more slowly than it's read aloud, playback waits for it, or an on-device voice reads in its place; use Download for Offline ahead of time instead." : {
       "comment" : "Server guide: costs, a server slower than the reading.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If a server makes speech more slowly than it’s read aloud, playback waits for it, or an on-device voice reads in its place; use Download for Offline ahead of time instead."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5608,6 +5850,12 @@
     "If the server doesn't use https, type http:// at the start of the address. NovelHere then warns that the book's text, and the key if any, are sent unencrypted; use such a server only on a network you trust." : {
       "comment" : "Server guide: local network, an http address and its warning.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If the server doesn’t use https, type http:// at the start of the address. NovelHere then warns that the book’s text, and the key if any, are sent unencrypted; use such a server only on a network you trust."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5619,6 +5867,12 @@
     "If there isn't enough room, the Previous / Next Chapter buttons turn off." : {
       "comment" : "Appearance sheet: footer under the bottom bar's switches, on a screen too narrow for all of its buttons (decision 145).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If there isn’t enough room, the Previous / Next Chapter buttons turn off."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5630,6 +5884,12 @@
     "If this network needs you to sign in, sign in first. Otherwise, use the exact address the server gives: NovelHere doesn't follow redirects, and accepts only certificates this device trusts." : {
       "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If this network needs you to sign in, sign in first. Otherwise, use the exact address the server gives: NovelHere doesn’t follow redirects, and accepts only certificates this device trusts."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5641,6 +5901,12 @@
     "Is the server running, are the address and port right, and is this device on the same network as the computer? Does the computer's firewall let the port through? A server that takes over a minute to make a sample shows this too." : {
       "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Is the server running, are the address and port right, and is this device on the same network as the computer? Does the computer’s firewall let the port through? A server that takes over a minute to make a sample shows this too."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5652,6 +5918,12 @@
     "Later Requests in Advanced sets the characters per request (up to 4,096); keep it within the service's own limit. A server on your own computer usually makes one answer at a time, so keep Requests at Once at 1." : {
       "comment" : "Server guide: costs, Later Requests and Requests at Once.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later Requests in Advanced sets the characters per request (up to 4,096); keep it within the service’s own limit. A server on your own computer usually makes one answer at a time, so keep Requests at Once at 1."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5660,7 +5932,7 @@
         }
       }
     },
-    "More phrases" : {
+    "More Phrases" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -5670,9 +5942,26 @@
         }
       }
     },
+    "No results" : {
+      "comment" : "VoiceOver announcement when an in-book search found nothing.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有结果"
+          }
+        }
+      }
+    },
     "Nothing is sent until you agree on the Server Voices and Your Privacy page. After that, the book's text goes only to the server you added, and the key, kept in the Keychain on this device, goes only to that server too." : {
       "comment" : "Server guide: privacy, consent and where the text and the key go.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is sent until you agree on the Server Voices and Your Privacy page. After that, the book’s text goes only to the server you added, and the key, kept in the Keychain on this device, goes only to that server too."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5686,7 +5975,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere Couldn't Start"
+            "value" : "NovelHere Couldn’t Start"
           }
         },
         "zh-Hans" : {
@@ -5743,19 +6032,19 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "NovelHere couldn't save the download. Make room on this iPad, then try again."
+                  "value" : "NovelHere couldn’t save the download. Make room on this iPad, then try again."
                 }
               },
               "iphone" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "NovelHere couldn't save the download. Make room on this iPhone, then try again."
+                  "value" : "NovelHere couldn’t save the download. Make room on this iPhone, then try again."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "NovelHere couldn't save the download. Make room on this device, then try again."
+                  "value" : "NovelHere couldn’t save the download. Make room on this device, then try again."
                 }
               }
             }
@@ -5792,7 +6081,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere couldn't start. Open the app to see why."
+            "value" : "NovelHere couldn’t start. Open the app to see why."
           }
         },
         "zh-Hans" : {
@@ -5806,6 +6095,12 @@
     "NovelHere doesn't collect your data. Its developer has no server, no accounts, no analytics, no advertising and no tracking. Nothing about you or your books reaches the developer unless you choose to send it yourself." : {
       "comment" : "Privacy policy: In Short.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NovelHere doesn’t collect your data. Its developer has no server, no accounts, no analytics, no advertising and no tracking. Nothing about you or your books reaches the developer unless you choose to send it yourself."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5847,7 +6142,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NovelHere picks the best installed voice for the book's language."
+            "value" : "NovelHere picks the best installed voice for the book’s language."
           }
         },
         "zh-Hans" : {
@@ -5861,6 +6156,12 @@
     "NovelHere reads with the voices on your device unless you add a server voice and agree to send text to it. Only after you agree, and only when you listen with a server voice or download a book for offline listening, NovelHere sends the book's text to that voice's service to be turned into speech:" : {
       "comment" : "Privacy policy: Server Voices (Optional).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NovelHere reads with the voices on your device unless you add a server voice and agree to send text to it. Only after you agree, and only when you listen with a server voice or download a book for offline listening, NovelHere sends the book’s text to that voice’s service to be turned into speech:"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5874,7 +6175,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“书在”为你朗读图书。有服务器语音（用你自己的密钥的 Microsoft Azure，或自定义语音服务器）时，由自然的语音朗读；没有时，由本机的语音朗读。"
+            "value" : "“书在”为你朗读书籍。有服务器语音（用你自己的密钥的 Microsoft Azure，或自定义语音服务器）时，由自然的语音朗读；没有时，由本机的语音朗读。"
           }
         }
       }
@@ -5892,6 +6193,12 @@
     },
     "NovelHere waits for the server voice however long it takes, even when the network or the voice's server can't be reached. An on-device voice reads only when no server voice can be used, for a sentence where stored audio can't be joined cleanly, or for one the voice's server twice answered with something that isn't audio. Playback in the background pauses after a minute of silence until you press play." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NovelHere waits for the server voice however long it takes, even when the network or the voice’s server can’t be reached. An on-device voice reads only when no server voice can be used, for a sentence where stored audio can’t be joined cleanly, or for one the voice’s server twice answered with something that isn’t audio. Playback in the background pauses after a minute of silence until you press play."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5942,6 +6249,12 @@
     "NovelHere's MOBI and AZW3 reader follows the format descriptions in these MIT-licensed projects." : {
       "comment" : "Acknowledgments: above xo/magic and kindling, whose descriptions of the MOBI format the reader follows; none of their code is in the app.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NovelHere’s MOBI and AZW3 reader follows the format descriptions in these MIT-licensed projects."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5953,6 +6266,12 @@
     "NovelHere's folders couldn't be created (error %lld)." : {
       "comment" : "%lld is a system error code.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NovelHere’s folders couldn’t be created (error %lld)."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5975,6 +6294,12 @@
     "Higher quality takes more storage. Changing it makes new audio for what you listen to next; audio already stored isn't used." : {
       "comment" : "Advanced: the audio quality footer.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Higher quality takes more storage. Changing it makes new audio for what you listen to next; audio already stored isn’t used."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -6017,17 +6342,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "小时数"
-          }
-        }
-      }
-    },
-    "How long NovelHere waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When NovelHere finds the network or the voice's server can't be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play." : {
-      "comment" : "Reading Aloud: footer under the two waits for the server voice, When You Play or Jump and When the Buffer Runs Out (decision 84).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“书在”等待服务器语音多久后改用本地语音朗读。“播放或跳转时”也包括更改语速或语音。“书在”发现无法连接网络或该语音的服务器时，本地语音会立即朗读。选择“永不使用本地语音”或等待一分钟及以上时，后台播放在静音一分钟后会暂停，直到你再次按下播放。"
           }
         }
       }
@@ -6259,6 +6573,12 @@
     "In the Azure portal, your Speech resource's Keys and Endpoint page shows its key and region." : {
       "comment" : "Azure setup page 1: the key field's footer.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the Azure portal, your Speech resource’s Keys and Endpoint page shows its key and region."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -6297,6 +6617,12 @@
     "It plays with this voice and speed, and whenever the server voice can't play." : {
       "comment" : "Download sheet: added to the Voice footer when Play First ranks Current above Downloads (decision 51).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It plays with this voice and speed, and whenever the server voice can’t play."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -6466,6 +6792,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保留"
+          }
+        }
+      }
+    },
+    "Some audio may not have been deleted. Try again." : {
+      "comment" : "Settings → Storage: message of the alert when Delete… failed.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分音频可能未删除，请重试。"
+          }
+        }
+      }
+    },
+    "The book, its reading position, bookmarks, replacements and stored audio are deleted." : {
+      "comment" : "Deleting a book: what goes with it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book, its reading position, bookmarks, replacements and stored audio are deleted."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这本书及其阅读位置、书签、替换规则和已存储的音频都会被删除。"
+          }
+        }
+      }
+    },
+    "The book, its reading position, bookmarks, replacements, stored audio and downloads are deleted." : {
+      "comment" : "Deleting a book that has downloads: they go with it (design-3 §2).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这本书及其阅读位置、书签、替换规则、已存储的音频和离线下载都会被删除。"
+          }
+        }
+      }
+    },
+    "The text encoding couldn't be recognized. Choose the one the file was saved in." : {
+      "comment" : "The question which encoding a TXT file has: picking one imports the file.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The text encoding couldn’t be recognized. Choose the one the file was saved in."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法识别文本编码。请选择文件保存时所用的编码。"
           }
         }
       }
@@ -6699,6 +7081,12 @@
     "Larger requests use less quota over time, since Azure also counts the voice settings sent with each request, and they make fewer requests (the free tier allows 20 a minute). If you often listen to only a few sentences at a time, a smaller size buys less audio you won't hear." : {
       "comment" : "Advanced: the Later Requests footer.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Larger requests use less quota over time, since Azure also counts the voice settings sent with each request, and they make fewer requests (the free tier allows 20 a minute). If you often listen to only a few sentences at a time, a smaller size buys less audio you won’t hear."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7022,7 +7410,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listening time at your current speed that is kept ready ahead of where you are. After a jump it fills up as you stay, so audio you skip isn't bought."
+            "value" : "Listening time at your current speed that is kept ready ahead of where you are. After a jump it fills up as you stay, so audio you skip isn’t bought."
           }
         },
         "zh-Hans" : {
@@ -7191,6 +7579,12 @@
     "Made with the voice and speed you use now. Changing them later doesn't delete the download." : {
       "comment" : "Download sheet: footer under the Voice row (design-3 §3.4).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Made with the voice and speed you use now. Changing them later doesn’t delete the download."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7387,6 +7781,12 @@
     "Moved on to %@: %@'s quota ran out." : {
       "comment" : "A download's second line after it moved to the next voice when the previous one's quota ran out; the new voice, then the previous one (design-3 §6.6).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved on to %@: %@’s quota ran out."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7398,6 +7798,12 @@
     "Moves back or forward by Siri's steps, or to the last or next sentence, paragraph or chapter." : {
       "comment" : "Siri Shortcuts page: what Audiobook Move does; its options follow as sub-items (requests-9).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moves back or forward by Siri’s steps, or to the last or next sentence, paragraph or chapter."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -8538,7 +8944,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opens a book in NovelHere's reader."
+            "value" : "Opens a book in NovelHere’s reader."
           }
         },
         "zh-Hans" : {
@@ -8885,6 +9291,12 @@
     "Paused: couldn't save progress" : {
       "comment" : "A download's state: its progress could not be saved; Resume to try again (design-3 §4.3).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused: couldn’t save progress"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9203,6 +9615,12 @@
     "Plays when your voice and speed match, and whenever the server voice can't play." : {
       "comment" : "A download's note when Play First ranks Current above Downloads: when its audio plays (decision 51).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plays when your voice and speed match, and whenever the server voice can’t play."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9635,6 +10053,12 @@
     },
     "Refresh the Server's Lists" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh the Server’s Lists"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9736,7 +10160,18 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除一个服务器语音，会从钥匙串中删除它的密钥。"
+            "value" : "移除一个服务器语音，会从钥匙串中删除它的密钥。"
+          }
+        }
+      }
+    },
+    "Remove Voice" : {
+      "comment" : "The last row of a server voice's page: removes it, after a confirmation.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除语音"
           }
         }
       }
@@ -10095,7 +10530,8 @@
         }
       }
     },
-    "Skip tutorial" : {
+    "Skip Tutorial" : {
+      "comment" : "Reader tutorial: the button that ends it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10615,6 +11051,12 @@
     },
     "Server voices are off until you agree to send the book's text to the voices' servers." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server voices are off until you agree to send the book’s text to the voices’ servers."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10657,6 +11099,12 @@
     },
     "Set it as the Azure portal shows it; Azure doesn't report it. On the free tier a monthly allowance can run out, and long refusals are then read as a used-up allowance." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set it as the Azure portal shows it; Azure doesn’t report it. On the free tier a monthly allowance can run out, and long refusals are then read as a used-up allowance."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10684,6 +11132,12 @@
     "Sets the reading speed to a number from 0.25 to 4, within the voice's range." : {
       "comment" : "Description of Audiobook Set Speed.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sets the reading speed to a number from 0.25 to 4, within the voice’s range."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10893,6 +11347,12 @@
     "Siri's Step" : {
       "comment" : "Siri Shortcuts page: the row under a pair of moves that opens Siri's own step (requests-9).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri’s Step"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10904,6 +11364,12 @@
     "Siri's step for Go Back and Go Forward" : {
       "comment" : "VoiceOver label of the Siri's Step row under Go Back / Go Forward.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri’s step for Go Back and Go Forward"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10915,6 +11381,12 @@
     "Siri's step for Jump Back and Jump Forward" : {
       "comment" : "VoiceOver label of the Siri's Step row under Jump Back / Jump Forward.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri’s step for Jump Back and Jump Forward"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10926,6 +11398,12 @@
     "Siri's steps are for Siri only. The player's buttons, and Previous and Next, have their own in Settings → Reading Aloud → Skip Steps." : {
       "comment" : "Siri Shortcuts page: footer of the Audiobook Move section (requests-9).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri’s steps are for Siri only. The player’s buttons, and Previous and Next, have their own in Settings → Reading Aloud → Skip Steps."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -11154,7 +11632,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Some Books Couldn't Be Imported"
+            "value" : "Some Books Couldn’t Be Imported"
           }
         },
         "zh-Hans" : {
@@ -11214,7 +11692,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Some saved data couldn't be read."
+            "value" : "Some saved data couldn’t be read."
           }
         },
         "zh-Hans" : {
@@ -11665,7 +12143,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stops listening and leaves the lock screen's player. The place in the book is kept."
+            "value" : "Stops listening and leaves the lock screen’s player. The place in the book is kept."
           }
         },
         "zh-Hans" : {
@@ -11865,7 +12343,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tells you the book and chapter you're listening to, how far you are, and the time left in the chapter."
+            "value" : "Tells you the book and chapter you’re listening to, how far you are, and the time left in the chapter."
           }
         },
         "zh-Hans" : {
@@ -11962,7 +12440,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That chapter isn't in the book."
+            "value" : "That chapter isn’t in the book."
           }
         },
         "zh-Hans" : {
@@ -11975,6 +12453,12 @@
     },
     "That isn't a region ID." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That isn’t a region ID."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -11986,6 +12470,12 @@
     "That's more than this month has left. NovelHere doesn't stop the download when it runs out; the service's own limits apply." : {
       "comment" : "Download sheet warning: more characters than the monthly allowance has left (\"it\" is the allowance) on an OpenAI-compatible voice, whose allowance NovelHere only counts: nothing stops at it, and the service's own limits apply (decision 124).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That’s more than this month has left. NovelHere doesn’t stop the download when it runs out; the service’s own limits apply."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -11997,6 +12487,12 @@
     "That's more than this month has left. When it runs out, the download goes on with the next voice in your list, or waits for next month." : {
       "comment" : "Download sheet warning: more characters than the monthly allowance has left (\"it\" is the allowance), and another voice can take over (design-3 §3.5).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That’s more than this month has left. When it runs out, the download goes on with the next voice in your list, or waits for next month."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12008,6 +12504,12 @@
     "That's more than this month has left. When it runs out, the download waits for next month." : {
       "comment" : "Download sheet warning: more characters than the monthly allowance has left (\"it\" is the allowance), and no other voice can take over (design-3 §3.5).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That’s more than this month has left. When it runs out, the download waits for next month."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12018,6 +12520,12 @@
     },
     "The API's base URL, usually ending in /v1." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The API’s base URL, usually ending in /v1."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12069,7 +12577,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The book couldn't be saved to the library."
+            "value" : "The book couldn’t be saved to the library."
           }
         },
         "zh-Hans" : {
@@ -12085,7 +12593,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The book couldn't be searched."
+            "value" : "The book couldn’t be searched."
           }
         },
         "zh-Hans" : {
@@ -12143,7 +12651,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The book now has the new file, but the new copy couldn't be taken off the shelf."
+            "value" : "The book now has the new file, but the new copy couldn’t be taken off the shelf."
           }
         },
         "zh-Hans" : {
@@ -12159,7 +12667,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The book's audio couldn't be removed, so nothing was deleted."
+            "value" : "The book’s audio couldn’t be removed, so nothing was deleted."
           }
         },
         "zh-Hans" : {
@@ -12176,7 +12684,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The book's audio was removed, but the book couldn't be taken off the shelf."
+            "value" : "The book’s audio was removed, but the book couldn’t be taken off the shelf."
           }
         },
         "zh-Hans" : {
@@ -12192,7 +12700,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The book's chapters couldn't be saved."
+            "value" : "The book’s chapters couldn’t be saved."
           }
         },
         "zh-Hans" : {
@@ -12206,6 +12714,12 @@
     "The book's files couldn't be written (error %lld)." : {
       "comment" : "%lld is a system error code.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book’s files couldn’t be written (error %lld)."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12219,40 +12733,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The book's text can't be read. Import the book again."
+            "value" : "The book’s text can’t be read. Import the book again."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法读取此书的文字。请重新导入此书。"
-          }
-        }
-      }
-    },
-    "The book, its reading position and its stored audio are deleted." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The book, its reading position and its stored audio are deleted."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此书及其阅读位置和已存储的音频都将被删除。"
-          }
-        }
-      }
-    },
-    "The book, its reading position, its stored audio and its downloads are deleted." : {
-      "comment" : "Deleting a book that has downloads: they go with it (design-3 §2).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这本书、阅读位置、已存储的音频和离线下载都会被删除。"
           }
         }
       }
@@ -12276,6 +12763,12 @@
     "The change was saved, but the stored audio couldn't be read." : {
       "comment" : "Replacements: a rule was saved, but removing the audio it replaces failed.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The change was saved, but the stored audio couldn’t be read."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12333,7 +12826,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The file couldn't be read."
+            "value" : "The file couldn’t be read."
           }
         },
         "zh-Hans" : {
@@ -12377,7 +12870,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The file is locked with a password and can't be opened."
+            "value" : "The file is locked with a password and can’t be opened."
           }
         },
         "zh-Hans" : {
@@ -12401,6 +12894,12 @@
     "The first request after you press play or jump somewhere is small, so you don't pay for much audio at a place you leave quickly, and a slow connection isn't kept busy with audio you won't hear." : {
       "comment" : "Advanced: the First Request footer.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The first request after you press play or jump somewhere is small, so you don’t pay for much audio at a place you leave quickly, and a slow connection isn’t kept busy with audio you won’t hear."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12411,6 +12910,12 @@
     },
     "The first voice is used first. The next one takes over only while one can't be used: its rate limit or quota is reached, or its key or settings are rejected." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The first voice is used first. The next one takes over only while one can’t be used: its rate limit or quota is reached, or its key or settings are rejected."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12424,7 +12929,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The font's file couldn't be deleted."
+            "value" : "The font’s file couldn’t be deleted."
           }
         },
         "zh-Hans" : {
@@ -12460,19 +12965,19 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "The key can't be read until this iPad is unlocked."
+                  "value" : "The key can’t be read until this iPad is unlocked."
                 }
               },
               "iphone" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "The key can't be read until this iPhone is unlocked."
+                  "value" : "The key can’t be read until this iPhone is unlocked."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "The key can't be read until this device is unlocked."
+                  "value" : "The key can’t be read until this device is unlocked."
                 }
               }
             }
@@ -12509,7 +13014,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The key couldn't be deleted from the Keychain, so the voice was kept. Try again."
+            "value" : "The key couldn’t be deleted from the Keychain, so the voice was kept. Try again."
           }
         },
         "zh-Hans" : {
@@ -12523,6 +13028,12 @@
     "The key couldn't be read from the Keychain, so nothing was saved. Try again, or remove this voice and add it again with its key." : {
       "comment" : "A voice editor change that couldn't be saved: the voice's key couldn't be read to keep it out of the stored voice (ConfigSaveFailure.secretUnreadable).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The key couldn’t be read from the Keychain, so nothing was saved. Try again, or remove this voice and add it again with its key."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12534,6 +13045,12 @@
     "The key couldn't be saved in the Keychain. Try again." : {
       "comment" : "Azure setup's Add or a voice editor change that couldn't be saved (ConfigSaveFailure).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The key couldn’t be saved in the Keychain. Try again."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12597,6 +13114,12 @@
     "The key isn't accepted in %@. Check the key, and that %@ is the region on the resource's Keys and Endpoint page." : {
       "comment" : "Azure setup and editor: a failed key check, voice list or Play Sample (design-2 §7.2's table), shown under the field at fault.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The key isn’t accepted in %@. Check the key, and that %@ is the region on the resource’s Keys and Endpoint page."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12608,6 +13131,12 @@
     "The library database couldn't be read or written (error %lld)." : {
       "comment" : "%lld is an SQLite error code.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The library database couldn’t be read or written (error %lld)."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12621,7 +13150,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The library database couldn't be read."
+            "value" : "The library database couldn’t be read."
           }
         },
         "zh-Hans" : {
@@ -12635,6 +13164,12 @@
     "The library's folder couldn't be created (error %lld)." : {
       "comment" : "%lld is a system error code.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The library’s folder couldn’t be created (error %lld)."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12648,7 +13183,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The log couldn't be written to a file."
+            "value" : "The log couldn’t be written to a file."
           }
         },
         "zh-Hans" : {
@@ -12691,7 +13226,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The number in the chapter's title, such as 3 for “第3章” or “Chapter 3”. Used when no chapter is picked."
+            "value" : "The number in the chapter’s title, such as 3 for “第3章” or “Chapter 3”. Used when no chapter is picked."
           }
         },
         "zh-Hans" : {
@@ -12707,7 +13242,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The picture couldn't be read."
+            "value" : "The picture couldn’t be read."
           }
         },
         "zh-Hans" : {
@@ -12724,7 +13259,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The player and the lock screen show the sentence being read under the chapter title, like a song's lyrics. A long sentence is shown a line at a time, each line about Line Length long."
+            "value" : "The player and the lock screen show the sentence being read under the chapter title, like a song’s lyrics. A long sentence is shown a line at a time, each line about Line Length long."
           }
         },
         "zh-Hans" : {
@@ -12738,6 +13273,12 @@
     "The player's Go Back and Go Forward buttons move this far, and so do Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car." : {
       "comment" : "Step editor footer: the buttons' Go Back / Go Forward step (requests-9).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The player’s Go Back and Go Forward buttons move this far, and so do Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12752,7 +13293,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The player's Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward. Button Style sets how Go Back and Go Forward look in the player."
+            "value" : "The player’s Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward. Button Style sets how Go Back and Go Forward look in the player."
           }
         },
         "zh-Hans" : {
@@ -12766,6 +13307,12 @@
     "The player's Sleep Timer and Sleep Timer on NovelHere's Home Screen icon use this length too." : {
       "comment" : "Siri Shortcuts page: under the sleep timer length slider, the app's one length (decision 77); touching and holding the app icon offers Sleep Timer (decision 78).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The player’s Sleep Timer and Sleep Timer on NovelHere’s Home Screen icon use this length too."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12788,6 +13335,12 @@
     "The region and key can't be changed. To use another key, add a new voice." : {
       "comment" : "Voice editor: the Account footer.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The region and key can’t be changed. To use another key, add a new voice."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12798,6 +13351,12 @@
     },
     "The sample couldn't be played." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sample couldn’t be played."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12808,6 +13367,12 @@
     },
     "The server and key can't be changed. To use another, add a new voice." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server and key can’t be changed. To use another, add a new voice."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12818,6 +13383,12 @@
     },
     "The server couldn't use this request. Check the model and the voice." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server couldn’t use this request. Check the model and the voice."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12828,6 +13399,12 @@
     },
     "The server didn't accept this API key." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server didn’t accept this API key."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12838,6 +13415,12 @@
     },
     "The server doesn't list its models. Enter the name its documentation gives." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server doesn’t list its models. Enter the name its documentation gives."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12858,6 +13441,12 @@
     },
     "The server is answering another request. Try again when it's done." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server is answering another request. Try again when it’s done."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12919,6 +13508,12 @@
     },
     "The server's answer isn't MP3 audio NovelHere can play." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server’s answer isn’t MP3 audio NovelHere can play."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12930,6 +13525,12 @@
     "The server's reason follows, if it gave one. Often the model or voice name is wrong; with 404, the address may be." : {
       "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server’s reason follows, if it gave one. Often the model or voice name is wrong; with 404, the address may be."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12952,6 +13553,12 @@
     "The sleep timer counts down only while you're listening. It stands still while listening is paused, interrupted or waiting for audio, and goes on when you listen again. When this is off, it counts down from when you set it, even while paused." : {
       "comment" : "Settings → Reading Aloud: footer of the Sleep Timer section, under Count Only Listening Time (decision 119).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sleep timer counts down only while you’re listening. It stands still while listening is paused, interrupted or waiting for audio, and goes on when you listen again. When this is off, it counts down from when you set it, even while paused."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12965,7 +13572,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The stored audio couldn't be checked."
+            "value" : "The stored audio couldn’t be checked."
           }
         },
         "zh-Hans" : {
@@ -12981,7 +13588,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The text encoding couldn't be recognized. Choose an encoding and import the book again."
+            "value" : "The text encoding couldn’t be recognized. Choose an encoding and import the book again."
           }
         },
         "zh-Hans" : {
@@ -13006,6 +13613,12 @@
     "The voice list comes from the server. If the server gives none, NovelHere lists OpenAI's voice names (alloy and others), which not every server takes; use Add Voice Name… to add the names yours takes." : {
       "comment" : "Server guide: voices, the voice list. The Chinese calls OpenAI's voice names 标准语音名称 and doesn't name OpenAI (decision 124). Keep alloy as it is.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The voice list comes from the server. If the server gives none, NovelHere lists OpenAI’s voice names (alloy and others), which not every server takes; use Add Voice Name… to add the names yours takes."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13019,7 +13632,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The voice's name or settings contain its key."
+            "value" : "The voice’s name or settings contain its key."
           }
         },
         "zh-Hans" : {
@@ -13035,7 +13648,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The voice's settings are incomplete."
+            "value" : "The voice’s settings are incomplete."
           }
         },
         "zh-Hans" : {
@@ -13128,6 +13741,12 @@
     "There's no Azure Speech region called “%@”." : {
       "comment" : "Azure setup and editor: a failed key check, voice list or Play Sample (design-2 §7.2's table), shown under the field at fault.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There’s no Azure Speech region called “%@”."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13167,6 +13786,12 @@
     "This chapter's replacements are still being applied. A slow rule may be the cause, in this book or in one that is downloading. You can turn a rule off in the last tab of its book's Contents." : {
       "comment" : "Playback error and Siri's answer: a chapter read for listening was given up while the book's replacements (text replacements or pronunciations) were still being applied to it (rules have no time limit, and another command was waiting). The slow rule need not be this book's: the slots that apply rules are shared by all books, so a download of another book can hold one. The Replacements page is the Contents sheet's fourth and last segment, shown as a symbol with no word, so the words say where it is.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This chapter’s replacements are still being applied. A slow rule may be the cause, in this book or in one that is downloading. You can turn a rule off in the last tab of its book’s Contents."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13180,7 +13805,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This PDF is pictures of pages, like a scan, with no text to read. NovelHere can't recognize text in pictures."
+            "value" : "This PDF is pictures of pages, like a scan, with no text to read. NovelHere can’t recognize text in pictures."
           }
         },
         "zh-Hans" : {
@@ -13213,6 +13838,12 @@
     },
     "This address isn't https, so the book's text and the key are sent unencrypted. Use it only on a network you trust." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This address isn’t https, so the book’s text and the key are sent unencrypted. Use it only on a network you trust."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13223,6 +13854,12 @@
     },
     "This address isn't https, so the book's text is sent unencrypted. Use it only on a network you trust." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This address isn’t https, so the book’s text is sent unencrypted. Use it only on a network you trust."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13236,7 +13873,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This book is protected by DRM and can't be opened."
+            "value" : "This book is protected by DRM and can’t be opened."
           }
         },
         "zh-Hans" : {
@@ -13261,6 +13898,12 @@
     "This expression only finds empty places, not text, so it can't be used." : {
       "comment" : "Replacement editor: the regular expression can only match nothing (^, $, a lookahead alone).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This expression only finds empty places, not text, so it can’t be used."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13274,7 +13917,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This file isn't a TrueType or OpenType font."
+            "value" : "This file isn’t a TrueType or OpenType font."
           }
         },
         "zh-Hans" : {
@@ -13290,7 +13933,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This file isn't a picture NovelHere can show."
+            "value" : "This file isn’t a picture NovelHere can show."
           }
         },
         "zh-Hans" : {
@@ -13335,6 +13978,12 @@
     },
     "This isn't JSON yet. The last fields that were valid are kept." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn’t JSON yet. The last fields that were valid are kept."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13346,6 +13995,12 @@
     "This isn't a valid regular expression." : {
       "comment" : "Replacement editor: Regular Expression is on and Find can't be read as one.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn’t a valid regular expression."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13373,6 +14028,12 @@
     "This key has characters a key can't have." : {
       "comment" : "Azure setup and editor: a failed key check, voice list or Play Sample (design-2 §7.2's table), shown under the field at fault.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This key has characters a key can’t have."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13386,7 +14047,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This kind of request isn't supported yet."
+            "value" : "This kind of request isn’t supported yet."
           }
         },
         "zh-Hans" : {
@@ -13427,6 +14088,12 @@
     "This pitch can't be used." : {
       "comment" : "Azure setup's Add or a voice editor change that couldn't be saved (ConfigSaveFailure).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This pitch can’t be used."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13450,7 +14117,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This value can't be saved."
+            "value" : "This value can’t be saved."
           }
         },
         "zh-Hans" : {
@@ -13485,6 +14152,12 @@
     "This voice can't be changed." : {
       "comment" : "Azure setup's Add or a voice editor change that couldn't be saved (ConfigSaveFailure).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This voice can’t be changed."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13496,6 +14169,12 @@
     "This voice can't change speed or pitch." : {
       "comment" : "Under the Voice row, and Advanced's pitch footer, for a Fixed Speed voice.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This voice can’t change speed or pitch."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13507,6 +14186,12 @@
     "This voice isn't in the region's voice list. Refresh the list and choose again." : {
       "comment" : "Azure setup's Add or a voice editor change that couldn't be saved (ConfigSaveFailure).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This voice isn’t in the region’s voice list. Refresh the list and choose again."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13528,6 +14213,12 @@
     },
     "This voice's audio format isn't supported yet." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This voice’s audio format isn’t supported yet."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13541,7 +14232,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This voice's format isn't supported."
+            "value" : "This voice’s format isn’t supported."
           }
         },
         "zh-Hans" : {
@@ -13664,6 +14355,12 @@
     "Touch and hold the player's Go Back or Go Forward button to jump this far." : {
       "comment" : "Step editor footer: the buttons' Jump Back / Jump Forward step (the hold menu of the full player's buttons).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touch and hold the player’s Go Back or Go Forward button to jump this far."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13798,6 +14495,17 @@
         }
       }
     },
+    "Updated “%@”" : {
+      "comment" : "VoiceOver announcement when a book on the shelf took a new file (Replace); the book's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已更新《%@》"
+          }
+        }
+      }
+    },
     "US" : {
       "comment" : "Azure region group in the Add Voice region list (AzureRegion.Geography.name, shown through LocalizedStringKey). Research suggestion in the Azure portal's style; the region id is always shown next to a region.",
       "localizations" : {
@@ -13903,6 +14611,12 @@
     },
     "Usage is counted from this day of each month (UTC). If the key is also used outside NovelHere, Calibrate Usage sets this month's count to the figure your provider shows." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usage is counted from this day of each month (UTC). If the key is also used outside NovelHere, Calibrate Usage sets this month’s count to the figure your provider shows."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13914,6 +14628,12 @@
     "Use $1, $2 for the parts the expression's parentheses enclose." : {
       "comment" : "Replacement editor: under Replace With while Regular Expression is on.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use $1, $2 for the parts the expression’s parentheses enclose."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14012,6 +14732,12 @@
     },
     "Use the Server's List" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the Server’s List"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14233,7 +14959,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voices that need a login aren't supported yet."
+            "value" : "Voices that need a login aren’t supported yet."
           }
         },
         "zh-Hans" : {
@@ -14249,7 +14975,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voices that use a web page aren't supported yet."
+            "value" : "Voices that use a web page aren’t supported yet."
           }
         },
         "zh-Hans" : {
@@ -14265,7 +14991,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voices with several request steps aren't supported yet."
+            "value" : "Voices with several request steps aren’t supported yet."
           }
         },
         "zh-Hans" : {
@@ -14306,6 +15032,12 @@
     "Waiting for Low Data Mode to be turned off. iOS doesn't download Apple fonts in Low Data Mode." : {
       "comment" : "Font list: under a font whose download makes no progress while the network is in Low Data Mode; iOS goes on once it is off (decision 32).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for Low Data Mode to be turned off. iOS doesn’t download Apple fonts in Low Data Mode."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14607,6 +15339,12 @@
     "What a server-voice service keeps is up to that service and your account with it. Use that service's own controls to delete it." : {
       "comment" : "Privacy policy: Your Choices and Deleting Your Data.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What a server-voice service keeps is up to that service and your account with it. Use that service’s own controls to delete it."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14618,6 +15356,12 @@
     "What's Downloaded" : {
       "comment" : "Download sheet: the section with where the download starts and ends and its voice (design-3 §3.1).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What’s Downloaded"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14629,6 +15373,12 @@
     "What's an OpenAI-Compatible Server?" : {
       "comment" : "Server guide: the row on the OpenAI-compatible setup's first page, under the API key, that opens the guide. In Chinese the type is 自定义语音服务器 (decision 124).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What’s an OpenAI-Compatible Server?"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14747,6 +15497,12 @@
     },
     "When you listen with a server voice or download a book for offline listening, the book's text is sent to that voice's server: Microsoft Azure, with your own key and the region you chose, or the OpenAI-compatible server you added. The server turns it into speech and sends the audio back." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you listen with a server voice or download a book for offline listening, the book’s text is sent to that voice’s server: Microsoft Azure, with your own key and the region you chose, or the OpenAI-compatible server you added. The server turns it into speech and sends the audio back."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14786,6 +15542,12 @@
     "Where you're listening" : {
       "comment" : "Download sheet, the Starts At menu: start at the listening position (design-3 §3.3).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where you’re listening"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14797,6 +15559,12 @@
     "Where you're reading" : {
       "comment" : "Download sheet, the Starts At menu: start at the reading position (design-3 §3.3).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where you’re reading"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14824,6 +15592,12 @@
     "While You're Away" : {
       "comment" : "Download sheet: the section on what happens after you leave NovelHere (design-3 §3.1).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While You’re Away"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14862,6 +15636,12 @@
     "With your agreement, NovelHere also gets that service's list of voices, checks your key with it, briefly contacts it to see whether it can be reached, and sends it a short sample sentence when you tap Play Sample. As with any internet connection, the service sees your device's IP address. If you enter an http:// address, the text (and your key, if any) is sent unencrypted; NovelHere warns you when you do." : {
       "comment" : "Privacy policy: Server Voices (Optional).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With your agreement, NovelHere also gets that service’s list of voices, checks your key with it, briefly contacts it to see whether it can be reached, and sends it a short sample sentence when you tap Play Sample. As with any internet connection, the service sees your device’s IP address. If you enter an http:// address, the text (and your key, if any) is sent unencrypted; NovelHere warns you when you do."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14930,7 +15710,7 @@
       }
     },
     "Write to %@." : {
-      "comment" : "Contact Support when no mail app can open the message: the developer's address follows.",
+      "comment" : "Send Feedback when no mail app can open the message: the developer's address follows.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -14986,6 +15766,12 @@
     "You don't need one to listen: without a server voice, NovelHere reads with the voices on this device." : {
       "comment" : "Server guide: the intro, whether the reader needs one.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You don’t need one to listen: without a server voice, NovelHere reads with the voices on this device."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14997,6 +15783,12 @@
     "You sign up for or set up these services yourself. NovelHere's developer has no access to what you send them and no agreement with them about your data. Each service handles what it receives under its own terms and privacy policy and your account with it, so please read them before you agree." : {
       "comment" : "Privacy policy: Server Voices (Optional).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You sign up for or set up these services yourself. NovelHere’s developer has no access to what you send them and no agreement with them about your data. Each service handles what it receives under its own terms and privacy policy and your account with it, so please read them before you agree."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15008,6 +15800,12 @@
     "You're at %@ in %@, %@ through. About %@ left in this chapter." : {
       "comment" : "Siri's answer to 听书读到哪了 (GetReadingStatus). %1$@ is the chapter's title (e.g. 第1章 开场) or 第N章 for a chapter without one, %2$@ the book's title, %3$@ a percentage, %4$@ a time such as 12分钟.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re at %@ in %@, %@ through. About %@ left in this chapter."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15019,6 +15817,12 @@
     "You're at %@ in %@, %@ through. About %@ left in this chapter. %@ of server audio is ready, and %@ of this month's allowance is used." : {
       "comment" : "As above; %6$@ is the share of the month's Azure allowance used, a percentage.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re at %@ in %@, %@ through. About %@ left in this chapter. %@ of server audio is ready, and %@ of this month’s allowance is used."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15030,6 +15834,12 @@
     "You're at %@ in %@, %@ through. About %@ left in this chapter. %@ of server audio is ready." : {
       "comment" : "As above; %5$@ is the cloud audio buffered ahead, a time.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re at %@ in %@, %@ through. About %@ left in this chapter. %@ of server audio is ready."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15041,6 +15851,12 @@
     "You're at the end of the book." : {
       "comment" : "Download sheet: the start is at the end of the book (design-3 §3.3).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re at the end of the book."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15052,6 +15868,12 @@
     "You're on cellular data now." : {
       "comment" : "Download sheet: added to the Use Cellular Data footer while the network is cellular (design-3 §3.6).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re on cellular data now."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15063,6 +15885,12 @@
     "You're using the on-device voice; this download plays when you switch to %@." : {
       "comment" : "Download sheet: added to the Voice footer when the listener chose the on-device voice and Play First ranks Current above Downloads; the cloud voice's name (design-3 §3.4).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re using the on-device voice; this download plays when you switch to %@."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15206,6 +16034,12 @@
     "Your own or an online server with OpenAI's speech API." : {
       "comment" : "Add Voice: the line under “OpenAI-Compatible” in the provider list: a server the user runs or an online service, either taking OpenAI's speech requests (decision 124: not OpenAI's own service, whose speech models shut down on January 6, 2027). In Chinese the interface is 标准语音接口.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your own or an online server with OpenAI’s speech API."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15297,7 +16131,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 %@ 被删除或关闭后"
+            "value" : "在 %@ 被移除或关闭后"
           }
         }
       }
@@ -15305,6 +16139,12 @@
     "after %@'s key or settings were rejected" : {
       "comment" : "Download detail, a voice the download moved to: why; the previous voice's name (design-3 §10).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "after %@’s key or settings were rejected"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15316,6 +16156,12 @@
     "after %@'s quota ran out" : {
       "comment" : "Download detail, a voice the download moved to: why; the previous voice's name (design-3 §10).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "after %@’s quota ran out"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15404,6 +16250,12 @@
     "iOS asks whether NovelHere may use your local network; allow it. If checking the server then says “No internet connection”, tap Next again once you've allowed it; if you didn't, turn on Local Network for NovelHere in the Settings app." : {
       "comment" : "Server guide: local network, iOS's Local Network permission. The quoted message is the app's “No internet connection.” without its period.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS asks whether NovelHere may use your local network; allow it. If checking the server then says “No internet connection”, tap Next again once you’ve allowed it; if you didn’t, turn on Local Network for NovelHere in the Settings app."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15415,6 +16267,12 @@
     "iOS couldn't download this font." : {
       "comment" : "Message of the font download alert for a reason other than the connection (design-2 §5.3).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS couldn’t download this font."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15428,7 +16286,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iOS couldn't make this font available to NovelHere."
+            "value" : "iOS couldn’t make this font available to NovelHere."
           }
         },
         "zh-Hans" : {
@@ -15442,6 +16300,12 @@
     "iOS doesn't download Apple fonts in Low Data Mode. Turn off Low Data Mode and try again." : {
       "comment" : "Message of the alert when one of Apple's fonts couldn't download while the network was in Low Data Mode, where iOS doesn't download these fonts (decision 32).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS doesn’t download Apple fonts in Low Data Mode. Turn off Low Data Mode and try again."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15470,19 +16334,19 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "iPad Storage shows these together as NovelHere's Documents & Data."
+                  "value" : "iPad Storage shows these together as NovelHere’s Documents & Data."
                 }
               },
               "iphone" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "iPhone Storage shows these together as NovelHere's Documents & Data."
+                  "value" : "iPhone Storage shows these together as NovelHere’s Documents & Data."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "The device's storage settings show these together as NovelHere's Documents & Data."
+                  "value" : "The device’s storage settings show these together as NovelHere’s Documents & Data."
                 }
               }
             }
@@ -15598,6 +16462,12 @@
     "you're at %@" : {
       "comment" : "VoiceOver value of a download's bar, added after a comma: the chapter of the listening position (design-3 §8.5).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "you’re at %@"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15625,6 +16495,12 @@
     },
     "“%@” hasn't started downloading, %lld more waiting. Open NovelHere to continue." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” hasn’t started downloading, %lld more waiting. Open NovelHere to continue."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15635,6 +16511,12 @@
     },
     "“%@” hasn't started downloading. Open NovelHere to continue." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” hasn’t started downloading. Open NovelHere to continue."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15656,6 +16538,12 @@
     },
     "“%@” is set by NovelHere and can't be an extra field." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is set by NovelHere and can’t be an extra field."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15735,6 +16623,12 @@
     "“Couldn't connect to the server securely…”" : {
       "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Couldn’t connect to the server securely…”"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15746,6 +16640,12 @@
     "“Couldn't reach the server.”" : {
       "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Couldn’t reach the server.”"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -16339,6 +17239,12 @@
     "“The server's answer isn't MP3 audio NovelHere can play.”" : {
       "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“The server’s answer isn’t MP3 audio NovelHere can play.”"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -16462,6 +17368,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "约 %1$@ / %2$@ · 本月已用 %3$@"
+          }
+        }
+      }
+    },
+    "Spoken Time: %@ of %@" : {
+      "comment" : "VoiceOver: the time in the playing chapter and the chapter's length, both in words, such as “24 minutes, 2 seconds of 24 minutes, 16 seconds”.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ of %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@，共 %2$@"
           }
         }
       }

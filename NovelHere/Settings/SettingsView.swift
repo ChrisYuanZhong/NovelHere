@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 设置 (PLAN 10): Appearance (decision 146), the screens this version has, Storage (design-3 §8.6),
-/// Contact Support (PLAN M9) and the app's version.
+/// Send Feedback (PLAN M9) and the app's version.
 struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -99,7 +99,7 @@ struct SettingsView: View {
     }
 
     /// "1.0 (1)": the marketing version and the build number from the bundle; also in
-    /// Contact Support's subject.
+    /// Send Feedback's subject.
     static var version: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "?"

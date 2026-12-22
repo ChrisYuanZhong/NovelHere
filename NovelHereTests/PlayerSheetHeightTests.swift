@@ -106,11 +106,22 @@ struct PlayerSheetHeightTests {
 /// before the times in VoiceOver's value.
 struct PlayerChapterProgressTests {
     @Test func noWordReadsTheTimesAlone() {
-        #expect(PlayerChapterProgress.accessibilityValueText(word: nil, elapsed: 75, duration: nil) == "1:15")
-        #expect(PlayerChapterProgress.accessibilityValueText(word: "", elapsed: 75, duration: nil) == "1:15")
+        let elapsed = PlayerFormat.spokenDuration(75)
+        #expect(PlayerChapterProgress.accessibilityValueText(word: nil, elapsed: 75, duration: nil) == elapsed)
+        #expect(PlayerChapterProgress.accessibilityValueText(word: "", elapsed: 75, duration: nil) == elapsed)
         let times = PlayerChapterProgress.accessibilityValueText(word: nil, elapsed: 1442, duration: 1456)
-        #expect(times.contains("24:02"))
-        #expect(times.contains("24:16"))
+        #expect(times.contains(PlayerFormat.spokenDuration(1442)))
+        #expect(times.contains(PlayerFormat.spokenDuration(1456)))
+        // The value of the key, not the key itself.
+        #expect(!times.contains("Spoken Time"))
+    }
+
+    /// In words, never as a clock: minutes go on past an hour, as in the figures shown.
+    @Test func timesAreSpokenInWords() {
+        let english = Locale(identifier: "en_US")
+        #expect(PlayerFormat.spokenDuration(1442.9, locale: english) == "24 minutes, 2 seconds")
+        #expect(PlayerFormat.spokenDuration(4503, locale: english) == "75 minutes, 3 seconds")
+        #expect(PlayerFormat.spokenDuration(0, locale: english) == "0 seconds")
     }
 
     @Test func theWordComesFirst() {
@@ -118,7 +129,7 @@ struct PlayerChapterProgressTests {
         #expect(PlayerChapterProgress.accessibilityValueText(word: "Loading", elapsed: 1442, duration: 1456)
             == "Loading · " + times)
         #expect(PlayerChapterProgress.accessibilityValueText(word: "Finished", elapsed: 75, duration: nil)
-            == "Finished · 1:15")
+            == "Finished · " + PlayerFormat.spokenDuration(75))
     }
 }
 

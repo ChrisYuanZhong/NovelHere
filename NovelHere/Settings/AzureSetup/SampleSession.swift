@@ -10,7 +10,8 @@ import TTSControl
 /// Play Sample of the Azure setup and the voice editor (design-2 §7.5, §8): one request
 /// only when tapped; a sample made of the same voice settings, text and speed is replayed
 /// for free; the book pauses first, so two voices never speak at once; tapping again, or
-/// leaving the page, stops it.
+/// leaving the page, stops it, and so does the book when it starts
+/// (`stopsSampleWhenBookPlays`).
 @Observable
 @MainActor
 final class SampleSession {
@@ -108,7 +109,7 @@ final class SampleSession {
                     logger?.info("Play Sample: \(audio.countedCharacters, privacy: .public) counted characters, \(kept == nil ? "sent" : "kept", privacy: .public), voice \(request.config.voice, privacy: .public), pitch \(request.config.azure?.pitch ?? "none", privacy: .public)")
                 #endif
                 do {
-                    try await player.play(audio) { await model.pauseIfAudible() }
+                    try await player.play(audio, hold: SampleAudioHold(model.services)) { await model.pauseIfAudible() }
                     end(current, .idle)
                 } catch {
                     end(current, Task.isCancelled ? .idle : .couldNotPlay)

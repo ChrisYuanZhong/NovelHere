@@ -79,12 +79,12 @@ extension AppModel {
     }
 
     /// Play or pause the open book, as the play buttons offer it. A failure shows in the
-    /// snapshot (`lastError`, worded by `PlaybackError.message`). While a play waits for its
-    /// chapter the buttons offer Pause (`PlayPauseOffer`), and the tap is that Pause: it ends
-    /// the wait and keeps the listening position (the coordinator's own toggle, given then,
-    /// is a play that joins the wait).
+    /// snapshot (`lastError`, worded by `PlaybackError.message`). While a play starts or waits
+    /// for its chapter the buttons offer Pause (`PlayPauseOffer`), and the tap is that Pause:
+    /// it ends the play and keeps the listening position (the coordinator's own toggle, given
+    /// then, is a play that joins the first).
     func togglePlayPause() async {
-        if playing.isPlayWaiting {
+        if playing.playIsOnItsWay {
             await services.coordinator.pause()
         } else {
             try? await services.coordinator.togglePlayPause()

@@ -18,8 +18,9 @@ import ListeningCoordinator
 /// asking an active session again changes nothing. Both calls use iOS 27's asynchronous
 /// activation, so no thread blocks on the audio server. Before iOS 27, and on a Mac (an
 /// iPad app there: the asynchronous activation fails with -4 and no play starts), both use
-/// `setActive`. `deactivate` lets an interrupted app resume (`notifyOthersOnDeactivation`); the coordinator calls it only on an explicit
-/// stop and on closing the book (PLAN 7).
+/// `setActive`. `deactivate` lets an interrupted app resume (`notifyOthersOnDeactivation`);
+/// the coordinator calls it only on an explicit stop, on closing the book (PLAN 7) and after
+/// a sample played while no book holds the session (decision 148).
 public struct SystemAudioSession: AudioSessionControlling {
     public init() {}
 

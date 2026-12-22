@@ -11,7 +11,7 @@ extension PlaybackCoordinator {
     func perform(_ input: LifecycleMachine.Input) async throws(PlaybackError) {
         let effects = lifecycle.handle(input, now: now, keepReadySeconds: preferences.keepReadySeconds)
         do throws(PlaybackError) {
-            try await execute(effects)
+            try await execute(effects, givingWayToPause: input == .play)
         } catch {
             switch input {
             case .play, .system(.interruptionEnded):
@@ -50,7 +50,10 @@ extension PlaybackCoordinator {
         stayed.setAudible(false, now: now)
     }
 
-    private func execute(_ effects: [LifecycleMachine.Effect]) async throws(PlaybackError) {
+    /// `givingWayToPause`: for a play, whose activation can take a while.
+    private func execute(
+        _ effects: [LifecycleMachine.Effect], givingWayToPause: Bool = false
+    ) async throws(PlaybackError) {
         for effect in effects {
             switch effect {
             case .activateSession:
@@ -67,10 +70,9 @@ extension PlaybackCoordinator {
                     }
                 }
             case .deactivateSession:
-                let route = await dependencies.session.route()
-                await dependencies.session.deactivate()
-                record(.sessionDeactivated, route: route)
+                await deactivateSession()
             case .startRenderer:
+                if givingWayToPause { try giveWayToPause() }
                 try await startRenderer()
             case .pauseRenderer:
                 await dependencies.renderer.pause()
@@ -104,6 +106,12 @@ extension PlaybackCoordinator {
                 record(.graceWindowEnded)
             }
         }
+    }
+
+    func deactivateSession() async {
+        let route = await dependencies.session.route()
+        await dependencies.session.deactivate()
+        record(.sessionDeactivated, route: route)
     }
 
     /// PLAN 7: "the play handler activates the session, starts the engine and checks it is

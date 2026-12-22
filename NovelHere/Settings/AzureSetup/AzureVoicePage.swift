@@ -21,12 +21,15 @@ struct AzureVoicePage: View {
                 .tint(.primary)
                 .disabled(setup.catalog == nil)
             } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    if setup.voice?.isFixedSpeed == true {
-                        Text("This voice can't change speed or pitch.")
-                    }
-                    if setup.optionsWereReset {
-                        Text("Some options were reset for this voice.")
+                // No stack around nothing: an empty one takes a footer's height.
+                if setup.voice?.isFixedSpeed == true || setup.optionsWereReset {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if setup.voice?.isFixedSpeed == true {
+                            Text("This voice can't change speed or pitch.")
+                        }
+                        if setup.optionsWereReset {
+                            Text("Some options were reset for this voice.")
+                        }
                     }
                 }
             }
@@ -74,6 +77,7 @@ struct AzureVoicePage: View {
         }
         // Leaving the page (the picker, Advanced, the name, back) stops a sample.
         .onDisappear { setup.sample.stop() }
+        .stopsSampleWhenBookPlays { setup.sample.stop() }
     }
 }
 

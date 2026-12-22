@@ -71,6 +71,41 @@ import Testing
         #expect(parts.offersPause)
     }
 
+    /// A play whose audio has not started turns the button to Pause at the tap, and changes
+    /// nothing else: no Stop, no players for a stopped book, no words.
+    @Test func thePlayButtonOffersPauseFromTheTap() {
+        let parts = NowPlayingParts()
+        var snapshot = Self.snapshot(state: .paused)
+        snapshot.hasListeningPosition = false
+        snapshot.activeBookID = nil
+        snapshot.isPlayStarting = true
+        parts.update(snapshot, now: Self.start)
+        #expect(parts.offersPause)
+        #expect(parts.playIsOnItsWay)
+        #expect(!parts.isAnyPlayWaiting)
+        #expect(!parts.isListened)
+        #expect(!PlayerStopButton.shows(for: parts))
+        #expect(parts.stateWord == nil)
+        snapshot.isPlayStarting = false
+        parts.update(snapshot, now: Self.start)
+        #expect(!parts.offersPause)
+    }
+
+    /// Loading and waiting for the network have no word until they have lasted; the button
+    /// follows the state itself. The on-device voice is named at once.
+    @Test(arguments: [PlayState.loading, .waitingForNetwork]) func aWaitHasAWordOnlyOnceItLasts(state: PlayState) {
+        let parts = NowPlayingParts()
+        var snapshot = Self.snapshot(state: state)
+        parts.update(snapshot, now: Self.start)
+        #expect(parts.stateWord == nil)
+        #expect(parts.offersPause)
+        snapshot.isWaitWorded = true
+        parts.update(snapshot, now: Self.start)
+        #expect(parts.stateWord == PlayerStateText.word(for: state))
+        parts.update(Self.snapshot(state: .onDeviceVoice), now: Self.start)
+        #expect(parts.stateWord == PlayerStateText.onDeviceVoice)
+    }
+
     /// A play that waits for the chapter of a book it opens first (the reader's Play of a
     /// book not open for listening) is not the open book's: the players, which show the
     /// open book, keep Play, and the reader's button is told (`isAnyPlayWaiting`).
@@ -121,7 +156,7 @@ import Testing
         #expect(PlayerStateText.word(for: .playing, waitingFor: short) == nil)
         #expect(PlayerStateText.word(for: .onDeviceVoice, waitingFor: short) == PlayerStateText.onDeviceVoice)
         #expect(PlayerStateText.word(for: .playing, waitingFor: long) == applying)
-        #expect(PlayerStateText.subtitle(state: .paused, chapterTitle: "One", waitingFor: long) == "\(applying) · One")
+        #expect(PlayerStateText.subtitle(word: applying, chapterTitle: "One") == "\(applying) · One")
         #expect(PlayerStateText.waitWord(short) == loading)
     }
 

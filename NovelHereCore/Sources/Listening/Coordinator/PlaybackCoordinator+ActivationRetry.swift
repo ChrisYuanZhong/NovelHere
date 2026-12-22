@@ -255,6 +255,8 @@ extension PlaybackCoordinator {
             try await perform(.play)
         } catch {
             activationAttempt = 0
+            // A Pause was given meanwhile: it ends the retries at its turn.
+            guard error != .gaveWay else { return }
             retry.error = error
             guard Self.refusedToStartPlaying(error) else {
                 await giveUpActivationRetry(retry)

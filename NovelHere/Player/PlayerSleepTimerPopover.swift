@@ -16,6 +16,10 @@ struct PlayerSleepTimerPopover: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(SleepTimerLength.key) private var stored = SleepTimerLength.defaultMinutes
     @State private var isDragging = false
+    /// Start Timer or Turn Off was pressed here: VoiceOver's focus goes to the one that
+    /// takes its place.
+    @State private var wasPressed = false
+    @AccessibilityFocusState private var isTimerButtonFocused: Bool
 
     var body: some View {
         let status = model.playing.sleepTimer
@@ -58,16 +62,29 @@ struct PlayerSleepTimerPopover: View {
             .frame(width: isLarge ? nil : PlayerSpeedPopover.width)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .onChange(of: status == nil) {
+            guard wasPressed else { return }
+            wasPressed = false
+            isTimerButtonFocused = true
+        }
     }
 
     @ViewBuilder
     private func buttons(_ status: SleepTimerStatus?) -> some View {
         if status == nil {
-            Button("Start Timer", action: start)
-                .buttonStyle(.borderedProminent)
+            Button("Start Timer") {
+                wasPressed = true
+                start()
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityFocused($isTimerButtonFocused)
         } else {
-            Button("Turn Off") { set(nil) }
-                .buttonStyle(.bordered)
+            Button("Turn Off") {
+                wasPressed = true
+                set(nil)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityFocused($isTimerButtonFocused)
         }
         Button("End of Chapter") { set(.endOfChapter) }
             .buttonStyle(.bordered)

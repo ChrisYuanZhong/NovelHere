@@ -357,6 +357,16 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     /// nothing by themselves. While audio is heard the state says Pause already (it is
     /// also true then, for a play that goes on to read the next chapter for the queue).
     public var isPlayWaiting = false
+    /// A play of the open book is given and not yet carried out, or the system refused it
+    /// and it is being tried again: `state` says so only once the audio session and the
+    /// engine run, so by this the app's play buttons offer Pause from the tap on. Pause
+    /// then ends that play (`PlaybackCoordinator.pause`). False again from the moment such
+    /// a Pause is given, and when the play fails. Only the buttons go by it: it is no sign
+    /// of a wait, and says nothing of what is listened to.
+    public var isPlayStarting = false
+    /// `state` has been `.loading` or `.waitingForNetwork` for long enough to be worth a
+    /// word (`PlaybackCoordinator.waitWordShownAfter`); false in any other state.
+    public var isWaitWorded = false
 
     public init(
         book: OpenBook? = nil, chapterIndex: Int? = nil, chapterTitle: String? = nil,

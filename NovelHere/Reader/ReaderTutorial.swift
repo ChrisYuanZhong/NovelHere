@@ -97,7 +97,7 @@ struct ReaderTutorial: View {
                 .id(step)
                 .transition(.opacity)
             HStack {
-                Button("Skip tutorial") { advance(.finished) }
+                Button("Skip Tutorial") { advance(.finished) }
                     .background { touchArea { advance(.finished) } }
                 Spacer()
                 Button(step.next == .finished ? LocalizedStringKey("Done") : LocalizedStringKey("Next")) {

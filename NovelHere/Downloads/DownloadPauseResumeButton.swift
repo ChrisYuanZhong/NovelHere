@@ -10,25 +10,18 @@ struct DownloadPauseResumeButton: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if record.state == .paused {
-            Button {
-                model.downloads.resume(record.id)
-            } label: {
-                Label {
-                    Text("Resume Download", comment: "Resume a paused download; it goes to the back of the queue (design-3 §2, §8.3).")
-                } icon: {
-                    Image(systemName: "arrow.clockwise.circle")
-                }
-            }
-        } else {
-            Button {
-                model.downloads.pause(record.id)
-            } label: {
-                Label {
-                    Text("Pause Download", comment: "Pause a running or waiting download (design-3 §2, §8.3).")
-                } icon: {
-                    Image(systemName: "pause.circle")
-                }
+        // One button in both states: it keeps VoiceOver's focus, and its symbol changes in place.
+        let isPaused = record.state == .paused
+        Button {
+            if isPaused { model.downloads.resume(record.id) } else { model.downloads.pause(record.id) }
+        } label: {
+            Label {
+                isPaused
+                    ? Text("Resume Download", comment: "Resume a paused download; it goes to the back of the queue (design-3 §2, §8.3).")
+                    : Text("Pause Download", comment: "Pause a running or waiting download (design-3 §2, §8.3).")
+            } icon: {
+                Image(systemName: isPaused ? "arrow.clockwise.circle" : "pause.circle")
+                    .contentTransition(.symbolEffect(.replace))
             }
         }
     }

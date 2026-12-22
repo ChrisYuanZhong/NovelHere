@@ -68,7 +68,7 @@ struct PlayerSpeedButton: View {
                 Text(verbatim: PlayerFormat.rate(shown))
                     .monospacedDigit()
             } icon: {
-                Image(systemName: "gauge.with.dots.needle.50percent")
+                PlayerPillSymbol(name: PlayerPillSymbol.speed)
             }
         }
         .accessibilityLabel(Text("Playback Speed"))

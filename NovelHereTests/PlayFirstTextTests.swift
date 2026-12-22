@@ -169,9 +169,9 @@ struct PlayFirstTextTests {
     @Test func theStorageConfirmationsNameTheSizeAndWhatStays() {
         let size = ByteCountText.string(300_000_000)
         #expect(english(StorageText.confirmation(.behind, byteCount: 300_000_000))
-            == "Delete \(size) from Keep Behind? Downloads and the audio you're about to hear stay.")
+            == "Delete \(size) from Keep Behind? Downloads and the audio you’re about to hear stay.")
         #expect(english(StorageText.confirmation(.ahead, byteCount: 300_000_000))
-            == "Delete \(size) from Buffer Ahead? Downloads and the audio you're about to hear stay.")
+            == "Delete \(size) from Buffer Ahead? Downloads and the audio you’re about to hear stay.")
         #expect(StorageText.confirmation(.behind, byteCount: 1).key
             == "Delete %@ from Keep Behind? Downloads and the audio you're about to hear stay.")
     }

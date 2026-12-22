@@ -77,7 +77,7 @@ struct PlayerBorderedButtonStyle: ButtonStyle {
                         .foregroundStyle(isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                 }
                 .opacity(configuration.isPressed ? 0.6 : 1)
-                .contentShape(.capsule)
+                .contentShape(TouchArea())
         }
 
         /// The system's bordered fill (its label kept for its size, not drawn).
@@ -88,5 +88,36 @@ struct PlayerBorderedButtonStyle: ButtonStyle {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+    }
+}
+
+/// A symbol in one of the player's two pills, in a box that holds either pill's: Speed and
+/// Sleep Timer are then equally tall whatever their symbols measure.
+struct PlayerPillSymbol: View {
+    static let speed = "gauge.with.dots.needle.50percent"
+    static let sleepTimer = "moon.zzz"
+
+    let name: String
+
+    var body: some View {
+        ZStack {
+            Image(systemName: Self.speed).hidden()
+            Image(systemName: Self.sleepTimer).hidden()
+            Image(systemName: name)
+        }
+    }
+}
+
+extension AnyTransition {
+    /// A word or an error that comes and goes in the players: it fades by itself, also under
+    /// Reduce Motion, where nothing moves to make room for it.
+    static var playerFade: AnyTransition { .opacity.animation(.default) }
+}
+
+/// A pill's touch area: at least 44 points tall, centered on it, as Apple's guidelines ask;
+/// the pill itself is lower.
+private nonisolated struct TouchArea: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(rect.insetBy(dx: 0, dy: min(0, (rect.height - 44) / 2)))
     }
 }

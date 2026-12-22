@@ -11,6 +11,7 @@ struct PlayerNowPlayingCard: View {
     /// The root's: the card's tap goes through its hand-off (`MiniPlayerExpansion.cardRequests`).
     @Environment(MiniPlayerExpansion.self) private var expansion: MiniPlayerExpansion?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let book: OpenBook
 
     var body: some View {
@@ -22,7 +23,10 @@ struct PlayerNowPlayingCard: View {
                     if let expansion { expansion.cardRequests += 1 } else { model.showFullPlayer() }
                 } label: {
                     HStack(spacing: 12) {
-                        BookCoverView(bookID: book.bookID, title: book.title, author: book.author, side: 64)
+                        // The shelf's box, so the cover starts at the card's margin like all below it
+                        // (a square one stands a tall cover in its middle).
+                        BookCoverView(
+                            bookID: book.bookID, title: book.title, author: book.author, size: BookRow.coverSize)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: book.title)
                                 .font(.headline)
@@ -35,13 +39,15 @@ struct PlayerNowPlayingCard: View {
                                 Text(verbatim: chapter)
                                     .font(.subheadline)
                             }
-                            if let state = PlayerStateText.word(for: playing.state, waitingFor: playing.openBookWait) {
+                            if let state = playing.stateWord {
                                 Text(verbatim: state)
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
+                                    .transition(.playerFade)
                             }
                         }
-                        .lineLimit(2)
+                        // In full at accessibility sizes, where two lines hold a few words.
+                        .lineLimit(buttonsBelow ? nil : 2)
                         .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
@@ -58,11 +64,13 @@ struct PlayerNowPlayingCard: View {
             PlayerChapterProgress()
             // Not beside the words of a wait above, as in the mini player (`shownError`).
             if let error = playing.shownError {
-                Label(error.message, systemImage: "exclamationmark.triangle")
+                FailureLabel(text: error.message)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .transition(.playerFade)
             }
         }
+        .animation(reduceMotion ? nil : .default, value: playing.stateWord)
+        .animation(reduceMotion ? nil : .default, value: playing.shownError?.message)
         .padding(.vertical, 4)
     }
 

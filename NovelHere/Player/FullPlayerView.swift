@@ -794,6 +794,7 @@ struct FullPlayerView: View {
                 .padding(.bottom, PlayerCollapse.length(PlayerCollapse.bottomPadding, at: progress))
             }
             .animation(.default, value: PlaybackNotices.shared.shown?.id)
+            .animation(reduceMotion ? nil : .default, value: playing.shownError?.message)
         }
         .scrollClipDisabled()
         .scrollBounceBehavior(.basedOnSize)
@@ -848,7 +849,7 @@ struct FullPlayerView: View {
             // own, at the larger text sizes, closes with it.
             let showsWord = lyrics || PlayerCollapse.showsBarHeader(progress)
             PlayerChapterProgress(
-                stateWord: showsWord ? PlayerStateText.word(for: playing.state, waitingFor: playing.openBookWait) : nil,
+                stateWord: showsWord ? playing.stateWord : nil,
                 stateWordOpacity: lyrics ? 1 : PlayerCollapse.barOpacity(progress),
                 stateWordRoom: lyrics ? 1 : PlayerCollapse.barRoom(progress))
 
@@ -864,10 +865,10 @@ struct FullPlayerView: View {
 
             // Not beside the words of a wait, as in the mini player (`shownError`).
             if let error = playing.shownError {
-                Label(error.message, systemImage: "exclamationmark.triangle")
+                FailureLabel(text: error.message)
                     .font(.footnote)
-                    .foregroundStyle(.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.playerFade)
             }
 
             if progress > 0 {
@@ -902,10 +903,11 @@ struct FullPlayerView: View {
                 Text(verbatim: author)
                     .foregroundStyle(.secondary)
             }
-            if let subtitle = PlayerStateText.subtitle(
-                state: playing.state, chapterTitle: playing.chapterTitle, waitingFor: playing.openBookWait) {
+            if let subtitle = PlayerStateText.subtitle(word: playing.stateWord, chapterTitle: playing.chapterTitle) {
                 Text(verbatim: subtitle)
                     .foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
+                    .animation(.default, value: playing.stateWord)
             }
         }
         .multilineTextAlignment(.center)

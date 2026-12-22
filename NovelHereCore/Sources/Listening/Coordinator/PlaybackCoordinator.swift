@@ -99,8 +99,9 @@ public typealias ReaderPlayStartProvider = @MainActor @Sendable (_ stoppedAt: Te
 ///   write of a pause or stop is the sentence playing at that moment.
 /// - No item is played twice after a seek, an engine reset or a hand-off (`stop()` before
 ///   enqueueing again; ids of removed items are forgotten).
-/// - The session is deactivated only by `stop()`, `stopListening` and `closeBook()`; Now
-///   Playing is cleared only by them and by an open of a book with no listening position
+/// - The session is deactivated only by `stop()`, `stopListening` and `closeBook()`, and by
+///   `releaseSessionAfterSample()` while no book holds it; Now
+///   Playing is cleared only by the first three and by an open of a book with no listening position
 ///   (decision 68: such a book shows none).
 /// - A book with no listening position (never listened to, or stopped in the app) writes
 ///   none until a play's audio starts or the playhead is moved (decision 68).
@@ -151,8 +152,8 @@ public final class PlaybackCoordinator {
     // MARK: State. Changed only by work inside `gate`, with these exceptions, each changed
     // on the main actor at the moment it is given, whatever holds the gate then:
     // `listenerCommands` (a command counts from when it is given, `waitedForByTheListener`),
-    // `playsGiven`, `playsOfBooksGiven` and `takeovers` (counted when a command is given,
-    // `command`),
+    // `playsGiven`, `playsOfBooksGiven`, `pausesGiven` and `takeovers` (counted when a command
+    // is given, `command`),
     // the sign of `readUnderWay` (started for a command given while the read is under way)
     // and the end of a read that is only for the reader (`setReaderBook`) or for nobody
     // (after its grace, `readChapter`), and what the reader hands in (`readingPlace`, `readerBookID`, `readerPlayStart`).
@@ -193,6 +194,22 @@ public final class PlaybackCoordinator {
     /// is not open (`play(bookID:at:)`): the chapter such a play waits for may be of a book
     /// that is not the open one yet.
     var playsOfBooksGiven: [String] = []
+    /// The Pauses given (the app's, Siri's, the lock screen's) that wait for their turn. A
+    /// play that is being carried out meanwhile gives way to them before it starts the
+    /// audio (`giveWayToPause`): work enters the gate in the order it is given, so they were
+    /// given after it.
+    var pausesGiven = 0
+    /// How long playback loads or waits for the network before the snapshot says so in
+    /// words (`NowPlayingSnapshot.isWaitWorded`). A design choice, as the delay of a
+    /// spinner is: a second, after which the reader too says what it waits for
+    /// (`chapterWaitLongAfter`). A play or a jump whose audio comes at its usual pace is
+    /// heard before that, and a word that came and went with it would only flash.
+    var waitWordShownAfter = Duration.seconds(1)
+    /// Says the wait under way in words once it has lasted `waitWordShownAfter`; nil while
+    /// playback neither loads nor waits.
+    var waitWord: Task<Void, Never>?
+    /// It has.
+    var isWaitWorded = false
     /// Raised with every command of the listener's that takes the place of what waits
     /// (`CommandGate.Urgency.listenerCommand`): a play that joined a wait knows by it that
     /// a later command ended that wait (`command(joining:)`).
@@ -565,7 +582,8 @@ public final class PlaybackCoordinator {
     /// once the first has played (`playing`).
     ///
     /// - Throws: `.gaveWay` when it waited for a chapter and a later command of the
-    ///   listener's took its place: not a failure, nothing to show.
+    ///   listener's took its place, or a Pause was given before its audio started: not a
+    ///   failure, nothing to show.
     @discardableResult
     public func play(retryingRefusal: Bool = true) async throws(PlaybackError) -> PlayStart {
         let (start, pending) = try await playing {
@@ -605,8 +623,26 @@ public final class PlaybackCoordinator {
         return try await pending.value()
     }
 
+    /// Given while a play is being carried out, it ends that play before its audio starts
+    /// (`giveWayToPause`): the play ends with `.gaveWay`.
     public func pause() async {
-        await infallibleCommand(takesOver: true) { await self.performPause() }
+        pauseGiven()
+        await infallibleCommand(takesOver: true) {
+            self.pausesGiven -= 1
+            await self.performPause()
+        }
+    }
+
+    private func pauseGiven() {
+        pausesGiven += 1
+        publishPlayStarting()
+    }
+
+    /// Ends a play that is being carried out when a Pause waits behind it: the listener
+    /// asked for silence meanwhile, so no audio starts, nothing is bought for it, and a book
+    /// with no listening position gets none.
+    func giveWayToPause() throws(PlaybackError) {
+        if pausesGiven > 0 { throw .gaveWay }
     }
 
     /// Pauses, or plays as `play(retryingRefusal:)` does (and waits as it does for a
@@ -666,6 +702,7 @@ public final class PlaybackCoordinator {
         }
         playsGiven += 1
         if let bookID { playsOfBooksGiven.append(bookID) }
+        publishPlayStarting()
         defer { playGivenEnded(about: bookID) }
         return try await command(about: bookID, endsActivationRetry: false, joining: joins, body)
     }
@@ -681,6 +718,23 @@ public final class PlaybackCoordinator {
     /// Stops and closes the book; the coordinator is idle afterward.
     public func closeBook() async {
         await infallibleCommand(takesOver: true) { await self.performClose() }
+    }
+
+    /// A sample or a voice's preview has ended or was stopped: it activated the shared
+    /// audio session, which paused the audio of another app, and that app hears that it may
+    /// go on only when the session is deactivated. Does nothing while the session is the
+    /// book's: heard, paused, interrupted, being retried, or about to be (a play given
+    /// before this one's turn). Nobody waits for it, so it ends no play that waits for its
+    /// chapter, and is left out behind one.
+    public func releaseSessionAfterSample() async {
+        await unlessListenerWaits {
+            switch self.lifecycle.phase {
+            case .idle, .stopped: break
+            case .playing, .pausedReady, .pausedCold, .interrupted: return
+            }
+            guard self.activationRetry == nil, self.playsGiven == 0 else { return }
+            await self.deactivateSession()
+        }
     }
 
     /// The active listening progress as stored (decision 91), before the launch reopens it:
@@ -839,11 +893,17 @@ public final class PlaybackCoordinator {
         if playJoins == true { urgency = .none }
         if urgency == .listenerCommand { takeovers &+= 1 }
         let given = takeovers
-        if playJoins != nil { playsGiven += 1 }
+        if playJoins != nil {
+            playsGiven += 1
+            publishPlayStarting()
+        }
+        let isPause = event == .remoteCommand(.pause)
+        if isPause { pauseGiven() }
         defer { if playJoins != nil { playGivenEnded() } }
         let handled = event
         let handle = {
             await self.shielded(urgency: urgency) {
+                if isPause { self.pausesGiven -= 1 }
                 await self.noteActivity()
                 self.lastReadGaveWayToListener = false
                 // A play that joined a wait which a later command ended: that command

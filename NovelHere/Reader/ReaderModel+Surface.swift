@@ -91,9 +91,17 @@ extension ReaderModel {
         case .copy:
             // A selection with no text (a picture alone) leaves the clipboard as it is: the
             // menu does not offer Copy for one, but VoiceOver's actions do.
-            if let text = selection.text(in: chapter) { UIPasteboard.general.string = text }
+            if let text = selection.text(in: chapter) {
+                UIPasteboard.general.string = text
+                AccessibilityNotification.Announcement(String(
+                    localized: "Copied", comment: "VoiceOver announcement when a sentence of the book was copied.")).post()
+            }
         case .bookmark:
-            Task { await addBookmark(at: start) }
+            Task {
+                guard await addBookmark(at: start) else { return }
+                AccessibilityNotification.Announcement(String(
+                    localized: "Bookmark added", comment: "VoiceOver announcement when a sentence of the book was bookmarked.")).post()
+            }
         case .lookUp:
             if let text = selection.text(in: chapter) { lookUpTerm = LookUpTerm(text: text) }
         }

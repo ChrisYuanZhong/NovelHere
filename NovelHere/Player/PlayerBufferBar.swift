@@ -48,7 +48,7 @@ struct PlayerBufferBar: View {
         .accessibilityLabel(Text("Buffer"))
         .accessibilityValue(
             Text(
-                "\(PlayerFormat.duration(level.storedAheadSeconds)) buffered, \(PlayerFormat.duration(Self.arrivingSeconds(level))) arriving, target \(PlayerFormat.duration(level.targetAheadSeconds))"
+                "\(PlayerFormat.spokenDuration(level.storedAheadSeconds)) buffered, \(PlayerFormat.spokenDuration(Self.arrivingSeconds(level))) arriving, target \(PlayerFormat.spokenDuration(level.targetAheadSeconds))"
             ))
     }
 

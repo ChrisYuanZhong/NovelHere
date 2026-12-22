@@ -128,10 +128,25 @@ final class NowPlayingParts {
     /// (`NowPlayingSnapshot.isPlayWaiting` as it comes): what the reader's play button,
     /// which acts on whatever is listened to, offers Pause for (`ReaderPlay.offersPause`).
     private(set) var isAnyPlayWaiting = false
+    /// A play of the open book is given and its audio not started yet
+    /// (`NowPlayingSnapshot.isPlayStarting`).
+    private(set) var isPlayStarting = false
+    /// The first snapshot arrived: before it, no book shows because none is known yet.
+    private(set) var isLoaded = false
+    /// Loading and waiting for the network have lasted long enough to say so
+    /// (`NowPlayingSnapshot.isWaitWorded`).
+    private(set) var isWaitWorded = false
+    /// A play is under way that has no audio yet: Pause ends it, where a toggle would join it.
+    var playIsOnItsWay: Bool { isPlayWaiting || isPlayStarting }
     /// The play buttons offer Pause (`PlayPauseOffer`): audio is heard or on its way, or a
-    /// play waits for its chapter. Pause then ends the wait and keeps the listening position.
+    /// play starts or waits for its chapter. Pause then ends the wait and keeps the
+    /// listening position.
     var offersPause: Bool {
-        PlayPauseOffer.isPause(state: state, isPlayWaiting: isPlayWaiting)
+        PlayPauseOffer.isPause(state: state, isPlayWaiting: playIsOnItsWay)
+    }
+    /// What the players say of the state (`PlayerStateText.word`); nil when nothing.
+    var stateWord: String? {
+        PlayerStateText.word(for: state, waitingFor: openBookWait, saysWaiting: isWaitWorded)
     }
     /// What the players say of the wait now (`PlayerStateText.waitWord`); nil with no wait
     /// of the open book's, and for a short one while audio is heard.
@@ -206,6 +221,9 @@ final class NowPlayingParts {
         set(\.chapterWait, snapshot.chapterWait)
         set(\.isPlayWaiting, snapshot.isPlayWaiting && snapshot.chapterWait?.bookID == snapshot.book?.bookID)
         set(\.isAnyPlayWaiting, snapshot.isPlayWaiting)
+        set(\.isPlayStarting, snapshot.isPlayStarting)
+        set(\.isWaitWorded, snapshot.isWaitWorded)
+        set(\.isLoaded, true)
     }
 
     /// `isListened` for a snapshot.

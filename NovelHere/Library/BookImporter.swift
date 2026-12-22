@@ -230,6 +230,9 @@ final class BookImporter {
             _ = try await model.services.replaceBook(
                 id: question.older.id, withImported: question.newer,
                 options: BookImportOptions(txtEncoding: question.encoding), progress: progress.report)
+            AccessibilityNotification.Announcement(String(
+                localized: "Updated “\(title)”",
+                comment: "VoiceOver announcement when a book on the shelf took a new file (Replace); the book's title.")).post()
         } catch {
             batchFailures.append(Failure(fileName: title, message: error.message))
         }

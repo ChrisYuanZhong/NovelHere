@@ -802,7 +802,7 @@ import TTSPlanning
 /// `value(_:)` lets the main actor run a while for it and fails the test, rather than
 /// hanging it, when the command never returns (an outcome nothing finishes, a retry that
 /// never comes due).
-@MainActor private final class CommandTask<Value> {
+@MainActor final class CommandTask<Value> {
     private var result: Result<Value, any Error>?
 
     init(_ body: @escaping @MainActor () async throws -> Value) {

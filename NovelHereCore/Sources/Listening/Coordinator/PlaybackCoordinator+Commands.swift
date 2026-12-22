@@ -121,6 +121,7 @@ extension PlaybackCoordinator {
         // paused, requests-6 §3.3: by fingerprint, so a config with the same voice and speed
         // resumes), the paused sentence starts again at the new settings with the retune
         // ladder (§1.6). The planner skips a ladder whose anchor is stored.
+        try giveWayToPause()
         let retunes = await dropQueueIfStale()
         ramp = retunes ? .retune(anchor: playhead) : .start(anchor: playhead)
         // A Play has the link checked again: the scheduler re-creates its path monitor, every

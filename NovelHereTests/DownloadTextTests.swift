@@ -75,12 +75,12 @@ struct DownloadTextTests {
     @Test(arguments: [
         (DownloadWait.offline, "Waiting for internet"),
         (.wifi, "Waiting for Wi-Fi"),
-        (.cellularDenied, "Cellular data is off for NovelHere in Settings."),
+        (.cellularDenied, "Cellular data is turned off for NovelHere."),
         (.unreliable, "The connection is unreliable. Trying again soon."),
         (.rateLimited, "The service is busy. Trying again soon."),
         (.listeningFirst, "Waiting: listening comes first."),
         (.quota, "The quota may be used up. Trying again later."),
-        (.rejected, "Xiaoxiao's key or settings were rejected."),
+        (.rejected, "Xiaoxiao’s key or settings were rejected."),
         (.voiceRemoved, "Xiaoxiao was removed or turned off."),
         (.consentWithdrawn, "Server voices are off."),
         (.locked, "Waiting for the iPhone to be unlocked"),
@@ -110,7 +110,7 @@ struct DownloadTextTests {
         (.stoppedInBackground, .offline, "Paused in the background: No internet · Continues when NovelHere opens"),
         (.stoppedInBackground, .rateLimited, "Paused in the background: Service busy · Continues when NovelHere opens"),
         (.storage, nil, "Paused: not enough storage to save progress"),
-        (.failed, nil, "Paused: couldn't save progress"),
+        (.failed, nil, "Paused: couldn’t save progress"),
     ])
     func eachPauseReasonHasItsLine(reason: DownloadPauseReason, detail: DownloadWait?, line: String) {
         let record = Self.record(state: .paused, pause: reason, detail: detail)
@@ -130,7 +130,7 @@ struct DownloadTextTests {
 
     @Test func movedOnNamesBothVoices() {
         let quota = Self.record(voices: [Self.voice("Xiaoxiao"), Self.voice("Yunxi", reason: .quota)])
-        #expect(DownloadText.movedOnLine(quota, locale: Self.english) == "Moved on to Yunxi: Xiaoxiao's quota ran out.")
+        #expect(DownloadText.movedOnLine(quota, locale: Self.english) == "Moved on to Yunxi: Xiaoxiao’s quota ran out.")
         let busy = Self.record(voices: [Self.voice("Xiaoxiao"), Self.voice("Yunxi", reason: .busy)])
         #expect(DownloadText.movedOnLine(busy, locale: Self.english) == "Moved on to Yunxi: Xiaoxiao was busy.")
         #expect(DownloadText.movedOnLine(Self.record(), locale: Self.english) == nil)
@@ -145,14 +145,14 @@ struct DownloadTextTests {
         let current = Self.record(note: .whenSettingsMatchOrCloudCannotPlay)
         #expect(
             DownloadText.note(current, locale: Self.english)
-                == "Made with Xiaoxiao at 1.2×. Plays when your voice and speed match, and whenever the server voice can't play.")
+                == "Made with Xiaoxiao at 1.2×. Plays when your voice and speed match, and whenever the server voice can’t play.")
         let first = Self.record(note: .playsFirst)
         #expect(DownloadText.note(first, locale: Self.english) == "Made with Xiaoxiao at 1.2×. Plays first, whatever voice and speed you use.")
         let failover = Self.record(
             voices: [Self.voice("Xiaoxiao"), Self.voice("Yunxi", reason: .quota)], note: .whenSettingsMatchOrCloudCannotPlay)
         #expect(
             DownloadText.note(failover, locale: Self.english)
-                == "Made with Xiaoxiao at 1.2× (Yunxi after the quota ran out). Plays when your voice and speed match, and whenever the server voice can't play.")
+                == "Made with Xiaoxiao at 1.2× (Yunxi after the quota ran out). Plays when your voice and speed match, and whenever the server voice can’t play.")
         // Two voices after the first are listed in the language's own way (audit
         // app-downloads-intents-root-ui#6).
         let twice = Self.record(
@@ -178,7 +178,7 @@ struct DownloadTextTests {
     @Test func theVoiceFooterFollowsPlayFirst() {
         let current = DownloadText.voiceFooter(downloadsFirst: false, isOnDeviceVoiceChosen: true, voiceName: "Xiaoxiao", locale: Self.english)
         #expect(current.hasPrefix("Made with the voice and speed you use now."))
-        #expect(current.contains("It plays with this voice and speed, and whenever the server voice can't play."))
+        #expect(current.contains("It plays with this voice and speed, and whenever the server voice can’t play."))
         #expect(current.hasSuffix("this download plays when you switch to Xiaoxiao."))
         let downloads = DownloadText.voiceFooter(downloadsFirst: true, isOnDeviceVoiceChosen: true, voiceName: "Xiaoxiao", locale: Self.english)
         #expect(downloads.hasSuffix("It plays first, whatever voice and speed you use."))
@@ -214,7 +214,7 @@ struct DownloadTextTests {
         let record = Self.record(listened: 15 * 3600)
         #expect(
             DownloadText.barValue(record, positionTitle: "第二十章", parts: 3, untitled: nil, locale: Self.english)
-                == "From 第十二章 to 第六十三章, 15 hours, you're at 第二十章, In 3 parts")
+                == "From 第十二章 to 第六十三章, 15 hours, you’re at 第二十章, In 3 parts")
         #expect(DownloadText.barValue(record, positionTitle: nil, parts: 1, untitled: nil, locale: Self.english) == "From 第十二章 to 第六十三章, 15 hours")
         #expect(DownloadText.barLabel(locale: Self.english) == "Downloaded part of the book")
     }
@@ -316,8 +316,8 @@ struct DownloadTextTests {
 
     @Test func voiceReasonsNameThePreviousVoice() {
         #expect(DownloadText.voiceReason(.start, previous: "A", locale: Self.english) == nil)
-        #expect(DownloadText.voiceReason(.quota, previous: "A", locale: Self.english) == "after A's quota ran out")
-        #expect(DownloadText.voiceReason(.rejected, previous: "A", locale: Self.english) == "after A's key or settings were rejected")
+        #expect(DownloadText.voiceReason(.quota, previous: "A", locale: Self.english) == "after A’s quota ran out")
+        #expect(DownloadText.voiceReason(.rejected, previous: "A", locale: Self.english) == "after A’s key or settings were rejected")
         #expect(DownloadText.voiceReason(.busy, previous: "A", locale: Self.english) == "after A was busy")
         #expect(DownloadText.voiceReason(.manual, previous: "A", locale: Self.english) == "after A was removed")
     }
@@ -331,10 +331,10 @@ struct DownloadTextTests {
         // away; an OpenAI-compatible voice's allowance only NovelHere counts (PLAN 6.6).
         #expect(
             DownloadText.warning(.moreThanLeftThisMonth(canFailOver: true), locale: Self.english)
-                == "That's more than this month has left. When it runs out, the download goes on with the next voice in your list, or waits for next month.")
+                == "That’s more than this month has left. When it runs out, the download goes on with the next voice in your list, or waits for next month.")
         #expect(
             DownloadText.warning(.moreThanLeftThisMonthNotEnforced, locale: Self.english)
-                == "That's more than this month has left. NovelHere doesn't stop the download when it runs out; the service's own limits apply.")
+                == "That’s more than this month has left. NovelHere doesn’t stop the download when it runs out; the service’s own limits apply.")
         #expect(DownloadText.warning(.queued, locale: Self.english) == "Starts after the downloads before it finish.")
         #expect(
             DownloadText.warning(.startingVoiceMayBeOut(voice: "Yunxi"), locale: Self.english)

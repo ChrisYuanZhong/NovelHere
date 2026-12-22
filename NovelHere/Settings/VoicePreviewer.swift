@@ -16,6 +16,8 @@ final class VoicePreviewer {
     /// The utterance whose end clears `speakingVoiceID`; an older one's end arrives late
     /// when a preview replaces another.
     @ObservationIgnored private var current: ObjectIdentifier?
+    /// The audio session, given back when the preview ends.
+    @ObservationIgnored private var hold: SampleAudioHold?
 
     init() {
         delegate.owner = self
@@ -25,15 +27,18 @@ final class VoicePreviewer {
     /// Starts the voice's preview at the listening speed `speed` (`PlaybackRate`), or stops
     /// it when it is the one speaking. The utterance rate comes from the measured table
     /// the book's on-device speech uses (`LocalSpeechRate`). The caller activates the audio
-    /// session first: without it the synthesizer is silent while the phone is in silent mode.
-    func toggle(_ voice: LocalVoice, speed: Double) {
+    /// session (`hold`) first: without it the synthesizer is silent while the phone is in
+    /// silent mode.
+    func toggle(_ voice: LocalVoice, speed: Double, hold: SampleAudioHold) {
+        endHold()
+        self.hold = hold
         if speakingVoiceID == voice.id {
             stop()
             return
         }
         synthesizer.stopSpeaking(at: .immediate)
         guard let systemVoice = AVSpeechSynthesisVoice(identifier: voice.id) else {
-            speakingVoiceID = nil
+            stop()
             return
         }
         let utterance = AVSpeechUtterance(string: VoiceSample.text(for: voice.language))
@@ -48,12 +53,19 @@ final class VoicePreviewer {
         current = nil
         speakingVoiceID = nil
         synthesizer.stopSpeaking(at: .immediate)
+        endHold()
+    }
+
+    private func endHold() {
+        hold?.end()
+        hold = nil
     }
 
     fileprivate func ended(_ utterance: ObjectIdentifier) {
         guard utterance == current else { return }
         current = nil
         speakingVoiceID = nil
+        endHold()
     }
 }
 

@@ -55,6 +55,7 @@ private struct OpenAICompatibleEditorForm: View {
                     if showsEditBar { toolbar(config) }
                 }
                 .onDisappear { editor.sample.stop() }
+                .stopsSampleWhenBookPlays { editor.sample.stop() }
                 // The saved speed or switch changed outside the editor, or the usage day by
                 // another voice on the key: untouched fields follow.
                 .onChange(of: config.speed, followSaved)
@@ -204,6 +205,8 @@ private struct OpenAICompatibleEditorForm: View {
                     LabeledContent("Status", value: status)
                 }
             }
+
+            RemoveVoiceSection(config: config) { dismiss() }
         }
         .readableWidth()
         .disabled(editor.isSaving)

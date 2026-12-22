@@ -2,12 +2,12 @@ import SwiftUI
 import UIKit
 
 /// The developer's contact (PLAN M9): the one place the app names the address, for Settings'
-/// Contact Support row and the privacy policy's Contact section. The public pages
+/// Send Feedback row and the privacy policy's Contact section. The public pages
 /// `docs/privacy.html` and `docs/support.html` give the same address.
 enum SupportContact {
     static let email = "chrisyuanzhong@outlook.com"
 
-    /// "NovelHere Support, version 1.0 (1)": the subject of a message from Contact Support,
+    /// "NovelHere Support, version 1.0 (1)": the subject of a message from Send Feedback,
     /// so a reply can tell which build it is about.
     static func subject(version: String) -> String {
         "NovelHere Support, version \(version)"
@@ -25,7 +25,7 @@ enum SupportContact {
     }
 }
 
-/// Contact Support in Settings (PLAN M9): opens a new message to the developer in the
+/// Send Feedback in Settings (PLAN M9): opens a new message to the developer in the
 /// person's mail app, its subject "NovelHere Support" with the app's version and build. With
 /// no app to take it (no mail account, the Simulator), an alert gives the address to copy.
 struct ContactSupportRow: View {
@@ -44,13 +44,13 @@ struct ContactSupportRow: View {
         } label: {
             Label("Send Feedback", systemImage: "envelope")
         }
-        .alert(Text("Contact Support"), isPresented: $showsAddress) {
+        .alert(Text("Send Feedback"), isPresented: $showsAddress) {
             Button("Copy Address") {
                 UIPasteboard.general.string = SupportContact.email
             }
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Write to \(SupportContact.email).", comment: "Contact Support when no mail app can open the message: the developer's address follows.")
+            Text("Write to \(SupportContact.email).", comment: "Send Feedback when no mail app can open the message: the developer's address follows.")
         }
     }
 }

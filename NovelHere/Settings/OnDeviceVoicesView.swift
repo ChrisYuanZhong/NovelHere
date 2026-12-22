@@ -3,7 +3,6 @@ import ListeningContracts
 import ListeningCoordinator
 import Storage
 import SwiftUI
-import SystemAdapters
 
 /// 本地语音 (PLAN 6.8): every voice installed on the device, grouped by language, each
 /// with the name iOS reports, a preview and a checkmark on the choice; "Automatic" lets
@@ -76,11 +75,10 @@ struct OnDeviceVoicesView: View {
         .onAppear(perform: makeSpeedEditor)
         .onChange(of: model.settings.onDeviceSpeed) { _, rate in speed?.pump.adopt(rate) }
         .onDisappear {
-            previewTask?.cancel()
-            previewTask = nil
-            previewer.stop()
+            stopPreview()
             speed?.pump.flush()
         }
+        .stopsSampleWhenBookPlays(stopPreview)
         .saveFailureAlert($pending.failure)
     }
 
@@ -148,13 +146,15 @@ struct OnDeviceVoicesView: View {
             previewer.stop()
             return
         }
+        let hold = SampleAudioHold(model.services)
         previewTask = Task {
             await model.pauseIfAudible()
             // Left the page, or tapped again, while the book paused.
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return hold.end() }
             do {
-                try await SystemAudioSession().activate()
+                try await hold.activate()
             } catch {
+                hold.end()
                 guard !Task.isCancelled else { return }
                 previewer.stop()
                 failedVoiceID = voice.id
@@ -162,9 +162,16 @@ struct OnDeviceVoicesView: View {
                 AccessibilityNotification.Announcement(SampleSession.couldNotPlayText).post()
                 return
             }
-            guard !Task.isCancelled else { return }
-            previewer.toggle(voice, speed: speed?.pump.shown ?? model.settings.onDeviceSpeed)
+            guard !Task.isCancelled else { return hold.end() }
+            previewer.toggle(voice, speed: speed?.pump.shown ?? model.settings.onDeviceSpeed, hold: hold)
         }
+    }
+
+    /// Stops the preview, one still waiting for the book to pause too.
+    private func stopPreview() {
+        previewTask?.cancel()
+        previewTask = nil
+        previewer.stop()
     }
 
     private func reload() async {

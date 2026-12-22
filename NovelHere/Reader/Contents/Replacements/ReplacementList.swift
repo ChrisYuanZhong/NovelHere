@@ -50,7 +50,7 @@ struct ReplacementList: View {
                     section(.pronunciation)
                 }
             } else {
-                ProgressView()
+                DelayedProgressView()
             }
         }
         .toolbar {

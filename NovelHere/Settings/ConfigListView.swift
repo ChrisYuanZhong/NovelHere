@@ -52,11 +52,7 @@ struct ConfigListView: View {
                         ) {
                             Button("Remove", role: .destructive) { remove(config) }
                         } message: {
-                            if config.openAICompatible?.usesKey == false {
-                                Text("Audio already stored stays.")
-                            } else {
-                                Text("Its key is deleted from this device. Audio already stored stays.")
-                            }
+                            RemoveVoiceMessage(config: config)
                         }
                     }
                     .onMove(perform: move)

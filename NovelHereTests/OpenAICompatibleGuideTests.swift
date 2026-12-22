@@ -136,7 +136,7 @@ import Testing
 
     @Test func theIntroSaysWhatTheServerIs() throws {
         let english = try #require(Self.paragraph("intro.what", Self.english))
-        #expect(english.contains("OpenAI's speech API"))
+        #expect(english.contains("OpenAI’s speech API"))
         let chinese = try #require(Self.paragraph("intro.what", Self.chinese))
         for phrase in ["自定义语音服务器", "兼容 OpenAI 语音接口", "标准语音接口"] {
             #expect(chinese.contains(phrase), "\(phrase)")

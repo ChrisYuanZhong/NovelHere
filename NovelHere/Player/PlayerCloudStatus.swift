@@ -14,6 +14,7 @@ import UIKit
 /// that itself).
 struct PlayerCloudStatus: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The consent is presented from here: inside the full player the root can't present it.
     @State private var isShowingConsent = false
 
@@ -22,9 +23,12 @@ struct PlayerCloudStatus: View {
         let awaitingConsent = model.needsCloudConsent
 
         if let text = link.attentionText(awaitingConsent: awaitingConsent, hasConfigs: !model.configs.isEmpty) {
-            HStack {
+            // Under the text at accessibility sizes, where beside the button it broke in words.
+            let buttonBelow = dynamicTypeSize.isAccessibilitySize
+            let layout = buttonBelow ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            layout {
                 Label(text, systemImage: Self.symbol(for: link, awaitingConsent: awaitingConsent))
-                Spacer(minLength: 8)
+                if !buttonBelow { Spacer(minLength: 8) }
                 if link.offersRetry(awaitingConsent: awaitingConsent) {
                     Button("Try Again") {
                         Task { await model.services.retryCloud() }

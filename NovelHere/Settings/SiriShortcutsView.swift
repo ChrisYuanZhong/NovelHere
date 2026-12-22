@@ -31,7 +31,7 @@ struct SiriShortcutsView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(section.content) { row in
                                 if row.id != section.content.first?.id {
-                                    Divider().padding(.leading, 16)
+                                    Divider().padding(Self.separatorEdges, 16)
                                 }
                                 row.padding(.horizontal, 16).padding(.vertical, 10)
                             }
@@ -52,6 +52,12 @@ struct SiriShortcutsView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .readableWidth()
         .navigationTitle("Siri Shortcuts")
+    }
+
+    /// Where a separator is inset, as in the system's lists: at both ends from iOS 26 on,
+    /// before that only at its start.
+    private static var separatorEdges: Edge.Set {
+        if #available(iOS 26, *) { .horizontal } else { .leading }
     }
 
     @ViewBuilder private var commands: some View {
@@ -108,7 +114,7 @@ struct SiriShortcutsView: View {
                 SiriActionRow(
                     name: "Audiobook Speed", systemImage: "gauge.with.dots.needle.50percent",
                     detail: "Reads faster or slower, at normal speed, or at a speed from 0.5× to 2×.")
-                Self.options(SpeedOption.allCases, SpeedOption.caseDisplayRepresentations, Self.speeds)
+                Self.options(SpeedOption.allCases, SpeedOption.caseDisplayRepresentations) { Self.speeds($1) }
             }
             Section {
                 SiriActionRow(
@@ -120,7 +126,7 @@ struct SiriShortcutsView: View {
                 SiriActionRow(
                     name: "Audiobook Switch Voice", systemImage: "person.wave.2",
                     detail: "Reads with the primary or the next server voice, the on-device voice, or chooses automatically.")
-                Self.options(VoiceOption.allCases, VoiceOption.caseDisplayRepresentations, Self.voices)
+                Self.options(VoiceOption.allCases, VoiceOption.caseDisplayRepresentations) { Self.voices($1) }
             }
             Section {
                 ShortcutsLink()
@@ -165,12 +171,12 @@ struct SiriShortcutsView: View {
 
     private static func options<Option: Hashable>(
         _ all: [Option], _ representations: [Option: DisplayRepresentation],
-        _ phrases: @escaping (String) -> [LocalizedStringResource]
+        _ phrases: @escaping (Option, String) -> [LocalizedStringResource]
     ) -> some View {
         ForEach(all, id: \.self) { option in
             if let representation = representations[option] {
                 let title = String(localized: representation.title)
-                SiriOptionRow(name: title, phrases: phrases(title))
+                SiriOptionRow(name: title, phrases: phrases(option, title))
             }
         }
     }
@@ -218,12 +224,17 @@ struct SiriShortcutsView: View {
         "“Hey Siri, NovelHere Set a Sleep Timer”",
     ]
 
-    private static func timers(_ option: String) -> [LocalizedStringResource] {
-        [
-            "“Hey Siri, Audiobook Sleep Timer \(option)”",
-            "“Hey Siri, NovelHere Sleep Timer \(option)”",
+    /// Timer Off only as people say it: "Sleep Timer Timer Off" is registered too, but is
+    /// nothing to suggest.
+    private static func timers(_ timer: SleepTimerOption, _ option: String) -> [LocalizedStringResource] {
+        let plain: [LocalizedStringResource] = [
             "“Hey Siri, Audiobook \(option)”",
             "“Hey Siri, NovelHere \(option)”",
+        ]
+        guard timer != .off else { return plain }
+        return plain + [
+            "“Hey Siri, Audiobook Sleep Timer \(option)”",
+            "“Hey Siri, NovelHere Sleep Timer \(option)”",
             "“Hey Siri, Audiobook Stop at \(option)”",
             "“Hey Siri, NovelHere Stop at \(option)”",
             "“Hey Siri, Audiobook Set Sleep Timer to \(option)”",
@@ -274,7 +285,7 @@ private struct SiriPhrases: View {
             Text(phrases[index])
         }
         if phrases.count > visible {
-            DisclosureGroup("More phrases") {
+            DisclosureGroup("More Phrases") {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(visible..<phrases.count, id: \.self) { index in
                         Text(phrases[index])
@@ -291,12 +302,23 @@ private struct SiriPhrases: View {
 /// Keep the text laid out at its full height while the bottom edge reveals it.
 /// The label stays fixed and the following rows move with that edge.
 private struct PhraseDisclosureStyle: DisclosureGroupStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     func makeBody(configuration: Configuration) -> some View {
+        PhraseDisclosure(configuration: configuration)
+    }
+}
+
+private struct PhraseDisclosure: View {
+    let configuration: DisclosureGroupStyleConfiguration
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Opened before. The phrases are made then, not with the page: the page is one layout, and
+    /// the closed groups' texts, most of its texts, held the push that shows it.
+    @State private var hasOpened = false
+
+    var body: some View {
         let expanded = configuration.isExpanded
         VStack(alignment: .leading, spacing: 0) {
             Button {
+                hasOpened = true
                 withAnimation(reduceMotion ? nil : .easeOut(duration: expanded ? 0.18 : 0.24)) {
                     configuration.isExpanded.toggle()
                 }
@@ -316,11 +338,17 @@ private struct PhraseDisclosureStyle: DisclosureGroupStyle {
             }
             .buttonStyle(.plain)
             .accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
-            configuration.content
-                .frame(height: expanded ? nil : 0, alignment: .top)
-                .clipped()
-                .accessibilityHidden(!expanded)
-                .allowsHitTesting(expanded)
+            VStack(alignment: .leading, spacing: 0) {
+                if hasOpened || expanded {
+                    // In place at once: the edge below reveals it.
+                    configuration.content.transition(.identity)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: expanded ? nil : 0, alignment: .top)
+            .clipped()
+            .accessibilityHidden(!expanded)
+            .allowsHitTesting(expanded)
         }
     }
 }

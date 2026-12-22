@@ -143,9 +143,9 @@ struct LibraryView: View {
                         // only for the book being deleted, so the list doesn't follow every
                         // download record's change (review, 2026-11-30).
                         if bookToDelete?.id == book.id, model.downloads.hasDownloads(bookID: book.id) {
-                            Text("The book, its reading position, its stored audio and its downloads are deleted.", comment: "Deleting a book that has downloads: they go with it (design-3 §2).")
+                            Text("The book, its reading position, bookmarks, replacements, stored audio and downloads are deleted.", comment: "Deleting a book that has downloads: they go with it (design-3 §2).")
                         } else {
-                            Text("The book, its reading position and its stored audio are deleted.")
+                            Text("The book, its reading position, bookmarks, replacements and stored audio are deleted.", comment: "Deleting a book: what goes with it.")
                         }
                     }
                 }
@@ -196,7 +196,7 @@ struct LibraryView: View {
                     }
                     Button("Cancel", role: .cancel) { importer.discard(question) }
                 } message: { _ in
-                    Text(BookImportFailure.encodingUndetermined.message)
+                    Text("The text encoding couldn't be recognized. Choose the one the file was saved in.", comment: "The question which encoding a TXT file has: picking one imports the file.")
                 }
         }
     }

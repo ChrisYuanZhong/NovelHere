@@ -247,7 +247,7 @@ enum DownloadText {
         case .wifi:
             string("Waiting for Wi-Fi", locale, "A download's state, and the background task card's short reason: the network is cellular and the download may not use it (design-3 §6.6).")
         case .cellularDenied:
-            string("Cellular data is off for NovelHere in Settings.", locale, "A download's state: iOS says cellular data is off for NovelHere (design-3 §6.6).")
+            string("Cellular data is turned off for NovelHere.", locale, "A download's state: iOS says cellular data is off for NovelHere (design-3 §6.6).")
         case .unreliable:
             string("The connection is unreliable. Trying again soon.", locale, "A download's state: server trouble or lost requests; it waits before trying again (design-3 §6.6).")
         case .rateLimited:
@@ -345,7 +345,7 @@ enum DownloadText {
     static func summaryLine(_ record: DownloadRecord, spoken: Bool = false, locale: Locale = .current) -> String {
         let names = record.voices.map(\.displayName).joined(separator: " + ")
         let rate = spoken
-            ? PlayerFormat.spokenSpeed(record.speed, locale: locale) : PlayerFormat.rate(record.speed, locale: locale)
+            ? PlayerFormat.spokenRate(record.speed, locale: locale) : PlayerFormat.rate(record.speed, locale: locale)
         // Nothing stored yet: no "0 min · Zero KB".
         let stored = record.byteCount > 0 || record.listeningSeconds > 0
         let length = stored ? duration(record.listeningSeconds, wide: spoken, locale: locale) : ""

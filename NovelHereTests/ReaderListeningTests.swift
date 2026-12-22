@@ -50,6 +50,10 @@ import UIKit
         waiting.isPlayWaiting = true
         #expect(ReaderPlay.choice(snapshot: waiting, bookID: bookID) == .pause)
         #expect(ReaderPlay.choice(snapshot: waiting, bookID: "another") == .pause)
+        // So is a play whose audio has not started: the button is Pause from the tap on.
+        var starting = snapshot(active: bookID)
+        starting.isPlayStarting = true
+        #expect(ReaderPlay.choice(snapshot: starting, bookID: bookID) == .pause)
         // A stopped book's play that waits is paused the same way.
         var stopped = snapshot(hasListeningPosition: false)
         stopped.isPlayWaiting = true

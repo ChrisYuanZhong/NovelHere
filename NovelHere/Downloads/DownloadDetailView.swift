@@ -5,6 +5,7 @@ import ListeningShared
 import Storage
 import SwiftUI
 import TTSPlanning
+import UIKit
 
 /// One download (design-3 §8.4): its bar with the first and last chapters and the listening
 /// position, its status, voices, length, size, range, dates, characters and cellular choice,
@@ -63,6 +64,9 @@ struct DownloadDetailView: View {
                     ProgressView(value: record.doneFraction)
                         .accessibilityLabel(Text("Status"))
                 }
+                if record.state == .active, case .waiting(let wait) = record.activity {
+                    wayOut(of: wait)
+                }
             }
             voicesSection(record)
             Section {
@@ -88,6 +92,25 @@ struct DownloadDetailView: View {
             actions(record)
         }
         .readableWidth()
+    }
+
+    /// Where a wait only the user can end is ended; nothing for the others.
+    @ViewBuilder
+    private func wayOut(of wait: DownloadWait) -> some View {
+        switch wait {
+        case .cellularDenied:
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+        case .consentWithdrawn where model.cloudConsent == nil:
+            NavigationLink("Privacy") { PrivacySettingsView() }
+        // With the consent given, `.consentWithdrawn` is a download with no server voice left.
+        case .consentWithdrawn, .rejected, .voiceRemoved:
+            NavigationLink("Server Voices") { ConfigListView() }
+        case .offline, .wifi, .unreliable, .rateLimited, .listeningFirst, .quota, .locked, .storage, .satellite,
+             .replacements:
+            EmptyView()
+        }
     }
 
     private func barSection(_ record: DownloadRecord) -> some View {

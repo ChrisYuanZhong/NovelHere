@@ -34,7 +34,7 @@ struct PlayerSleepTimerLabel: View {
                 Text("Sleep Timer")
             }
         } icon: {
-            Image(systemName: status == nil ? "moon.zzz" : "moon.zzz.fill")
+            PlayerPillSymbol(name: status == nil ? PlayerPillSymbol.sleepTimer : "moon.zzz.fill")
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Sleep Timer"))

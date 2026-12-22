@@ -17,7 +17,7 @@ struct DownloadEstimateSection: View {
             if let estimate {
                 rows(estimate.figures)
             } else if isValid {
-                ProgressView()
+                DelayedProgressView()
                     .frame(maxWidth: .infinity)
             } else {
                 Text(verbatim: "–")

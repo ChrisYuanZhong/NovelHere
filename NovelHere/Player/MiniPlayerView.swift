@@ -68,13 +68,15 @@ struct MiniPlayerView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             } else if let error = playing.shownError {
-                                Label(error.message, systemImage: "exclamationmark.triangle")
+                                FailureLabel(text: error.message)
                                     .font(.caption)
-                                    .foregroundStyle(.red)
-                            } else if let subtitle = PlayerStateText.subtitle(state: playing.state, chapterTitle: playing.chapterTitle) {
+                            } else if let subtitle = PlayerStateText.subtitle(
+                                word: playing.stateWord, chapterTitle: playing.chapterTitle) {
                                 Text(verbatim: subtitle)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                                    .contentTransition(.opacity)
+                                    .animation(.default, value: playing.stateWord)
                             }
                         }
                     }

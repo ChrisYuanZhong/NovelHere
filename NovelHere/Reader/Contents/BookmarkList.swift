@@ -48,7 +48,7 @@ struct BookmarkList: View {
                         .disabled(reader.isBookmarkedHere)
                 }
             } else {
-                ProgressView()
+                DelayedProgressView()
             }
         }
         .task {

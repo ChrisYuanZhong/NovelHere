@@ -20,13 +20,14 @@ extension ReaderModel {
     }
 
     /// The bar's play button shows Pause (decision 91): a book is being read aloud, this one
-    /// or another (or audio for it is on its way), or a play waits for its chapter, of the
+    /// or another (or audio for it is on its way), or a play starts or waits for its chapter, of the
     /// open book or of the book the play opens first (`ReaderPlay.offersPause`;
     /// `ReaderPlay.choice` then pauses). Not drawn again as the buffer moves.
     var offersPause: Bool {
         let playing = app.playing
         return ReaderPlay.offersPause(
-            hasOpenBook: playing.book != nil, state: playing.state, isPlayWaiting: playing.isAnyPlayWaiting)
+            hasOpenBook: playing.book != nil, state: playing.state,
+            isPlayWaiting: playing.isAnyPlayWaiting || playing.isPlayStarting)
     }
 
     /// What the page says while a play waits for its chapter (decision 121: the chapter's

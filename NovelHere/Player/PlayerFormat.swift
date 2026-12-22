@@ -10,6 +10,13 @@ nonisolated enum PlayerFormat {
         return Duration.seconds(whole).formatted(.time(pattern: .minuteSecond))
     }
 
+    /// `duration` as VoiceOver says it: "24 minutes, 2 seconds", from the system's own unit
+    /// names (the figures of "24:02" are read as a time of day).
+    static func spokenDuration(_ seconds: TimeInterval, locale: Locale = .current) -> String {
+        let whole = seconds.isFinite ? max(seconds, 0).rounded(.down) : 0
+        return Duration.seconds(whole).formatted(.units(allowed: [.minutes, .seconds], width: .wide).locale(locale))
+    }
+
     static func count(_ value: Int) -> String {
         value.formatted(.number)
     }
@@ -25,15 +32,15 @@ nonisolated enum PlayerFormat {
 
     /// A playback speed as VoiceOver says it (design-2 §1.10): "Normal Speed" at exactly 1×,
     /// else "1.35 times" ("1.35 倍速").
-    static func spokenRate(_ rate: Double) -> String {
-        rate == 1 ? String(localized: "Normal Speed") : spokenSpeed(rate)
-    }
-
-    /// A speed as VoiceOver says it, by its number: "1.2 times" ("1.2 倍速").
-    static func spokenSpeed(_ speed: Double, locale: Locale = .current) -> String {
-        let number = speed.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
-        var resource = LocalizedStringResource(
-            "\(number) times", comment: "VoiceOver: a playback speed other than normal, such as “1.35 times”.")
+    static func spokenRate(_ rate: Double, locale: Locale = .current) -> String {
+        var resource: LocalizedStringResource
+        if rate == 1 {
+            resource = "Normal Speed"
+        } else {
+            let number = rate.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
+            resource = LocalizedStringResource(
+                "\(number) times", comment: "VoiceOver: a playback speed other than normal, such as “1.35 times”.")
+        }
         resource.locale = locale
         return String(localized: resource)
     }

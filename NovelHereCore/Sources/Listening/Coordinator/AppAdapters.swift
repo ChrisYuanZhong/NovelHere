@@ -33,8 +33,9 @@ public struct AudioRoute: Sendable, Equatable {
 ///   `.default` (the output the listener chose; decision 61's `.longFormAudio` was tried in
 ///   test build 9 and reverted), and makes the session active; calling it while active does
 ///   nothing.
-/// - `deactivate` is called only on an explicit stop and on closing the book (PLAN 7: never
-///   on a pause), and lets other apps resume.
+/// - `deactivate` is called only on an explicit stop, on closing the book (PLAN 7: never
+///   on a pause) and after a sample played while no book holds the session, and lets other
+///   apps resume.
 /// - Neither traps; `activate` throws instead.
 public protocol AudioSessionControlling: Sendable {
     func activate() async throws(AudioSessionError)

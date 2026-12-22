@@ -116,6 +116,13 @@ extension NovelHereServices {
         return decoded
     }
 
+    /// Call when a sample or an on-device voice's preview has ended or was stopped, unless
+    /// another one starts: the audio of another app that it paused may go on. Nothing
+    /// changes while a book holds the audio session.
+    public func releaseAudioSessionAfterSample() async {
+        await coordinator.releaseSessionAfterSample()
+    }
+
     /// The draft as the sample sends it: at the request's speed (a Fixed Speed voice at 1×).
     private func sampleConfig(_ request: SampleRequest) -> CloudVoiceConfig {
         request.config.atSpeed(request.speed)

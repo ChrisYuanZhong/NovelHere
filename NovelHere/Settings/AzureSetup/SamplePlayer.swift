@@ -3,14 +3,14 @@ import Listening
 import ListeningContracts
 import Observation
 import OSLog
-import SystemAdapters
 
 /// Plays Play Sample's audio (design-2 §7.5) on an engine of its own: the book's renderer
 /// is never touched. Before it plays, a book that is heard is paused (not stopped; nothing
 /// resumes by itself afterward), and the audio session is activated through the adapter
 /// book playback uses (`.playback`, `.spokenAudio`), so there is one definition of the
 /// session. Tapping again, leaving the page or closing the sheet stops it, and so does what
-/// silences it: a call, or an output change that stops the engine.
+/// silences it: a call, or an output change that stops the engine. The session is given back
+/// when the sample ends (`SampleAudioHold`).
 @Observable
 @MainActor
 final class SamplePlayer {
@@ -19,6 +19,8 @@ final class SamplePlayer {
 
     @ObservationIgnored private var engine: AVAudioEngine?
     @ObservationIgnored private var node: AVAudioPlayerNode?
+    /// The audio session, from the start of a play to its end.
+    @ObservationIgnored private var hold: SampleAudioHold?
     /// Tells a finished buffer of an earlier sample from the current one.
     @ObservationIgnored private var generation = 0
     /// Hear what silences the sample while it plays.
@@ -42,16 +44,29 @@ final class SamplePlayer {
     /// plays. `pauseBook` runs first; it pauses a book that is heard. A `stop()` or another
     /// `play` while it waits for the book or the session wins: this one then returns
     /// without playing.
-    func play(_ audio: SampleAudio, pauseBook: () async -> Void) async throws {
+    func play(_ audio: SampleAudio, hold: SampleAudioHold, pauseBook: () async -> Void) async throws {
         stop()
+        self.hold = hold
         let played = generation
         await pauseBook()
         guard played == generation else { return }
-        try await SystemAudioSession().activate()
-        guard played == generation else { return }
+        do {
+            try await hold.activate()
+            guard played == generation else { return }
+            try start(audio, played: played)
+        } catch {
+            if played == generation { stop() }
+            throw error
+        }
+    }
+
+    private func start(_ audio: SampleAudio, played: Int) throws {
         let (engine, node) = try prepared()
         guard let buffer = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: AVAudioFrameCount(audio.samples.count)),
-              let channel = buffer.floatChannelData?[0] else { return }
+              let channel = buffer.floatChannelData?[0] else {
+            stop()
+            return
+        }
         buffer.frameLength = AVAudioFrameCount(audio.samples.count)
         audio.samples.withUnsafeBufferPointer { samples in
             if let base = samples.baseAddress { channel.update(from: base, count: samples.count) }
@@ -76,6 +91,7 @@ final class SamplePlayer {
         node?.stop()
         engine?.stop()
         isPlaying = false
+        endHold()
     }
 
     private func finished(_ played: Int) {
@@ -83,6 +99,12 @@ final class SamplePlayer {
         isPlaying = false
         removeObservers()
         engine?.stop()
+        endHold()
+    }
+
+    private func endHold() {
+        hold?.end()
+        hold = nil
     }
 
     /// Stops the sample `played` when the system silences it, so its button does not go on

@@ -25,7 +25,9 @@ enum ReaderPlay: Equatable {
     case fromReadingPlace
 
     static func choice(snapshot: NowPlayingSnapshot, bookID: String) -> ReaderPlay {
-        if offersPause(hasOpenBook: snapshot.book != nil, state: snapshot.state, isPlayWaiting: snapshot.isPlayWaiting) {
+        if offersPause(
+            hasOpenBook: snapshot.book != nil, state: snapshot.state,
+            isPlayWaiting: snapshot.isPlayWaiting || snapshot.isPlayStarting) {
             return .pause
         }
         if let active = snapshot.activeBookID, active != bookID { return .resumeActive }
@@ -37,8 +39,8 @@ enum ReaderPlay: Equatable {
 
 extension ReaderPlay {
     /// Whether the reader's play button offers Pause, and its tap pauses (`choice`): the
-    /// open book is heard or its audio is on its way, or a play waits for its chapter
-    /// (`NowPlayingSnapshot.isPlayWaiting`). That play may be of a book that is not open
+    /// open book is heard or its audio is on its way, or a play starts or waits for its
+    /// chapter (`NowPlayingSnapshot.isPlayStarting`, `isPlayWaiting`). That play may be of a book that is not open
     /// for listening yet (`hasOpenBook` false, or another book open): the reader's own
     /// Play opens its book first, and the chapter that open reads has no time limit
     /// (decision 121). Unlike the players, which show the open book and offer Pause only

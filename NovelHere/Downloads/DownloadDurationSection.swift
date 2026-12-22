@@ -7,6 +7,7 @@ import TTSPlanning
 struct DownloadDurationSection: View {
     @Bindable var model: DownloadSheetModel
     var isFieldFocused: FocusState<Bool>.Binding
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Section {
@@ -15,24 +16,33 @@ struct DownloadDurationSection: View {
                 .accessibilityLabel(Text("Listening Time", comment: "Download sheet: the section of the listening time to download (design-3 §3.1)."))
                 .accessibilityValue(Text(valueLabelForVoiceOver))
             if let upper = model.sliderUpper {
-                Slider(
-                    value: Binding(get: { model.sliderValue }, set: { model.slide(to: $0) }),
-                    in: DownloadRange.sliderMinimumHours...upper
-                ) {
-                    Text("Listening Time", comment: "Download sheet: the section of the listening time to download (design-3 §3.1).")
-                } minimumValueLabel: {
-                    Text(DownloadText.duration(DownloadRange.sliderMinimumHours * 3600))
-                        .accessibilityLabel(Text(DownloadText.duration(DownloadRange.sliderMinimumHours * 3600, wide: true)))
-                } maximumValueLabel: {
-                    Text(DownloadText.duration(upper * 3600))
-                        .accessibilityLabel(Text(DownloadText.duration(upper * 3600, wide: true)))
-                }
-                .accessibilityValue(Text(DownloadText.duration(model.sliderValue * 3600, wide: true)))
-                .accessibilityAdjustableAction { direction in
-                    switch direction {
-                    case .increment: model.slide(to: model.sliderValue + DownloadRange.sliderStepHours)
-                    case .decrement: model.slide(to: model.sliderValue - DownloadRange.sliderStepHours)
-                    @unknown default: break
+                VStack(spacing: 8) {
+                    Slider(
+                        value: Binding(get: { model.sliderValue }, set: { model.slide(to: $0) }),
+                        in: DownloadRange.sliderMinimumHours...upper
+                    ) {
+                        Text("Listening Time", comment: "Download sheet: the section of the listening time to download (design-3 §3.1).")
+                    } minimumValueLabel: {
+                        if !dynamicTypeSize.isAccessibilitySize { rangeEnd(DownloadRange.sliderMinimumHours) }
+                    } maximumValueLabel: {
+                        if !dynamicTypeSize.isAccessibilitySize { rangeEnd(upper) }
+                    }
+                    .accessibilityValue(Text(DownloadText.duration(model.sliderValue * 3600, wide: true)))
+                    .accessibilityAdjustableAction { direction in
+                        switch direction {
+                        case .increment: model.slide(to: model.sliderValue + DownloadRange.sliderStepHours)
+                        case .decrement: model.slide(to: model.sliderValue - DownloadRange.sliderStepHours)
+                        @unknown default: break
+                        }
+                    }
+                    // Beside the slider, labels this large would leave it almost no track.
+                    if dynamicTypeSize.isAccessibilitySize {
+                        HStack(alignment: .firstTextBaseline) {
+                            rangeEnd(DownloadRange.sliderMinimumHours)
+                            Spacer(minLength: 12)
+                            rangeEnd(upper)
+                                .multilineTextAlignment(.trailing)
+                        }
                     }
                 }
             }
@@ -68,6 +78,12 @@ struct DownloadDurationSection: View {
         } footer: {
             Text(footer)
         }
+    }
+
+    /// One end of the slider's range: "30 min", "15 hr".
+    private func rangeEnd(_ hours: Double) -> some View {
+        Text(DownloadText.duration(hours * 3600))
+            .accessibilityLabel(Text(DownloadText.duration(hours * 3600, wide: true)))
     }
 
     /// "15 hr", the typed value; "Rest of Book" when it reaches the end; a dash while the

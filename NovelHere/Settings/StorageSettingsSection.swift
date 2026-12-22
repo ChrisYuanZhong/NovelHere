@@ -50,6 +50,8 @@ struct StorageSettingsSection: View {
         .saveFailureAlert($pending.failure)
         .alert("Couldn't Delete the Audio", isPresented: $deleteFailed) {
             Button("OK") {}
+        } message: {
+            Text("Some audio may not have been deleted. Try again.", comment: "Settings → Storage: message of the alert when Delete… failed.")
         }
     }
 

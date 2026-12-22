@@ -71,6 +71,7 @@ private struct VoiceEditorForm: View {
                 }
                 .task { await editor.loadCatalog(host: azure.host, model: model) }
                 .onDisappear { editor.sample.stop() }
+                .stopsSampleWhenBookPlays { editor.sample.stop() }
                 // The player, Siri or the lock screen changed the saved speed, the player's
                 // voice list the switch, or another voice on the key the usage day: the
                 // fields not changed here follow.
@@ -216,6 +217,8 @@ private struct VoiceEditorForm: View {
                     LabeledContent("Status", value: status)
                 }
             }
+
+            RemoveVoiceSection(config: config) { dismiss() }
         }
         .readableWidth()
         .disabled(editor.isSaving)

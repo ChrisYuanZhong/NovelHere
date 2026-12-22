@@ -801,11 +801,15 @@ extension ReaderModel: ReaderNavigating {
 
     /// A bookmark at `position`, a place of the stored text (decision 121). A failure stays
     /// off the screen for now and goes to the diagnostics log (the facade records it).
-    func addBookmark(at position: TextPosition) async {
+    /// Returns whether it was stored.
+    @discardableResult
+    func addBookmark(at position: TextPosition) async -> Bool {
         do throws(StorageError) {
             _ = try await app.services.addBookmark(at: position, bookID: bookID)
+            return true
         } catch {
             Self.logger.error("Add Bookmark failed: \(String(describing: error), privacy: .public)")
+            return false
         }
     }
 

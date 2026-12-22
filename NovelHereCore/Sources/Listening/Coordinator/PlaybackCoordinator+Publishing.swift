@@ -247,6 +247,8 @@ extension PlaybackCoordinator {
             snapshot.chapterWait = shown
         }
         snapshot.isPlayWaiting = playWaits(for: snapshot.chapterWait)
+        snapshot.isPlayStarting = playStarts
+        snapshot.isWaitWorded = wordsWait(in: snapshot.state)
         guard snapshot != currentSnapshot else { return }
         currentSnapshot = snapshot
         snapshotBroadcaster.yield(snapshot)
@@ -271,21 +273,66 @@ extension PlaybackCoordinator {
     /// (`playsOfBooksGiven`, `play(bookID:at:)`), which is not the open one yet.
     func playWaits(for wait: ChapterWait?) -> Bool {
         guard let wait else { return false }
-        if playsOfBooksGiven.contains(wait.bookID) { return true }
-        return playsGiven > playsOfBooksGiven.count && wait.bookID == book?.bookID
+        return isPlayGiven(ofBook: wait.bookID)
+    }
+
+    private func isPlayGiven(ofBook bookID: String) -> Bool {
+        if playsOfBooksGiven.contains(bookID) { return true }
+        return playsGiven > playsOfBooksGiven.count && bookID == book?.bookID
+    }
+
+    /// `NowPlayingSnapshot.isPlayStarting`.
+    private var playStarts: Bool {
+        guard let book, pausesGiven == 0 else { return false }
+        return isPlayGiven(ofBook: book.bookID) || activationRetry?.play != nil
+    }
+
+    /// Tells the screens at once that a play was given, or that a Pause was given to end it
+    /// (a command publishes its snapshot only when it is done). Only that part of the
+    /// snapshot changes, as in `publishChapterWait`.
+    func publishPlayStarting() {
+        guard currentSnapshot.isPlayStarting != playStarts else { return }
+        currentSnapshot.isPlayStarting = playStarts
+        snapshotBroadcaster.yield(currentSnapshot)
+    }
+
+    /// Whether a snapshot in `state` says its wait in words (`NowPlayingSnapshot
+    /// .isWaitWorded`): from `waitWordShownAfter` after the wait began, loading and waiting
+    /// for the network being one wait.
+    private func wordsWait(in state: PlayState) -> Bool {
+        guard state == .loading || state == .waitingForNetwork else {
+            waitWord?.cancel()
+            waitWord = nil
+            isWaitWorded = false
+            return false
+        }
+        if waitWord == nil {
+            let shownAfter = waitWordShownAfter
+            waitWord = Task { [weak self] in
+                do { try await Task.sleep(for: shownAfter) } catch { return }
+                // Audio may have started as the sleep ended.
+                guard !Task.isCancelled, let self else { return }
+                self.isWaitWorded = true
+                self.currentSnapshot.isWaitWorded = true
+                self.snapshotBroadcaster.yield(self.currentSnapshot)
+            }
+        }
+        return isWaitWorded
     }
 
     /// A play given is no longer (`playsGiven`): it was carried out, failed or gave way.
     /// Its last snapshot was made while it still counted; when that one keeps the sign of
     /// the wait for the command that took the play's place (a move in the same book), it
-    /// must not go on saying that a play waits.
+    /// must not go on saying that a play waits, nor that one starts.
     ///
     /// `bookID`: the book the play named (`playsOfBooksGiven`), nil for one of the open book.
     func playGivenEnded(about bookID: String? = nil) {
         playsGiven -= 1
         if let bookID, let index = playsOfBooksGiven.firstIndex(of: bookID) { playsOfBooksGiven.remove(at: index) }
-        guard currentSnapshot.isPlayWaiting, !playWaits(for: currentSnapshot.chapterWait) else { return }
-        currentSnapshot.isPlayWaiting = false
+        let playWaits = currentSnapshot.isPlayWaiting && playWaits(for: currentSnapshot.chapterWait)
+        guard currentSnapshot.isPlayWaiting != playWaits || currentSnapshot.isPlayStarting != playStarts else { return }
+        currentSnapshot.isPlayWaiting = playWaits
+        currentSnapshot.isPlayStarting = playStarts
         snapshotBroadcaster.yield(currentSnapshot)
     }
 
