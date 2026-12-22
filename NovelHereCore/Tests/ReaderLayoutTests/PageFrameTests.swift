@@ -162,9 +162,9 @@ import Testing
         #expect(bottom.red > 200 && bottom.blue < 40)
     }
 
-    /// The bitmap the page view shows has the page's pixels, and the theme's picture fitted
-    /// once to the page's size looks as the picture scaled for that page alone does.
-    @Test func aPagesBitmapShowsTheFittedPictureAsTheWholeOne() async throws {
+    /// The theme's picture fitted once to the page's size looks as the picture scaled for that
+    /// page alone does.
+    @Test func aPageShowsTheFittedPictureAsTheWholeOne() async throws {
         let text = Fixture.text()
         let page = try #require(await Self.pages(text).first)
         let frame = PageFrame(text: text, page: page, spec: Fixture.phone)
@@ -175,11 +175,8 @@ import Testing
         #expect(!fitted.isFitted(to: frame.pageSize, scale: 3))
         #expect(fitted.picture === picture.picture)
 
-        let image = try #require(frame.image(scale: 2, wideColor: true, backdrop: fitted))
-        #expect(image.width == Int(frame.pageSize.width) * 2 && image.height == Int(frame.pageSize.height) * 2)
-        #expect(image.colorSpace?.name == CGColorSpace.sRGB)
-        let once = DrawnPage(image)
-        let whole = DrawnPage(try #require(frame.image(scale: 2, wideColor: true, backdrop: picture)))
+        let once = DrawnPage(frame, scale: 2, backdrop: fitted)
+        let whole = DrawnPage(frame, scale: 2, backdrop: picture)
         // Down the page's edge, through the picture's seam, and across its text.
         for (x, y) in (0..<once.height).map({ (3, $0) }) + (0..<once.width).map({ ($0, 400) }) {
             let one = once.pixel(x: x, y: y)
@@ -197,7 +194,7 @@ import Testing
         let frame = PageFrame(text: text, page: page, spec: Fixture.phone)
         let picture = PageBackdrop(Fixture.image(width: 1000, height: 1000, top: (0, 0, 1), bottom: (1, 1, 0)))
         let turned = picture.fitted(to: Fixture.phoneLandscape.size, scale: 1)
-        let drawn = DrawnPage(try #require(frame.image(scale: 1, wideColor: false, backdrop: turned)))
+        let drawn = DrawnPage(frame, backdrop: turned)
         #expect(drawn.pixel(x: 2, y: 2).blue > 200)
         #expect(drawn.pixel(x: 2, y: drawn.height - 3).red > 200)
     }

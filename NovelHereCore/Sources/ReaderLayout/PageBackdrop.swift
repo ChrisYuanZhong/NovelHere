@@ -29,16 +29,16 @@ public struct PageBackdrop: Sendable {
     /// The same picture, cropped and scaled for pages of `size` points at `scale`; as it is
     /// when no bitmap of that size can be made.
     public func fitted(to size: CGSize, scale: CGFloat) -> PageBackdrop {
-        guard let bitmap = PageBitmap(size: size, scale: scale, isWide: isWide, isOpaque: false) else { return self }
-        drawFilling(CGRect(origin: .zero, size: size), context: bitmap.context)
-        guard let image = bitmap.context.makeImage() else { return self }
+        guard let context = Self.bitmap(size: size, scale: scale, isWide: isWide) else { return self }
+        drawFilling(CGRect(origin: .zero, size: size), context: context)
+        guard let image = context.makeImage() else { return self }
         var backdrop = self
         backdrop.fitted = Fitted(image: image, size: size, scale: scale)
         return backdrop
     }
 
     /// The picture has colors sRGB does not.
-    var isWide: Bool { picture.colorSpace?.isWideGamutRGB == true }
+    private var isWide: Bool { picture.colorSpace?.isWideGamutRGB == true }
 
     /// Draws the picture over a page of `size`, upright in a y-down context: its pixels as
     /// they are when it was fitted to that page at the context's scale.
@@ -71,26 +71,20 @@ public struct PageBackdrop: Sendable {
         context.draw(picture, in: filled)
         context.restoreGState()
     }
-}
 
-/// A bitmap the size of a page, its context in the page's coordinates (origin at the top left,
-/// y downward), in the pixel layout the screen takes as it is.
-struct PageBitmap {
-    let context: CGContext
-
-    /// Nil for a page without pixels, or when there is no memory for them. `isWide`: Display P3
-    /// rather than sRGB.
-    init?(size: CGSize, scale: CGFloat, isWide: Bool, isOpaque: Bool) {
+    /// A bitmap the size of a page, its context in the page's coordinates (origin at the top
+    /// left, y downward), in the pixel layout the screen takes as it is. Nil for a page without
+    /// pixels, or when there is no memory for them. `isWide`: Display P3 rather than sRGB.
+    private static func bitmap(size: CGSize, scale: CGFloat, isWide: Bool) -> CGContext? {
         let width = Int((size.width * scale).rounded(.up))
         let height = Int((size.height * scale).rounded(.up))
-        let alpha: CGImageAlphaInfo = isOpaque ? .noneSkipFirst : .premultipliedFirst
         guard width > 0, height > 0, let space = CGColorSpace(name: isWide ? CGColorSpace.displayP3 : CGColorSpace.sRGB),
             let context = CGContext(
                 data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                bitmapInfo: alpha.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return nil }
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: scale, y: -scale)
-        self.context = context
+        return context
     }
 }

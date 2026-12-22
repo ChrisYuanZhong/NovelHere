@@ -54,9 +54,6 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
     /// Every page made and alive: the one shown, those the page view keeps beside it, and
     /// one waiting.
     let pages = NSHashTable<PageViewController>.weakObjects()
-    /// The pages after and before the one shown, made and drawn ahead where the page view keeps
-    /// none itself (`makeAhead`); never shown themselves.
-    private var ahead: [PageViewController] = []
     /// A finger is turning a page.
     var isUserTurning = false
     /// A turn of the reader's own (a tap, following the voice) is animating.
@@ -244,7 +241,6 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
         let page = makePage(shown.target)
         page.keepsAnchor = shown.keepsAnchor
         pageController.setViewControllers([page], direction: .forward, animated: false)
-        makeAhead()
         // A layout put off for a finger's turn on the old page view.
         layOutDeferred()
     }
@@ -291,7 +287,6 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
             return
         }
         deferredLayout = DeferredLayout()
-        ahead = []
         let isFirst = current?.shown == nil
         layoutCount += 1
         if !keepingPages { engine = PageLayoutEngine() }
@@ -403,33 +398,15 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
         let page = PageViewController(target: target, host: self)
         pages.add(page)
         page.loadViewIfNeeded()
-        page.canvas.marksMayFollow = turn != .curl
         page.setBackground(pageColor, backdrop: backdrop)
         page.setListening(listening)
         page.setFooterHidden(chrome.hidesFooter, animated: false)
         prepareChapter(target.chapter, around: layoutAnchor)
         page.resolve()
-        // The same page may be alive already, made ahead: its bitmap is this one's too.
-        for other in pages.allObjects where other !== page && page.canvas.adopt(from: other.canvas) { break }
         let milliseconds = (CACurrentMediaTime() - start) * 1000
         Self.logger.debug(
             "Page made: \(milliseconds, format: .fixed(precision: 2)) ms on the main thread, laid out: \(page.shown != nil)")
         return page
-    }
-
-    /// The next and the previous page are drawn while the reader reads the one shown, so a turn
-    /// to either finds its bitmap ready (`makePage`): the page view asks for a page only as it
-    /// turns to it, in every page turn. While scrubbing too: a slow scrub goes from page to
-    /// page, and a fast one passes over them.
-    func makeAhead() {
-        guard let current, current.shown != nil else {
-            ahead = []
-            return
-        }
-        let kept = ahead
-        ahead = [target(after: current), target(before: current)].compactMap(\.self).map { target in
-            kept.first { $0.shows(target, in: chapters) } ?? makePage(target)
-        }
     }
 
     func setListening(_ sentence: ListeningMark?) {
@@ -483,7 +460,6 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
     /// kept beside it, which are made again as the next turn asks for them. The chapter of a
     /// page waiting to be shown (a jump still being read) stays too, so it still arrives.
     func releaseMemory() {
-        ahead = []
         let kept = Set([current?.target.chapter, waiting?.page.target.chapter].compactMap(\.self))
         for (index, chapter) in chapters where !kept.contains(index) {
             chapter.cancel()
@@ -501,7 +477,6 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
     func memoryReturned() {
         guard let chapter = current?.shown?.chapter.index else { return }
         keepChapters(around: chapter)
-        makeAhead()
     }
 }
 

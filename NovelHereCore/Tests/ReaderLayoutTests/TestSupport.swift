@@ -72,26 +72,18 @@ struct DrawnPage {
     let height: Int
 
     init(
-        _ frame: PageFrame, backdrop: PageBackdrop? = nil, highlights: [PageHighlight] = [],
+        _ frame: PageFrame, scale: CGFloat = 1, backdrop: PageBackdrop? = nil, highlights: [PageHighlight] = [],
         pictures: [String: CGImage] = [:]
     ) {
-        width = Int(frame.pageSize.width)
-        height = Int(frame.pageSize.height)
+        width = Int(frame.pageSize.width * scale)
+        height = Int(frame.pageSize.height * scale)
         context = Fixture.bitmap(width: width, height: height)
         context.translateBy(x: 0, y: CGFloat(height))
-        context.scaleBy(x: 1, y: -1)
+        context.scaleBy(x: scale, y: -scale)
         frame.draw(in: context, backdrop: backdrop, highlights: highlights, pictures: pictures)
     }
 
-    /// A page's own bitmap (`PageFrame.image`), read back by pixel.
-    init(_ image: CGImage) {
-        width = image.width
-        height = image.height
-        context = Fixture.bitmap(width: width, height: height)
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-    }
-
-    /// The pixel at page point (x, y), as 0...255 red, green, blue.
+    /// The pixel at (x, y), a page point at scale 1, as 0...255 red, green, blue.
     func pixel(x: Int, y: Int) -> (red: Int, green: Int, blue: Int) {
         let data = context.data!.assumingMemoryBound(to: UInt8.self)
         // The bitmap's first row is the page's top.
