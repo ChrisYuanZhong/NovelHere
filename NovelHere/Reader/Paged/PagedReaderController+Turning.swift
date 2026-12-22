@@ -151,6 +151,7 @@ extension PagedReaderController {
     func present(_ page: PageViewController, direction: UIPageViewController.NavigationDirection, animated: Bool) {
         let animates = animated && turn != .none && view.window != nil
         let controller = pageController
+        endReportedTurn()
         isAnimatingTurn = animates
         controller.setViewControllers([page], direction: direction, animated: animates) { [weak self, weak controller] _ in
             guard animates, let self else { return }
@@ -177,6 +178,20 @@ extension PagedReaderController {
             if owedReveal != nil { DispatchQueue.main.async { [weak self] in self?.revealOwed() } }
         }
         if !animates { settle(page) }
+    }
+
+    /// A sliding page view reports a turn finished from within the last frame of its scroll
+    /// view's animation, which may still be ending on the next run-loop turn, when the next
+    /// page turn starts (a scrub's step, a tap made during the turn). Begun over it, that turn
+    /// is reported finished at once and a later one never, which left the text halfway between
+    /// two pages and the reader deaf to taps. The animation is at its end: what is left of it
+    /// goes first.
+    private func endReportedTurn() {
+        guard turn == .slide, !isAnimatingTurn, !isUserTurning,
+            let scroll = pageController.view.subviews.lazy.compactMap({ $0 as? UIScrollView }).first,
+            scroll.isScrollAnimating
+        else { return }
+        scroll.stopScrollingAndZooming()
     }
 
     /// The page shown came to rest: 回到朗读位置 follows what it shows (requests-6 decision
