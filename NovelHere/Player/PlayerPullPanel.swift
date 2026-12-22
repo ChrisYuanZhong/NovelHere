@@ -89,7 +89,7 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
             if let geometry {
                 geometry.dimColor.opacity(geometry.dim(top: top, drop: drop))
                 if geometry.sheet.isCard, geometry.sheetIsModal {
-                    cardShadow(shape, rect: rect, strength: geometry.widening(top: top))
+                    cardShadow(shape, rect: rect, strength: travel)
                 }
                 shape.fill(.clear)
                     .glassOrMaterial(in: shape)
@@ -98,12 +98,10 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
                     .overlay(shape.fill(.white.opacity(
                         PlayerPullLook.glassWash(sheetIsModal: geometry.sheetIsModal, isDark: colorScheme == .dark)
                             * geometry.widening(top: top))))
-                    // An iPad's card's glass, darker in the light, as the panel widens to it.
+                    // And darker in the light.
                     .overlay(shape.fill(.black.opacity(
-                        geometry.sheet.isCard
-                            ? PlayerPullLook.cardGlassShade(sheetIsModal: geometry.sheetIsModal, isDark: colorScheme == .dark)
-                                * geometry.widening(top: top)
-                            : 0)))
+                        PlayerPullLook.glassShade(sheetIsModal: geometry.sheetIsModal, isDark: colorScheme == .dark)
+                            * geometry.widening(top: top))))
                     // The player's own background, as the real sheet paints it, coming in as the
                     // layout goes large (`PlayerSheetBackground`).
                     .overlay(shape.fill(PlayerSheetBackground.color.opacity(travel)))
@@ -135,8 +133,9 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
         }
     }
 
-    /// The wide shadow an iPad's modal card casts over the dimming, around the panel's shape
-    /// and never under its glass (`PlayerPullLook.cardShadow`).
+    /// The wide shadow an iPad's modal card casts over the dimming at the large height, coming
+    /// in with it (`strength`), around the panel's shape and never under its glass
+    /// (`PlayerPullLook.cardShadow`).
     private func cardShadow(_ shape: UnevenRoundedRectangle, rect: CGRect, strength: CGFloat) -> some View {
         shape.fill(.black)
             .frame(width: rect.width, height: rect.height)
@@ -281,28 +280,30 @@ enum PlayerPullLook {
         isDark ? Color(white: 1, opacity: 0.38) : Color(white: 0, opacity: 0.25 + (0.23 - 0.25) * Double(travel))
     }
 
-    /// The sheet's glass is a private material, lighter than the public glass the panel
-    /// draws, and no API gives it or the difference: a white wash this strong over the panel's
-    /// glass, coming in as the panel widens, matches it. Over the reader's page a little; over
-    /// the tab view, where the sheet's glass sits over the system's dimming, more (measured,
-    /// iPhone 18 Pro simulator, iOS 27.2: within a level or two of 255 of the sheet with these;
-    /// without, the panel's glass was 5 levels darker over the reader, 15 over the tab view in
-    /// the dark and 10 in the light, a step at every hand-off).
+    /// The sheet's glass over the reader is a private material a little lighter in the dark than
+    /// the public glass the panel draws, and no API gives it or the difference: a white wash
+    /// this strong over the panel's glass, coming in as the panel widens, matches it (measured,
+    /// iPhone 18 Pro simulator, iOS 27.2: 5 levels of 255 darker without). Over the tab view
+    /// they meet with none. (It had 0.045 there in the dark and 0.23 in the light, which made up
+    /// for the panel's glass flattened under the hidden modal sheet:
+    /// `PlayerSheetReveal.liftPresenter`.)
     static func glassWash(sheetIsModal: Bool, isDark: Bool) -> Double {
-        if sheetIsModal { return isDark ? 0.045 : 0.23 }
-        return isDark ? 0.02 : 0
+        isDark && !sheetIsModal ? 0.02 : 0
     }
 
-    /// An iPad's card's glass is a little darker than the panel's in the light over the
-    /// reader, even with no wash: a black wash this strong matches it (the panel's 243.5 of
-    /// 255 against the card's 239.3, iPad Air 11-inch simulator, iPadOS 27); in the dark they
-    /// met within a level.
-    static func cardGlassShade(sheetIsModal: Bool, isDark: Bool) -> Double {
-        !isDark && !sheetIsModal ? 0.017 : 0
+    /// The sheet's glass is a little darker than the panel's in the light, on an iPhone and an
+    /// iPad alike: a black wash this strong matches it (measured over the reader: 246 of 255
+    /// against the sheet's 241, iPhone 18 Pro Max simulator, and 243.5 against 239.3, iPad Air
+    /// 11-inch, iOS 27; over the tab view's dimming 230 against 224 at the sheet's top and 231
+    /// against 220 at its bottom, the wash between the two).
+    static func glassShade(sheetIsModal: Bool, isDark: Bool) -> Double {
+        if isDark { return 0 }
+        return sheetIsModal ? 0.035 : 0.02
     }
 
-    /// The shadow an iPad's card casts where it is modal (over the tab view; over the reader,
-    /// nonmodal, it casts none): about 17 levels of 255 darker at its edge over the light
+    /// The shadow an iPad's card casts at the large height where it is modal (over the tab view;
+    /// over the reader, nonmodal, it casts none), beside its glass's own; at compact the
+    /// glass's is all it has: about 17 levels of 255 darker at its edge over the light
     /// dimming, gone some 90 points out (iPad Air 11-inch simulator, iPadOS 27).
     static let cardShadowOpacity: Double = 0.12
     static let cardShadowRadius: CGFloat = 75

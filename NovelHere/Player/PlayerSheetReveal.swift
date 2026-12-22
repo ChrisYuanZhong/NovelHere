@@ -18,6 +18,10 @@ import UIKit
 /// sheet, it dimmed the panel's last frame (measured, iOS 27.2: the screen at about half its
 /// levels for a frame). It is hidden with the sheet and shown with it.
 ///
+/// Nor is it modal while it is hidden (`liftPresenter`): under a modal sheet the system
+/// flattens the presenter's glass, the panel's and its buttons' with it, so the panel lost its
+/// shadow and its buttons went gray for the frames before the sheet showed (the owner, seen).
+///
 /// Closing runs the other way (the owner's request): the sheet goes hidden in the update that
 /// shows the panel where it is drawn, and the panel shrinks back into its source while the
 /// sheet is dismissed unseen; it stays hidden while it goes. A swipe down that lets the sheet
@@ -64,6 +68,8 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     /// The presenter, its tint undimmed while the sheet is hidden, and the tab view it
     /// hosts, kept dimmed meanwhile.
     private weak var tintPresenter: UIView?
+    /// The hidden sheet, modal once it shows (`liftPresenter`).
+    private weak var loweredSheet: UISheetPresentationController?
     private var keptDimmed: [UIView] = []
     private weak var controller: UIViewController?
     /// The sheet hides in the panel's next update (`panelShown`).
@@ -93,12 +99,11 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         watchSwipes(controller)
         watchDrags(controller)
         Task { [weak self] in
-            // The dimming as the system leaves it once the sheet is on screen.
             guard let self, await sheetSettled() else { return }
             // Hidden under the panel, the hand-off learns it (`PlayerSheetHandOff.sheetShown`).
-            if hidden.isEmpty, let bar { PlayerSheetBar.shared.learn(bar.place, screenHeight: bar.screenHeight) }
-            guard let seen = restingDimming else { return }
-            onDimmingSeen?(seen.dimming, seen.appearance)
+            guard hidden.isEmpty else { return }
+            if let bar { PlayerSheetBar.shared.learn(bar.place, screenHeight: bar.screenHeight) }
+            reportDimming()
         }
         guard isPending else { return }
         isPending = false
@@ -113,6 +118,12 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         return (place, height)
     }
 
+    /// The dimming as the system leaves it once the sheet is on screen.
+    private func reportDimming() {
+        guard let seen = restingDimming else { return }
+        onDimmingSeen?(seen.dimming, seen.appearance)
+    }
+
     private func hide() {
         guard hidden.isEmpty, let controller, let container = controller.presentationController?.containerView else {
             return
@@ -120,6 +131,7 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         let views = [container] + dimmingViews(of: controller)
         hidden = views.map { HiddenView(view: $0, mask: $0.layer.mask) }
         undimPresenter()
+        liftPresenter()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for view in views { view.layer.mask = CALayer() }
@@ -182,7 +194,31 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         }
         CATransaction.commit()
         hidden = []
+        lowerPresenter()
         redimPresenter()
+        Task { [weak self] in
+            // The dimming of a sheet presented hidden, now that it is the system's again.
+            guard let self, await sheetSettled(), hidden.isEmpty else { return }
+            reportDimming()
+        }
+    }
+
+    /// The presenter's glass is drawn as with no sheet over it while the sheet is hidden: under
+    /// a modal sheet the system flattens all of it, the panel's too (no shadow, no highlights,
+    /// its buttons gray), and a nonmodal one leaves it. A sheet nonmodal at some height already
+    /// (over the reader) stays as it is.
+    private func liftPresenter() {
+        guard let sheet = controller?.presentationController as? UISheetPresentationController,
+              sheet.largestUndimmedDetentIdentifier == nil
+        else { return }
+        sheet.largestUndimmedDetentIdentifier = .large
+        loweredSheet = sheet
+    }
+
+    /// The sheet shows, modal again.
+    private func lowerPresenter() {
+        loweredSheet?.largestUndimmedDetentIdentifier = nil
+        loweredSheet = nil
     }
 
     /// The panel takes the app's tint, as the sheet does: over the tab view the system dims

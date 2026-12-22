@@ -37,7 +37,7 @@ struct PlayerPullGeometry: Equatable {
     /// over the tab view (`SheetDimming`).
     var dimColor: Color = .black
     /// The sheet is modal here (over the tab view): the system dims under it at both heights,
-    /// and its glass, drawn over that dimming, is matched there (`PlayerPullLook.glassWash`).
+    /// and its glass, drawn over that dimming, is matched there (`PlayerPullLook.glassShade`).
     var sheetIsModal = false
     /// The large sheet's top corners in its own points, when they have been read; else the
     /// floating sheet's (the same on the iPhone 18 Pro, iOS 27.2).
@@ -234,9 +234,16 @@ struct PlayerPullGeometry: Equatable {
     /// The panel's own glass: where the capsule's glass stays drawn under it, the panel's
     /// comes in as it leaves the capsule, as the capsule's picture goes (glass over the
     /// capsule's glass drew it about 30 of 255 lighter than the capsule, so the panel's first
-    /// frame and a close's last stepped, measured, iOS 27.2); else drawn throughout.
+    /// frame and a close's last stepped, measured, iOS 27.2). An iPhone's goes, with its
+    /// shadow and its edge, as the panel's opaque background covers it (`travel`): the
+    /// system's large sheet has neither there, and they went in a frame as it took the panel's
+    /// place (the owner, seen). Late (the cube), so the page barely shows through the two on
+    /// the way. An iPad's card keeps both at the large height.
     func glassOpacity(top: CGFloat) -> CGFloat {
-        capsuleGlassStays ? 1 - iconOpacity(top: top) : 1
+        let own = capsuleGlassStays ? 1 - iconOpacity(top: top) : 1
+        guard !sheet.isCard else { return own }
+        let travel = travel(top: top)
+        return own * (1 - travel * travel * travel)
     }
 
     func contentOpacity(top: CGFloat) -> CGFloat {

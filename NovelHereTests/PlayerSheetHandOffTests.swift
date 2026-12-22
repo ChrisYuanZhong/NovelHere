@@ -272,6 +272,33 @@ struct PlayerSheetHandOffTests {
         #expect(!handOff.pull.isActive)
     }
 
+    // MARK: The hidden sheet
+
+    /// A sheet hidden under the panel is not modal, so the system leaves the panel's glass as it
+    /// is; it is modal again as it shows. One nonmodal already stays as it is.
+    @Test(arguments: [nil, UISheetPresentationController.Detent.Identifier.medium])
+    func aHiddenSheetIsNotModal(undimmed: UISheetPresentationController.Detent.Identifier?) async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true }
+        let root = UIViewController(), content = UIViewController()
+        window.rootViewController = root
+        window.isHidden = false
+        let sheet = try #require(content.sheetPresentationController)
+        sheet.detents = [.medium(), .large()]
+        sheet.largestUndimmedDetentIdentifier = undimmed
+        await withCheckedContinuation { continuation in
+            root.present(content, animated: false) { continuation.resume() }
+        }
+        let reveal = PlayerSheetReveal()
+        reveal.isPending = true
+        reveal.sheetAdded(content)
+        #expect(sheet.largestUndimmedDetentIdentifier == undimmed ?? .large)
+        reveal.show()
+        #expect(sheet.largestUndimmedDetentIdentifier == undimmed)
+        content.dismiss(animated: false)
+    }
+
     // MARK: The sheet settling
 
     /// With no sheet on screen (here, none at all), the wait for it says so at once.

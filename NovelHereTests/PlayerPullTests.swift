@@ -247,6 +247,13 @@ struct PlayerPullTests {
         FloatingSheet.learned[screen] = nil
     }
 
+    /// An iPhone's large sheet has no glass, so no shadow of it either; an iPad's card keeps it.
+    @Test func thePanelsGlassGoesAsAnIPhonesSheetFillsTheScreen() {
+        #expect(geometry.glassOpacity(top: geometry.compactTop) == 1)
+        #expect(near(geometry.glassOpacity(top: geometry.largeTop), 0))
+        #expect(card.glassOpacity(top: card.largeTop) == 1)
+    }
+
     @Test func theLargeSheetsCornersReplaceTheFloatingOnesAtTheTop() {
         let sheet = FloatingSheet.estimate(screen: CGSize(width: 402, height: 874), displayCornerRadius: 62)
         var geometry = PlayerPullGeometry(
