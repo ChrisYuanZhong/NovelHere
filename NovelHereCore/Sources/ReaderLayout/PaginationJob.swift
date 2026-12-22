@@ -43,6 +43,18 @@ final class PaginationJob {
         tall = TallFrame(framesetter: framesetter, width: column.width, lineSpacing: text.style.lineSpacing)
     }
 
+    /// One whole layout (`run`), nil when its task is canceled. Setting up the framesetter takes
+    /// in the whole chapter, so a layout canceled before it does not begin it, and one canceled
+    /// during it lays out no line.
+    static func layOut(
+        _ text: ChapterText, in spec: PageSpec, around anchor: Int, report: (Pagination) -> Void
+    ) -> Pagination? {
+        guard !Task.isCancelled else { return nil }
+        let job = PaginationJob(text: text, spec: spec)
+        guard !Task.isCancelled else { return nil }
+        return job.run(anchor: anchor, report: report)
+    }
+
     /// Lays out every page, the anchor's first. `report` gets the pages known so far: the
     /// anchor's alone, then with its neighbors, then every `reportInterval` pages, and the
     /// complete pagination last. Nil when the task is canceled first.

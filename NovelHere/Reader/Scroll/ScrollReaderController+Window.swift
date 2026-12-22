@@ -232,6 +232,8 @@ extension ScrollReaderController {
         CATransaction.commit()
         isShifting = false
         scrollView.tile()
+        // The page waiting for new colors waits for this chapter now, no longer for the one gone.
+        if isHoldingColors { recolor() }
         logDrawn(scrollView.drawnAtOnce - drawn, since: drawing)
         placeAfter(target)
         if abs(shown - offset) >= 0.5 {

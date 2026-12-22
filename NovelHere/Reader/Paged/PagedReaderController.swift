@@ -48,10 +48,15 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
     var pendingMark: (chapter: Int, range: Range<Int>)?
     private(set) var listening: ListeningMark?
     private(set) var pageColor = UIColor.systemBackground
-    private(set) var picture: CGImage?
+    /// The theme's picture, fitted to the pages' size once that is done (`fitBackdrop`).
+    private(set) var backdrop: PageBackdrop?
+    private var fitting: Task<Void, Never>?
     /// Every page made and alive: the one shown, those the page view keeps beside it, and
     /// one waiting.
     let pages = NSHashTable<PageViewController>.weakObjects()
+    /// The pages after and before the one shown, made and drawn ahead where the page view keeps
+    /// none itself (`makeAhead`); never shown themselves.
+    private var ahead: [PageViewController] = []
     /// A finger is turning a page.
     var isUserTurning = false
     /// A turn of the reader's own (a tap, following the voice) is animating.
@@ -122,6 +127,7 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
 
     isolated deinit {
         for task in reading.values { task.cancel() }
+        fitting?.cancel()
     }
 
     /// The page on screen.
@@ -146,6 +152,9 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
         view.addSubview(pageContainer)
         installGestures()
         install(pageController)
+        registerForTraitChanges([UITraitDisplayScale.self]) { (controller: PagedReaderController, _) in
+            controller.fitBackdrop()
+        }
         // The fingers on the pages, for auto-follow (requests-6 decision 48).
         view.addGestureRecognizer(SurfaceTouchRecognizer { [weak reader] began, ended in
             reader?.surfaceTouches(began: began, ended: ended)
@@ -235,6 +244,7 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
         let page = makePage(shown.target)
         page.keepsAnchor = shown.keepsAnchor
         pageController.setViewControllers([page], direction: .forward, animated: false)
+        makeAhead()
         // A layout put off for a finger's turn on the old page view.
         layOutDeferred()
     }
@@ -260,6 +270,8 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
         let geometry = PageGeometry(size: view.bounds.size, safeArea: textInsets(in: window), margin: style.horizontalMargin)
         guard geometry != self.geometry else { return false }
         self.geometry = geometry
+        reader.texts.setPage(geometry.spec, scale: traitCollection.displayScale)
+        fitBackdrop()
         reader.practiceLayoutReady(geometry.spec)
         layOutAgain()
         return true
@@ -279,6 +291,7 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
             return
         }
         deferredLayout = DeferredLayout()
+        ahead = []
         let isFirst = current?.shown == nil
         layoutCount += 1
         if !keepingPages { engine = PageLayoutEngine() }
@@ -390,15 +403,33 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
         let page = PageViewController(target: target, host: self)
         pages.add(page)
         page.loadViewIfNeeded()
-        page.setBackground(pageColor, picture: picture)
+        page.canvas.marksMayFollow = turn != .curl
+        page.setBackground(pageColor, backdrop: backdrop)
         page.setListening(listening)
         page.setFooterHidden(chrome.hidesFooter, animated: false)
         prepareChapter(target.chapter, around: layoutAnchor)
         page.resolve()
+        // The same page may be alive already, made ahead: its bitmap is this one's too.
+        for other in pages.allObjects where other !== page && page.canvas.adopt(from: other.canvas) { break }
         let milliseconds = (CACurrentMediaTime() - start) * 1000
         Self.logger.debug(
             "Page made: \(milliseconds, format: .fixed(precision: 2)) ms on the main thread, laid out: \(page.shown != nil)")
         return page
+    }
+
+    /// The next and the previous page are drawn while the reader reads the one shown, so a turn
+    /// to either finds its bitmap ready (`makePage`). A sliding page view keeps its neighbors
+    /// itself; the other page turns ask for a page only as they turn to it. Not while scrubbing,
+    /// which passes over the neighbors.
+    func makeAhead() {
+        guard turn != .slide, !isScrubbing, let current, current.shown != nil else {
+            ahead = []
+            return
+        }
+        let kept = ahead
+        ahead = [target(after: current), target(before: current)].compactMap(\.self).map { target in
+            kept.first { $0.shows(target, in: chapters) } ?? makePage(target)
+        }
     }
 
     func setListening(_ sentence: ListeningMark?) {
@@ -408,9 +439,30 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
 
     func setBackground(_ color: UIColor, picture: UIImage?) {
         pageColor = color
-        self.picture = picture?.cgImage
+        if picture?.cgImage !== backdrop?.picture { backdrop = picture?.cgImage.map { PageBackdrop($0) } }
         if isViewLoaded { view.backgroundColor = color }
-        for page in pages.allObjects { page.setBackground(color, picture: self.picture) }
+        for page in pages.allObjects { page.setBackground(color, backdrop: backdrop) }
+        fitBackdrop()
+    }
+
+    /// Crops and scales the theme's picture to the pages' size once, off the main actor, for
+    /// every page drawn from then on; a page drawn before scales the whole picture itself.
+    private func fitBackdrop() {
+        fitting?.cancel()
+        fitting = nil
+        let scale = max(traitCollection.displayScale, 1)
+        guard let whole = backdrop, let size = geometry?.spec.size, !whole.isFitted(to: size, scale: scale) else { return }
+        fitting = Task { [weak self] in
+            let fitted = await Self.fitted(whole, to: size, scale: scale)
+            guard let fitted, let self, !Task.isCancelled else { return }
+            backdrop = fitted
+            for page in pages.allObjects { page.setBackground(pageColor, backdrop: fitted) }
+        }
+    }
+
+    @concurrent
+    private nonisolated static func fitted(_ backdrop: PageBackdrop, to size: CGSize, scale: CGFloat) async -> PageBackdrop? {
+        Task.isCancelled ? nil : backdrop.fitted(to: size, scale: scale)
     }
 
     // MARK: - Over the text
@@ -431,6 +483,7 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
     /// kept beside it, which are made again as the next turn asks for them. The chapter of a
     /// page waiting to be shown (a jump still being read) stays too, so it still arrives.
     func releaseMemory() {
+        ahead = []
         let kept = Set([current?.target.chapter, waiting?.page.target.chapter].compactMap(\.self))
         for (index, chapter) in chapters where !kept.contains(index) {
             chapter.cancel()
@@ -448,6 +501,7 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
     func memoryReturned() {
         guard let chapter = current?.shown?.chapter.index else { return }
         keepChapters(around: chapter)
+        makeAhead()
     }
 }
 

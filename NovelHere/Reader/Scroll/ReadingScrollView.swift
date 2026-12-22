@@ -122,6 +122,11 @@ final class ReadingScrollView: UIScrollView {
         for (key, view) in live where matches(key) { tiles.configure(view, for: key, drawingNow: false) }
     }
 
+    /// The slices on screen now.
+    var visible: [SliceKey: ScrollSliceView] {
+        live.filter { $0.value.frame.intersects(bounds) }
+    }
+
     /// Lets go of every slice view off the screen and of their bitmaps (the app went to the
     /// background, or memory runs short); they are made again as the text scrolls.
     func recycleOffscreen() {

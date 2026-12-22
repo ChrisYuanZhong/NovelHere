@@ -267,6 +267,19 @@ import Testing
         #expect(reports.reports == 1)
     }
 
+    /// A layout canceled before it began, or while its framesetter was set up, reports nothing.
+    @Test func aLayoutCanceledFirstReportsNothing() async {
+        let text = Fixture.text(Self.longChapter)
+        let reports = await Task { () -> Int in
+            withUnsafeCurrentTask { $0?.cancel() }
+            var reports = 0
+            _ = PaginationJob.layOut(text, in: Fixture.phone, around: 0) { _ in reports += 1 }
+            _ = ColumnLayoutJob.layOut(text, in: Fixture.phone, around: 0) { _ in reports += 1 }
+            return reports
+        }.value
+        #expect(reports == 0)
+    }
+
     /// A wide picture that shares its paragraph with text (here with the first-line indent)
     /// is sized for its line, so it stays inside the column.
     @Test func aWidePictureInAnIndentedParagraphStaysInTheColumn() async throws {

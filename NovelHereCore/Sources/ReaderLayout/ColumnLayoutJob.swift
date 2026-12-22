@@ -44,6 +44,18 @@ final class ColumnLayoutJob {
         tall = TallFrame(framesetter: framesetter, width: column.width, lineSpacing: text.style.lineSpacing)
     }
 
+    /// One whole layout (`run`), nil when its task is canceled. Setting up the framesetter takes
+    /// in the whole chapter, so a layout canceled before it does not begin it, and one canceled
+    /// during it lays out no line.
+    static func layOut(
+        _ text: ChapterText, in spec: PageSpec, around anchor: Int, report: (ChapterColumn) -> Void
+    ) -> ChapterColumn? {
+        guard !Task.isCancelled else { return nil }
+        let job = ColumnLayoutJob(text: text, spec: spec)
+        guard !Task.isCancelled else { return nil }
+        return job.run(anchor: anchor, report: report)
+    }
+
     /// Lays out the whole column. `report` gets the column known so far: the lines around
     /// the anchor first, then more every `reportInterval` units, and the complete column
     /// last. Nil when the task is canceled first.

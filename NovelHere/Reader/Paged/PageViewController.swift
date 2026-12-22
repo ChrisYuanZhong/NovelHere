@@ -73,7 +73,10 @@ final class PageViewController: UIViewController {
         canvas.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(longPressed)))
         canvas.turn = { [weak self] forward in self?.host?.accessibilityTurn(forward: forward) ?? false }
         canvas.perform = { [weak self] action, offset in self?.performForVoiceOver(action, at: offset) ?? false }
+        canvas.screenSource = host?.view
         canvas.markColors = host?.markColors
+        // VoiceOver reads the text in the book's language; its own choice when the book names none.
+        canvas.accessibilityLanguage = host?.style?.language
         // Increase Contrast shows the footer in the text's own color.
         registerForTraitChanges([UITraitAccessibilityContrast.self]) { (page: PageViewController, _) in
             page.updateFooter()
@@ -83,6 +86,18 @@ final class PageViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         footer.frame = host?.geometry?.footer ?? .zero
+    }
+
+    /// Coming on screen (a finger begins to drag it in, a turn starts): its text is there from
+    /// the first frame.
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        canvas.isOnScreen = true
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        canvas.isOnScreen = false
     }
 
     // MARK: - Showing
@@ -97,9 +112,10 @@ final class PageViewController: UIViewController {
             let page = pagination.pages[index]
             let frame = PageFrame(text: chapter.chapter.text, page: page, spec: spec)
             shown = ShownPage(chapter: chapter, page: page, frame: frame)
-            canvas.page = (frame, chapter.chapter.text)
-            // The sentence read aloud, now that the page knows which text it draws.
+            // The sentence read aloud, now that the page knows which text it draws; before the
+            // text, so the page is drawn once, with it.
             setListening(listening)
+            canvas.page = PageCanvasView.LaidOutPage(frame: frame, text: chapter.chapter.text, spec: spec)
             loadPictures(of: frame)
         }
         updateFooter()
@@ -111,9 +127,9 @@ final class PageViewController: UIViewController {
     private func loadPictures(of frame: PageFrame) {
         guard !frame.pictures.isEmpty, let host, let limit = host.style?.imageMaxPixels else { return }
         picturesLoad = host.reader.texts.loadPictures(
-            frame.pictures.map { ($0.name, $0.rect.size) }, scale: view.traitCollection.displayScale, limit: limit
+            frame.pictures.map { ($0.name, $0.rect.size) }, scale: host.traitCollection.displayScale, limit: limit
         ) { [weak self] name, image in
-            self?.canvas.pictures[name] = image
+            self?.canvas.addPicture(image, named: name)
         }
     }
 
@@ -158,9 +174,9 @@ final class PageViewController: UIViewController {
     }
 
     /// The theme's page, and the footer in its text's color.
-    func setBackground(_ color: UIColor, picture: CGImage?) {
+    func setBackground(_ color: UIColor, backdrop: PageBackdrop?) {
         canvas.pageColor = color
-        canvas.picture = picture
+        canvas.backdrop = backdrop
         updateFooter()
     }
 
@@ -174,8 +190,10 @@ final class PageViewController: UIViewController {
     func setListening(_ sentence: ListeningMark?) {
         listening = sentence
         let marks = PageMarks(listening: sentence?.drawn(in: shown?.chapter.chapter), chapter: target.chapter)
-        canvas.marks.listening = marks.listening
-        canvas.marks.listeningIsPaused = marks.listeningIsPaused
+        var all = canvas.marks
+        all.listening = marks.listening
+        all.listeningIsPaused = marks.listeningIsPaused
+        canvas.marks = all
     }
 
     /// An action of the sentence menu, from VoiceOver (`PageCanvasView.perform`), on the

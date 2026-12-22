@@ -23,9 +23,30 @@ public struct PageHighlight: Sendable {
     }
 }
 
-// Drawing a page for the app's page view: what `UIView.draw(_:)` calls with the view's
-// context. The scrolling reader's slices draw its text alone (`drawText`).
+// Drawing a page for the app's page view, which shows it as a bitmap (`image`). The scrolling
+// reader's slices draw its text alone (`drawText`).
 extension PageFrame {
+    /// The whole page as an opaque bitmap at `scale` (`draw`): what the page view shows, made
+    /// off the main thread for a page made ahead. In Display P3 when the screen shows it
+    /// (`wideColor`) and a picture on the page or behind it has colors sRGB does not; else in
+    /// sRGB, as the theme's colors are. Nil when there is no memory for it.
+    public func image(
+        scale: CGFloat, wideColor: Bool, backdrop: PageBackdrop? = nil, highlights: [PageHighlight] = [],
+        pictures bitmaps: [String: CGImage] = [:]
+    ) -> CGImage? {
+        let isWide = wideColor
+            && (backdrop?.isWide == true
+                || pictures.contains { bitmaps[$0.name]?.colorSpace?.isWideGamutRGB == true })
+        guard let context = PageBitmap(size: pageSize, scale: scale, isWide: isWide, isOpaque: true)?.context else {
+            return nil
+        }
+        // The pixels a page of a fractional size only partly covers are the page's color too.
+        context.setFillColor(text.backgroundColor)
+        context.fill(CGRect(x: 0, y: 0, width: pageSize.width + 1, height: pageSize.height + 1))
+        draw(in: context, backdrop: backdrop, highlights: highlights, pictures: bitmaps)
+        return context.makeImage()
+    }
+
     /// Draws the whole page into `context`, whose coordinates are the page's (origin at the
     /// top left, y downward, as in `UIView.draw(_:)`): the theme's color, the theme's
     /// picture over it when there is one (filling the page, cropped to its shape), the
@@ -34,7 +55,7 @@ extension PageFrame {
     /// leaves its space empty. Text that does not fit (a line taller than the page) is cut
     /// off at the page's edges.
     public func draw(
-        in context: CGContext, backgroundImage: CGImage? = nil, highlights: [PageHighlight] = [],
+        in context: CGContext, backdrop: PageBackdrop? = nil, highlights: [PageHighlight] = [],
         pictures bitmaps: [String: CGImage] = [:]
     ) {
         let bounds = CGRect(origin: .zero, size: pageSize)
@@ -43,7 +64,7 @@ extension PageFrame {
         context.clip(to: bounds)
         context.setFillColor(text.backgroundColor)
         context.fill(bounds)
-        if let backgroundImage { drawFilling(backgroundImage, in: bounds, context: context) }
+        backdrop?.draw(over: pageSize, in: context)
         drawText(in: context, highlights: highlights, pictures: bitmaps)
     }
 
@@ -88,20 +109,5 @@ extension PageFrame {
         context.translateBy(x: textRect.minX, y: textRect.maxY)
         context.scaleBy(x: 1, y: -1)
         context.textMatrix = .identity
-    }
-
-    /// The picture scaled to cover `rect`, centered, upright in a y-down context.
-    private func drawFilling(_ image: CGImage, in rect: CGRect, context: CGContext) {
-        guard image.width > 0, image.height > 0 else { return }
-        let scale = max(rect.width / CGFloat(image.width), rect.height / CGFloat(image.height))
-        let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
-        let filled = CGRect(
-            x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
-        context.saveGState()
-        context.translateBy(x: 0, y: rect.maxY + rect.minY)
-        context.scaleBy(x: 1, y: -1)
-        context.interpolationQuality = .high
-        context.draw(image, in: filled)
-        context.restoreGState()
     }
 }

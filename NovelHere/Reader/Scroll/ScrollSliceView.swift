@@ -25,6 +25,13 @@ final class ScrollSliceView: UIView {
         let spec: PageSpec
     }
 
+    /// A slice drawn in new colors before they show (`recolored`), from what the view showed at
+    /// its render `count`.
+    struct Recolored {
+        fileprivate let image: CGImage
+        fileprivate let count: Int
+    }
+
     private(set) var content: Content?
     private(set) var marks = PageMarks()
     private(set) var markColors: ReaderMarkColors?
@@ -98,7 +105,8 @@ final class ScrollSliceView: UIView {
         picturesLoad = nil
         self.content = content
         madeSlice = nil
-        pictures = [:]
+        // The same band's pictures are the same pictures: they do not blink out and in.
+        if !isSameBand { pictures = [:] }
         self.marks = marks
         markColors = colors
         if !isSameBand { layer.contents = nil }
@@ -117,7 +125,39 @@ final class ScrollSliceView: UIView {
         render()
     }
 
+    /// The slice drawn off the main actor in the new colors of its chapter (`text`), not shown
+    /// yet: a change of colors shows the page's and every visible slice's together
+    /// (`ScrollReaderController.recolor`). Nil for a view showing nothing.
+    func recolored(as text: ChapterText, colors: ReaderMarkColors?) async -> Recolored? {
+        guard let content else { return nil }
+        let count = renderCount
+        let new = Content(text: text, column: content.column, range: content.range, spec: content.spec)
+        let image = await Self.rendered(
+            new, highlights: highlights(colors), pictures: pictures, scale: traitCollection.displayScale)
+        return image.map { Recolored(image: $0, count: count) }
+    }
+
+    /// Shows the slice in new colors: `ready` when nothing of it changed since that was drawn;
+    /// else drawn now where it is on screen (the old colors do not go with the new page), and
+    /// off the main actor where it is not.
+    func recolor(as text: ChapterText, colors: ReaderMarkColors?, ready: Recolored?, isOnScreen: Bool) {
+        guard let content else { return }
+        self.content = Content(text: text, column: content.column, range: content.range, spec: content.spec)
+        madeSlice = nil
+        markColors = colors
+        if let ready, ready.count == renderCount {
+            rendering?.cancel()
+            renderCount += 1
+            setImage(ready.image, scale: traitCollection.displayScale)
+        } else if isOnScreen {
+            renderNow()
+        } else {
+            render()
+        }
+    }
+
     func addPicture(_ image: CGImage, named name: String) {
+        guard pictures[name] !== image else { return }
         pictures[name] = image
         render()
     }
@@ -141,7 +181,7 @@ final class ScrollSliceView: UIView {
         rendering?.cancel()
         renderCount += 1
         let count = renderCount
-        let highlights = highlights
+        let highlights = self.highlights(markColors)
         let pictures = pictures
         let scale = traitCollection.displayScale
         #if DEBUG
@@ -167,12 +207,12 @@ final class ScrollSliceView: UIView {
             Self.rendersNow += 1
         #endif
         let scale = traitCollection.displayScale
-        setImage(Self.image(of: content, highlights: highlights, pictures: pictures, scale: scale), scale: scale)
+        setImage(Self.image(of: content, highlights: highlights(markColors), pictures: pictures, scale: scale), scale: scale)
     }
 
     /// The marks as the page draws them, in this theme's colors and the system's settings.
-    private var highlights: [PageHighlight] {
-        markColors.map {
+    private func highlights(_ colors: ReaderMarkColors?) -> [PageHighlight] {
+        colors.map {
             marks.highlights($0, underlinesListening: ReaderMarkColors.underlinesListening(in: traitCollection))
         } ?? []
     }

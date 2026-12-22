@@ -115,7 +115,7 @@ extension LayoutEngine where Layout == Pagination {
     public static var defaultCacheLimit: Int { 32 }
 
     public init(cacheLimit: Int = defaultCacheLimit) {
-        self.init(cacheLimit: cacheLimit) { PaginationJob(text: $0, spec: $1).run(anchor: $2, report: $3) }
+        self.init(cacheLimit: cacheLimit) { PaginationJob.layOut($0, in: $1, around: $2, report: $3) }
     }
 }
 
@@ -123,6 +123,6 @@ extension LayoutEngine where Layout == ChapterColumn {
     public static var defaultCacheLimit: Int { 8 }
 
     public init(cacheLimit: Int = defaultCacheLimit) {
-        self.init(cacheLimit: cacheLimit) { ColumnLayoutJob(text: $0, spec: $1).run(anchor: $2, report: $3) }
+        self.init(cacheLimit: cacheLimit) { ColumnLayoutJob.layOut($0, in: $1, around: $2, report: $3) }
     }
 }

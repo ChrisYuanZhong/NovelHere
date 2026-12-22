@@ -133,6 +133,16 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     private(set) var listening: ListeningMark?
     private(set) var chrome = ReaderChrome()
     private(set) var pageColor = UIColor.systemBackground
+    /// The theme's page not shown yet: it comes with the text in its colors (`setBackground`).
+    private var heldBackground: (color: UIColor, picture: UIImage?)?
+    /// A change of colors alone waits for the text on screen (`recolor`): the page, the slices
+    /// and their marks keep the colors of before.
+    private(set) var isHoldingColors = false
+    /// The marks' colors of before, while the colors are held.
+    private var heldMarkColors: ReaderMarkColors?
+    /// Counts the changes of colors and the new layouts: a chapter read for an older one's
+    /// colors is not shown.
+    private var recolorCount = 0
     /// Our own animated scroll (following the voice) is under way: changes above the screen
     /// wait for its end.
     var isAnimatingFollow = false
@@ -310,7 +320,10 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     func setStyle(_ style: ReaderTextStyle) {
         guard style != self.style else { return }
         let keepsColumns = self.style?.laysOutLike(style) == true
+        if !isHoldingColors { heldMarkColors = markColors }
         self.style = style
+        // VoiceOver reads the text in the book's language; its own choice when the book names none.
+        scrollView.readingElement.accessibilityLanguage = style.language
         if !updateGeometry() { layOutAgain(keepingColumns: keepsColumns) }
     }
 
@@ -331,6 +344,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         // reading top would read the old strip wrongly).
         keepPlaceOnScreen()
         self.geometry = geometry
+        reader.texts.setPage(geometry.page.spec, scale: traitCollection.displayScale)
         reader.practiceLayoutReady(geometry.page.spec)
         scrollView.overscan = (ScrollGeometry.overscanScreens * geometry.screen).rounded()
         layOutAgain(keepingColumns: false)
@@ -357,6 +371,9 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
             recolor()
             return
         }
+        // The old strip stays only until the new layout's text comes: no colors are held for it.
+        recolorCount += 1
+        endRecolorHold()
         interruptScrub()
         // A new layout reads every chapter anyway: it goes around the new text's place.
         if let check = endTextCheck(), target == nil {
@@ -378,19 +395,43 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         prepare(target.position.chapterIndex, around: anchorOffset(of: target))
     }
 
-    /// The chapters shown and being prepared, set in the new colors; their columns stay.
-    private func recolor() {
+    /// The chapters shown and being prepared, set in the new colors; their columns stay. The new
+    /// page (`setBackground`) and the slices on screen come in together, once the chapters on
+    /// screen are read in the new colors and drawn: until then the old page stays behind the old
+    /// text, which would be unreadable on the new one. The other chapters follow as they are
+    /// read. Asked again for a strip shown anew meanwhile (`resetStrip`): the page then waits for
+    /// that strip's chapter.
+    func recolor() {
         guard let style else { return }
         let texts = reader.texts
+        recolorCount += 1
+        let id = recolorCount
+        isHoldingColors = true
         var seen: Set<ObjectIdentifier> = []
-        for chapter in Array(chapters.values) + Array(blocks.values) where seen.insert(ObjectIdentifier(chapter)).inserted {
+        var onScreen: [(chapter: ScrollChapter, read: Task<ReaderChapter?, Never>)] = []
+        var others = onScreen
+        let visible = visibleRange
+        for chapter in Array(blocks.values) + Array(chapters.values) where seen.insert(ObjectIdentifier(chapter)).inserted {
             let index = chapter.index
-            Task { [weak self, weak chapter] in
-                guard let recolored = try? await texts.chapter(index, style: style), let self, let chapter,
-                    self.style == style
-                else { return }
-                chapter.recolor(recolored)
-                scrollView.reconfigure { $0.chapter == index && $0.layout == chapter.layout }
+            // Nil: it cannot be read, or not in these colors any more.
+            let read = Task { try? await texts.chapter(index, style: style) }
+            let block = blocks[index] === chapter ? strip.block(chapter: index) : nil
+            if let block, block.bottom > visible.lowerBound, block.top < visible.upperBound {
+                onScreen.append((chapter, read))
+            } else {
+                others.append((chapter, read))
+            }
+        }
+        Task { [weak self, onScreen, others] in
+            var recolored: [(chapter: ScrollChapter, text: ReaderChapter)] = []
+            for (chapter, read) in onScreen {
+                if let text = await read.value { recolored.append((chapter, text)) }
+            }
+            await self?.showRecolored(recolored, recolor: id)
+            for (chapter, read) in others {
+                guard let text = await read.value else { continue }
+                guard let self, id == recolorCount else { return }
+                apply([(chapter, text)], ready: [:])
             }
         }
         // Texts on their way in the old colors are read again in the new.
@@ -403,6 +444,55 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         // The chapters read again after a change of the book's text are read in the new
         // colors (the read in the old ones gives nothing any more).
         startTextCheck()
+    }
+
+    /// The chapters on screen, read in the new colors: their visible slices are drawn off the main
+    /// actor, then shown with the new page in one transaction. A chapter that could not be read
+    /// is not here, and holds nothing up. Nothing for a change of colors a later one replaced.
+    private func showRecolored(_ recolored: [(chapter: ScrollChapter, text: ReaderChapter)], recolor id: Int) async {
+        guard id == recolorCount else { return }
+        let colors = markColors
+        var drawing: [ReadingScrollView.SliceKey: Task<ScrollSliceView.Recolored?, Never>] = [:]
+        for (key, view) in scrollView.visible {
+            guard let text = recolored.first(where: { shows(key, $0.chapter) })?.text.text else { continue }
+            drawing[key] = Task { await view.recolored(as: text, colors: colors) }
+        }
+        var ready: [ReadingScrollView.SliceKey: ScrollSliceView.Recolored] = [:]
+        for (key, task) in drawing { ready[key] = await task.value }
+        guard id == recolorCount else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        endRecolorHold()
+        apply(recolored, ready: ready)
+        CATransaction.commit()
+    }
+
+    /// The chapters take their text in the new colors, and their slices show it.
+    private func apply(
+        _ recolored: [(chapter: ScrollChapter, text: ReaderChapter)],
+        ready: [ReadingScrollView.SliceKey: ScrollSliceView.Recolored]
+    ) {
+        for (chapter, text) in recolored {
+            chapter.recolor(text)
+            // Another text by now (decision 121): its own layout is on its way.
+            guard chapter.chapter.text === text.text else { continue }
+            for (key, view) in scrollView.live where shows(key, chapter) {
+                view.recolor(
+                    as: text.text, colors: markColors, ready: ready[key],
+                    isOnScreen: view.frame.intersects(scrollView.bounds))
+            }
+        }
+    }
+
+    /// The slice is one of this chapter's, as the strip shows it.
+    private func shows(_ key: ReadingScrollView.SliceKey, _ chapter: ScrollChapter) -> Bool {
+        key.chapter == chapter.index && key.layout == chapter.layout && blocks[key.chapter] === chapter
+    }
+
+    /// The colors held for a change of colors end: the new page shows, if one waits.
+    private func endRecolorHold() {
+        isHoldingColors = false
+        showHeldBackground()
     }
 
     /// Scroll (Infinite) or Scroll, from the appearance. Joining lets the window grow;
@@ -424,8 +514,25 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     // MARK: - The page
 
     /// The backdrop exists from the start: a new surface gets its picture before its view
-    /// loads (`ReaderModel.attach`), and keeps it.
+    /// loads (`ReaderModel.attach`), and keeps it. A new color over text on screen comes with
+    /// the text in its new colors (`recolor`), which the model asks for in the same update,
+    /// before or after this: at once only when no such change came by the update's end.
     func setBackground(_ color: UIColor, picture: UIImage?) {
+        heldBackground = (color, picture)
+        guard !isHoldingColors else { return }
+        guard isViewLoaded, !strip.blocks.isEmpty, color != pageColor else {
+            showHeldBackground()
+            return
+        }
+        Task { [weak self] in
+            guard let self, !isHoldingColors else { return }
+            showHeldBackground()
+        }
+    }
+
+    private func showHeldBackground() {
+        guard let (color, picture) = heldBackground else { return }
+        heldBackground = nil
         pageColor = color
         backdrop.backgroundColor = color
         backdrop.image = picture
@@ -604,6 +711,7 @@ extension ScrollReaderController: ScrollTileSource {
         }
         let text = chapter.chapter.text
         let marks = marks(for: key.chapter)
+        let markColors = isHoldingColors ? heldMarkColors : self.markColors
         // The same lines in the same text keep their slice: only the marks may be new.
         if let shown = view.content, shown.text === text, shown.range.index == range.index,
             shown.range.band == range.band, shown.range.isFinal == range.isFinal

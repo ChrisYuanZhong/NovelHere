@@ -174,8 +174,8 @@ nonisolated struct ReplacementWaits: Equatable, Sendable {
 ///
 /// Pictures: a chapter is set with their sizes only, read from the files' headers; a page
 /// asks for the bitmaps it draws (`picture`), decoded at the size it draws them
-/// (`decodedPixels`) and kept up to `keptPictureBytes`, least recently used first out. So
-/// the memory pictures take is bounded however many a chapter has (an illustrated chapter
+/// (`decodedPixels`) and kept up to `keptPictureBytes` (a few pages' worth), least recently
+/// used first out. So the memory pictures take is bounded however many a chapter has (an illustrated chapter
 /// of 40 pictures would take 345 MB decoded at once). One per reader.
 final class ChapterTextLoader {
     private struct TextKey: Hashable {
@@ -226,9 +226,9 @@ final class ChapterTextLoader {
     /// pages need three.
     static let keptTexts = ScrollWindow.maximumBlocks + 2
     static let keptContents = ScrollWindow.maximumBlocks + 2
-    /// Decoded pictures kept: at least five filling the column (a full-page picture is up to
-    /// 9.6 MB on an iPhone 17 at 3x).
-    static let keptPictureBytes = 64 << 20
+    /// Decoded pictures are kept for this many pages, each filled by one: the page shown and
+    /// two on either side.
+    nonisolated static let keptPicturePages = 5
     /// How long a chapter waits for the book's replacements before the reader says so:
     /// under it, the words would only blink.
     static let replacementNoticeDelay = Duration.seconds(1)
@@ -269,6 +269,9 @@ final class ChapterTextLoader {
     private var pictureOrder: [ImageKey] = []
     /// The bytes of each decoded picture kept.
     private var pictureBytes: [ImageKey: Int] = [:]
+    /// The most bytes of decoded pictures kept, from the page they are shown on (`setPage`);
+    /// before any page is laid out, only the last one is.
+    private var keptPictureBytes = 0
 
     init(bookID: String, library: BookLibrary) {
         self.bookID = bookID
@@ -534,6 +537,19 @@ final class ChapterTextLoader {
         min(max((max(size.width, size.height) * scale).rounded(.up), 1), limit)
     }
 
+    /// The page the reader's text is set on now, which says how much a picture takes at most.
+    func setPage(_ spec: PageSpec, scale: CGFloat) {
+        keptPictureBytes = Self.pictureBytes(on: spec, scale: scale)
+    }
+
+    /// The bytes of the pictures kept for pages of `spec` at `scale`: `keptPicturePages`
+    /// pictures as wide as the text and as tall as the page, 4 bytes a pixel.
+    nonisolated static func pictureBytes(on spec: PageSpec, scale: CGFloat) -> Int {
+        let width = (spec.textRect.width * scale).rounded(.up)
+        let height = (spec.size.height * scale).rounded(.up)
+        return Int(width) * Int(height) * 4 * keptPicturePages
+    }
+
     /// A picture of the book as a page draws it, decoded at most `maxPixels` on its longer
     /// side; nil for one the book does not have, or that is not a picture.
     func picture(named name: String, maxPixels: CGFloat) async -> CGImage? {
@@ -558,7 +574,7 @@ final class ChapterTextLoader {
         pictureBytes[key] = image.map { $0.bytesPerRow * $0.height } ?? 0
         // The oldest decoded pictures go once the kept ones are over the limit; the one
         // just decoded stays, the page asking for it is about to draw it.
-        while pictureBytes.values.reduce(0, +) > Self.keptPictureBytes,
+        while pictureBytes.values.reduce(0, +) > keptPictureBytes,
             let oldest = pictureOrder.first(where: { $0 != key && pictureBytes[$0] != nil })
         {
             pictures[oldest] = nil

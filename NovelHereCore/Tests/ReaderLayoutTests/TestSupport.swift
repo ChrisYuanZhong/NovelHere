@@ -72,7 +72,7 @@ struct DrawnPage {
     let height: Int
 
     init(
-        _ frame: PageFrame, backgroundImage: CGImage? = nil, highlights: [PageHighlight] = [],
+        _ frame: PageFrame, backdrop: PageBackdrop? = nil, highlights: [PageHighlight] = [],
         pictures: [String: CGImage] = [:]
     ) {
         width = Int(frame.pageSize.width)
@@ -80,7 +80,15 @@ struct DrawnPage {
         context = Fixture.bitmap(width: width, height: height)
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: 1, y: -1)
-        frame.draw(in: context, backgroundImage: backgroundImage, highlights: highlights, pictures: pictures)
+        frame.draw(in: context, backdrop: backdrop, highlights: highlights, pictures: pictures)
+    }
+
+    /// A page's own bitmap (`PageFrame.image`), read back by pixel.
+    init(_ image: CGImage) {
+        width = image.width
+        height = image.height
+        context = Fixture.bitmap(width: width, height: height)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
     }
 
     /// The pixel at page point (x, y), as 0...255 red, green, blue.

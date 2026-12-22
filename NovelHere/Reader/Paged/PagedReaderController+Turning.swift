@@ -152,6 +152,8 @@ extension PagedReaderController {
         let animates = animated && turn != .none && view.window != nil
         let controller = pageController
         isAnimatingTurn = animates
+        // Before the page view takes its picture of the page for the turn.
+        page.canvas.drawIfNeeded()
         controller.setViewControllers([page], direction: direction, animated: animates) { [weak self, weak controller] _ in
             guard animates, let self else { return }
             isAnimatingTurn = false
@@ -202,6 +204,7 @@ extension PagedReaderController {
             pendingMark = nil
             page.flash(mark.range)
         }
+        makeAhead()
         keepChapters(around: shown.chapter.index)
         if announcesPage {
             announcesPage = false
@@ -264,6 +267,7 @@ extension PagedReaderController: UIPageViewControllerDelegate {
     /// read-along detaches until the turn's rest decides (requests-11 decision 73).
     func pageViewController(_ pageViewController: UIPageViewController, willTransitionTo pendingViewControllers: [UIViewController]) {
         isUserTurning = true
+        for case let page as PageViewController in pendingViewControllers { page.canvas.drawIfNeeded() }
         waiting = nil
         queuedTurn = nil
         current?.closeMenu()

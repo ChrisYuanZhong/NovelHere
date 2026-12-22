@@ -8,7 +8,9 @@
     /// The paged scrub bench (`-NHPagedBenchScrub 1`, Debug builds only; requests-5 decision
     /// 45), once per process, two seconds after the paged reader first comes to rest. It drives
     /// the reader's model as the bottom bar does (`beginScrub(atX:bar:)`, one `scrubMoved(toX:)`
-    /// per display frame, `endScrub()`), in the page turn the reader has, in two cases:
+    /// per display frame, `endScrub()`), in the page turn the reader has, after twelve plain
+    /// turns forward, one every 0.6 s, as a reader taps through pages (each one's longest
+    /// main-thread stretch is logged). The scrub's two cases:
     /// 1. Fast: from the capsule's place to the bar's trailing end in 0.4 s, to its leading end
     ///    in 0.4 s, to 70% of the bar in 0.15 s, then still until the text reaches the
     ///    slider's page, 0.3 s more, and the lift.
@@ -27,6 +29,8 @@
         fileprivate static var hasRun = false
 
         private enum Step {
+            /// Plain turns forward: how many were asked for.
+            case turns(start: CFTimeInterval, asked: Int)
             case fast(start: CFTimeInterval)
             case slow(start: CFTimeInterval)
             /// The finger is still since `stop`; `reachedAt` once the slider's page is shown.
@@ -52,6 +56,8 @@
         private var passStart: CFTimeInterval?
         private var busy: Double = 0
         private var longestPass: Double = 0
+        /// Each plain turn's longest main-thread pass.
+        private var turnPasses: [Double] = []
         private var steps = 0
         private var animatedStarts: [Double] = []
         private var atOnceStarts: [Double] = []
@@ -71,7 +77,7 @@
             Self.logger.info("Paged bench start: \(String(describing: controller.turn), privacy: .public), width \(Int(width))")
             observeRunLoop()
             self.link = FrameRate.displayLink(target: self, selector: #selector(tick), in: nil)
-            begin(fast: true, at: CACurrentMediaTime())
+            step = .turns(start: CACurrentMediaTime(), asked: 0)
         }
 
         // MARK: - Hooks from the controller
@@ -126,6 +132,22 @@
             let now = link.timestamp
             measureFrame(link)
             switch step {
+            case .turns(let start, let asked):
+                guard now - start >= 0.6 * Double(asked) else { return }
+                if asked > 0 { turnPasses.append(longestPass) }
+                longestPass = 0
+                guard asked < 12 else {
+                    reportTurns(controller)
+                    step = .done
+                    // The text settles and saves before the scrub begins.
+                    Task { @MainActor [weak self] in
+                        try? await Task.sleep(for: .seconds(1))
+                        self?.begin(fast: true, at: CACurrentMediaTime())
+                    }
+                    return
+                }
+                _ = controller.turnPage(forward: true)
+                step = .turns(start: start, asked: asked + 1)
             case .fast(let start):
                 let t = now - start
                 let right = bar.maxX - 8
@@ -218,6 +240,18 @@
             }
             CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
             self.observer = observer
+        }
+
+        private func reportTurns(_ controller: PagedReaderController) {
+            let passes = turnPasses.map { $0.formatted(.number.precision(.fractionLength(1))) }.joined(separator: " ")
+            let mean = turnPasses.reduce(0, +) / Double(max(turnPasses.count, 1))
+            Self.logger.info(
+                """
+                Paged bench turns (\(String(describing: controller.turn), privacy: .public)): longest main-thread pass of each: \
+                \(passes, privacy: .public) ms, mean \(mean, format: .fixed(precision: 1)) ms; frames \(self.frames), \
+                dropped \(self.dropped), longest \(self.longestFrame, format: .fixed(precision: 1)) ms; \
+                main thread busy \(self.busy, format: .fixed(precision: 0)) ms
+                """)
         }
 
         private func report(_ controller: PagedReaderController, wait: Double) {
