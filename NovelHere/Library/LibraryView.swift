@@ -120,6 +120,12 @@ struct LibraryView: View {
                     } label: {
                         BookRow(book: book, progress: progress)
                     }
+                    // Not the destructive role: it takes the row away at once, before the
+                    // question (as in `DownloadsView`).
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button("Delete", systemImage: "trash") { bookToDelete = book }
+                            .tint(.red)
+                    }
                     .contextMenu {
                         LibraryDownloadMenuItems(
                             bookID: book.id, download: { downloadBook = book }, showDownloads: { downloadsBook = book })
