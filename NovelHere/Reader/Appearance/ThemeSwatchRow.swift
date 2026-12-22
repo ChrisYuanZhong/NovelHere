@@ -209,12 +209,15 @@ private struct ThemeSwatch: View {
         }
         .frame(maxWidth: .infinity)
         .contentShape(.rect)
-        .task(id: theme.picture) {
+        // The text color too: the veil over the picture depends on it.
+        .task(id: theme) {
             guard let image = theme.picture, let url = model.services.themeImageURL(image) else {
                 picture = nil
                 return
             }
-            picture = await ThemePicturePicker.thumbnail(at: url, filling: Int((diameter * displayScale).rounded(.up)))
+            let loaded = await ThemePicturePicker.thumbnail(
+                at: url, filling: Int((diameter * displayScale).rounded(.up)), palette: theme.palette)
+            if !Task.isCancelled { picture = loaded }
         }
     }
 }

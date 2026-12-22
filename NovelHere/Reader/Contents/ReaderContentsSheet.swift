@@ -69,10 +69,13 @@ struct ReaderContentsSheet: View {
                 switch segment {
                 case .contents:
                     ContentsTOCList(book: book, current: current, onChoose: goToStored)
+                        .background { plainListPage }
                 case .bookmarks:
                     BookmarkList(reader: reader, bookID: book.id, untitled: untitled, onChoose: goToStored)
+                        .background { plainListPage }
                 case .search:
                     BookSearchList(search: search, bookID: book.id, untitled: untitled, onChoose: go)
+                        .background { plainListPage }
                 case .replacements:
                     ReplacementList(
                         replacements: replacements, reader: reader, bookID: book.id, opening: $replacementsOpening)
@@ -132,6 +135,18 @@ struct ReaderContentsSheet: View {
         }
         .task { untitled = try? await model.services.library.outline(bookID: book.id).untitledParts }
         .onDisappear { search.stop() }
+    }
+
+    /// Behind a plain list while the sheet is at its full height: the color the list's rows
+    /// have there. On iOS 26 and later the system draws the rows opaque at that height but not
+    /// the list, so the sheet's own tint showed as gray bands at every section heading. At the
+    /// medium height both are clear, over the glass.
+    @ViewBuilder
+    private var plainListPage: some View {
+        if detent == .large {
+            Color(uiColor: .systemBackground)
+                .ignoresSafeArea()
+        }
     }
 
     /// Goes to a search hit, a place of the shown text, with `mark` marked, and closes the

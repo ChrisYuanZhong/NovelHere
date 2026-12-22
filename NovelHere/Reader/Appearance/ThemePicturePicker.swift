@@ -2,6 +2,7 @@ import CoreModel
 import ImageIO
 import Listening
 import PhotosUI
+import ReaderLayout
 import SwiftUI
 import UIKit
 
@@ -94,9 +95,10 @@ struct ThemePicturePicker: View {
     }
 
     /// A small copy of a stored picture (this row's thumbnail, a swatch) that fills a square
-    /// of `side` pixels, decoded off the main actor.
+    /// of `side` pixels, decoded off the main actor; with a `palette`, under the veil the
+    /// page has for it (`ThemePictureVeil`), for text on top.
     @concurrent
-    nonisolated static func thumbnail(at url: URL, filling side: Int) async -> UIImage? {
+    nonisolated static func thumbnail(at url: URL, filling side: Int, palette: ReaderPalette? = nil) async -> UIImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let longSide = thumbnailLongSide(
@@ -107,7 +109,8 @@ struct ThemePicturePicker: View {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: longSide,
         ]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: palette.map { ThemePictureVeil.veiled(thumbnail, palette: $0) } ?? thumbnail)
     }
 
     /// The long side to decode a picture at so that its short side fills `side` pixels:
