@@ -135,5 +135,5 @@ private extension HorizontalAlignment {
         static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.leading] }
     }
 
-    static let developerTitle = HorizontalAlignment(DeveloperTitle.self)
+    nonisolated static let developerTitle = HorizontalAlignment(DeveloperTitle.self)
 }

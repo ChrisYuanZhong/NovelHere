@@ -9,18 +9,20 @@ struct ConfigRow: View {
     let config: ConfigSummary
     let hasCloudConsent: Bool
     @Binding var isEnabled: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(config.name)
                 // Voice names and hosts are long single words: one line each, shortened in
-                // the middle, rather than broken with a hyphen.
+                // the middle, rather than broken with a hyphen. At accessibility sizes one
+                // line holds too little of them, so they wrap.
                 ForEach(details, id: \.self) { detail in
                     Text(detail)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                         .minimumScaleFactor(0.8)
                         .truncationMode(.middle)
                 }

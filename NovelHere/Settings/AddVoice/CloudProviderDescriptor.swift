@@ -37,6 +37,9 @@ struct CloudProviderDescriptor: Identifiable {
 /// Add Voice's first page: the providers, one row each (`CloudProviderDescriptor.all`).
 /// A row pushes its provider's setup into the same stack.
 struct CloudProviderList: View {
+    /// The height that shows the whole list under its bar, each time it is laid out at a new one.
+    let onFit: (CGFloat) -> Void
+
     var body: some View {
         List {
             Section {
@@ -56,8 +59,21 @@ struct CloudProviderList: View {
                 }
             }
         }
+        .onScrollGeometryChange(for: CGFloat?.self) { geometry in
+            Self.fit(content: geometry.contentSize.height, topInset: geometry.contentInsets.top, container: geometry.containerSize)
+        } action: { _, fit in
+            if let fit { onFit(fit) }
+        }
         .navigationTitle("Add Voice")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The list's content and the bar over it, rounded up to a point; the home indicator's
+    /// band lies outside a detent's height. Nil for a layout that is not yet the list's: no
+    /// content, no viewport, or no bar.
+    nonisolated static func fit(content: CGFloat, topInset: CGFloat, container: CGSize) -> CGFloat? {
+        guard content > 0, topInset > 0, container.width > 0, container.height > 0 else { return nil }
+        return (content + topInset).rounded(.up)
     }
 }
 
@@ -79,12 +95,14 @@ struct AddVoiceSheet: View {
     /// Made when the sheet appears (a sheet's content can be built more than once).
     @State private var azureSetup: AzureSetupModel?
     @State private var openAISetup: OpenAICompatibleSetupModel?
-    /// The provider list's height: two rows of two lines, the bar and the margins.
-    @ScaledMetric(relativeTo: .body) private var listHeight: CGFloat = 290
+    /// The provider list's height before it is laid out, for the sheet's first frame only.
+    @ScaledMetric(relativeTo: .body) private var estimatedListHeight: CGFloat = 290
+    /// The provider list's height as laid out (`CloudProviderList.fit`).
+    @State private var listHeight: CGFloat?
 
     var body: some View {
         NavigationStack(path: $path) {
-            CloudProviderList()
+            CloudProviderList(onFit: listLaidOut)
                 .navigationDestination(for: CloudProviderDescriptor.Flow.self) { flow in
                     destination(flow)
                 }
@@ -119,7 +137,17 @@ struct AddVoiceSheet: View {
         }
     }
 
-    private var compact: PresentationDetent { .height(listHeight) }
+    private var compact: PresentationDetent { .height(listHeight ?? estimatedListHeight) }
+
+    /// The small sheet fits the list. A sheet at the small height stays at it: the height
+    /// offered and the one selected change in the same update. Under a pushed setup the list
+    /// is out of sight and its layout says nothing.
+    private func listLaidOut(_ height: CGFloat) {
+        guard path.isEmpty, height != listHeight else { return }
+        let isCompact = detent == compact
+        listHeight = height
+        if isCompact { detent = .height(height) }
+    }
 
     @ViewBuilder
     private func destination(_ flow: CloudProviderDescriptor.Flow) -> some View {

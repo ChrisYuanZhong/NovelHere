@@ -9,7 +9,7 @@ import TTSPlanning
 /// chapter under them (the compact player has none, decision 65). Stop shows only while the
 /// open book has a listening position; as it comes or goes the row slides to its new layout,
 /// so with Stop gone Play sits in the row's center (the owner's request, decision 95: its
-/// empty room looked wrong); after a Stop, VoiceOver's focus goes to Play. Every move goes to the
+/// empty room looked wrong; under Reduce Motion it changes at once); after a Stop, VoiceOver's focus goes to Play. Every move goes to the
 /// coordinator, which lands it on a sentence start (PLAN 6.11: seconds are listening time at
 /// the current speed) and keeps playing if it was; a move that fails shows as the snapshot's
 /// `lastError`.
@@ -36,6 +36,7 @@ struct PlayerTransportControls: View {
 
     /// VoiceOver's focus goes to Play after a Stop.
     @AccessibilityFocusState private var isPlayFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let steps = model.settings.steps
@@ -52,7 +53,7 @@ struct PlayerTransportControls: View {
                 }
                 stepButton(.forward, go: steps.goStep(.buttons), jump: steps.jumpStep(.buttons), style: style)
             }
-            .animation(.smooth, value: PlayerStopButton.shows(for: model.playing))
+            .animation(reduceMotion ? nil : .smooth, value: PlayerStopButton.shows(for: model.playing))
             .font(.title2)
             .buttonStyle(.plain)
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -92,8 +93,16 @@ struct PlayerTransportControls: View {
 
     @ViewBuilder
     private func chapterButtons(chapter: Int, count: Int, spacer: Bool) -> some View {
-        Button("Previous Chapter", systemImage: "backward.end") {
+        // The touch areas reach 44 points into the room around the row, laid out as tall as
+        // its text: less than the 20 points over it and the 24 under it, and stacked, half
+        // the 12 points between the two.
+        let outer: CGFloat = spacer ? 14 : 18
+        let inner: CGFloat = spacer ? 14 : 6
+        Button {
             seek(amount: 1, unit: .chapter, direction: .backward)
+        } label: {
+            Label("Previous Chapter", systemImage: "backward.end")
+                .touchRoom(top: outer, bottom: inner)
         }
         .disabled(chapter <= 0)
         if spacer { Spacer(minLength: 16) }
@@ -106,6 +115,7 @@ struct PlayerTransportControls: View {
                 Image(systemName: "forward.end")
             }
             .labelStyle(TrailingIconLabelStyle())
+            .touchRoom(top: inner, bottom: outer)
         }
         .disabled(chapter + 1 >= count)
     }
@@ -143,6 +153,17 @@ struct PlayerTransportControls: View {
     private func seek(amount: Int, unit: SeekUnit, direction: SeekDirection) {
         let request = SeekRequest(amount: amount, unit: unit, direction: direction)
         Task { try? await model.services.coordinator.seek(request) }
+    }
+}
+
+private extension View {
+    /// Takes touches this far over and under the view, with nothing moved.
+    func touchRoom(top: CGFloat, bottom: CGFloat) -> some View {
+        padding(.top, top)
+            .padding(.bottom, bottom)
+            .contentShape(.rect)
+            .padding(.top, -top)
+            .padding(.bottom, -bottom)
     }
 }
 

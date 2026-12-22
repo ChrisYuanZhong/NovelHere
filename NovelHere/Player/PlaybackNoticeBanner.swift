@@ -15,6 +15,12 @@ struct PlaybackNoticeBanner: View {
     /// The card's corners, its background's and its border's.
     static let cornerRadius: CGFloat = 22
 
+    /// How far over and under each button takes touches, for 44 points in all: into the
+    /// banner's padding and spacing, so it stays as compact as the small buttons make it.
+    /// Dismiss, with no background, is shorter and centered in Play First's height.
+    private static let playFirstReach: CGFloat = 9
+    private static let dismissReach: CGFloat = 14
+
     let notice: SourceNotice
     /// Opens Play First (`PlayFirstSheet`).
     let onPlayFirst: () -> Void
@@ -29,16 +35,24 @@ struct PlaybackNoticeBanner: View {
     var body: some View {
         let holds = PlaybackNotices.holdsUntilDismissed(voiceOver: voiceOver, switchControl: switchControl)
         Group {
-            if dynamicTypeSize.isAccessibilitySize {
+            // Two buttons go side by side under the text: over each other beside it, their
+            // touch areas would overlap or the banner would grow.
+            if dynamicTypeSize.isAccessibilitySize || holds {
                 VStack(alignment: .leading, spacing: 10) {
                     message
-                    HStack(spacing: 10) { buttons(holds: holds) }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { buttons(holds: holds) }
+                        // Room for both buttons' touch areas between them.
+                        VStack(alignment: .leading, spacing: Self.playFirstReach + Self.dismissReach) {
+                            buttons(holds: holds)
+                        }
+                    }
                 }
             } else {
                 HStack(spacing: 12) {
                     message
                     Spacer(minLength: 0)
-                    VStack(spacing: 6) { buttons(holds: holds) }
+                    buttons(holds: holds)
                 }
             }
         }
@@ -70,10 +84,21 @@ struct PlaybackNoticeBanner: View {
         Button("Play First", action: onPlayFirst)
             .buttonStyle(.bordered)
             .controlSize(.small)
+            // Around the button, whose style draws its background as tall as its label: a
+            // touch on the button itself is the button's.
+            .padding(.vertical, Self.playFirstReach)
+            .contentShape(.rect)
+            .onTapGesture(perform: onPlayFirst)
+            .padding(.vertical, -Self.playFirstReach)
         if holds {
-            Button("Dismiss", action: onDismiss)
-                .buttonStyle(.borderless)
-                .controlSize(.small)
+            Button(action: onDismiss) {
+                Text("Dismiss")
+                    .padding(.vertical, Self.dismissReach)
+                    .contentShape(.rect)
+                    .padding(.vertical, -Self.dismissReach)
+            }
+            .buttonStyle(.borderless)
+            .controlSize(.small)
         }
     }
 }

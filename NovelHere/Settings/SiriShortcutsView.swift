@@ -27,6 +27,7 @@ struct SiriShortcutsView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 16)
+                            .accessibilityAddTraits(.isHeader)
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(section.content) { row in
                                 if row.id != section.content.first?.id {
@@ -36,6 +37,7 @@ struct SiriShortcutsView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        // The corner radius is this page's own design choice, not a system value.
                         .background(Color(uiColor: .secondarySystemGroupedBackground),
                                     in: RoundedRectangle(cornerRadius: 20))
                         section.footer
@@ -87,14 +89,7 @@ struct SiriShortcutsView: View {
                         SiriOptionRow(name: Self.title(option), phrases: Self.moves(Self.title(option)))
                     case .siriStep(let slot):
                         SiriSubItem {
-                            StepSummaryRow(
-                                slot: slot, steps: steps,
-                                title: LocalizedStringResource(
-                                    "Siri's Step",
-                                    comment: "Siri Shortcuts page: the row under a pair of moves that opens Siri's own step (requests-9)."),
-                                spokenTitle: Self.siriStepLabel(slot),
-                                // The size of the sub-items around it.
-                                font: .subheadline)
+                            SiriStepRow(slot: slot, distance: steps[keyPath: slot.keyPath].distance)
                         }
                     }
                 }
@@ -407,6 +402,40 @@ private struct SiriOptionRow: View {
             .padding(.vertical, 2)
             .accessibilityElement(children: .contain)
         }
+    }
+}
+
+/// "Siri's Step  30 seconds ›", opening the step's editor. The page is no list, so the row
+/// draws what a list gives a navigation link: the label color, the chevron, and a touch area
+/// as wide as the row and 44 points tall.
+private struct SiriStepRow: View {
+    let slot: StepSlot
+    let distance: String
+
+    var body: some View {
+        NavigationLink {
+            StepEditorView(slot: slot)
+        } label: {
+            HStack(spacing: 8) {
+                Text("Siri's Step", comment: "Siri Shortcuts page: the row under a pair of moves that opens Siri's own step (requests-9).")
+                Spacer(minLength: 0)
+                Text(distance)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            // The size of the sub-items around it.
+            .font(.subheadline)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(SiriShortcutsView.siriStepLabel(slot)))
+        .accessibilityValue(Text(distance))
     }
 }
 

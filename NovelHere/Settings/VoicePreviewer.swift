@@ -24,7 +24,8 @@ final class VoicePreviewer {
 
     /// Starts the voice's preview at the listening speed `speed` (`PlaybackRate`), or stops
     /// it when it is the one speaking. The utterance rate comes from the measured table
-    /// the book's on-device speech uses (`LocalSpeechRate`).
+    /// the book's on-device speech uses (`LocalSpeechRate`). The caller activates the audio
+    /// session first: without it the synthesizer is silent while the phone is in silent mode.
     func toggle(_ voice: LocalVoice, speed: Double) {
         if speakingVoiceID == voice.id {
             stop()

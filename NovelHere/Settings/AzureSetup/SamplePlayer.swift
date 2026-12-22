@@ -9,7 +9,8 @@ import SystemAdapters
 /// is never touched. Before it plays, a book that is heard is paused (not stopped; nothing
 /// resumes by itself afterward), and the audio session is activated through the adapter
 /// book playback uses (`.playback`, `.spokenAudio`), so there is one definition of the
-/// session. Tapping again, leaving the page or closing the sheet stops it.
+/// session. Tapping again, leaving the page or closing the sheet stops it, and so does what
+/// silences it: a call, or an output change that stops the engine.
 @Observable
 @MainActor
 final class SamplePlayer {
@@ -20,6 +21,8 @@ final class SamplePlayer {
     @ObservationIgnored private var node: AVAudioPlayerNode?
     /// Tells a finished buffer of an earlier sample from the current one.
     @ObservationIgnored private var generation = 0
+    /// Hear what silences the sample while it plays.
+    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     private static let format = AVAudioFormat(
         standardFormatWithSampleRate: Double(CanonicalAudio.sampleRate), channels: AVAudioChannelCount(CanonicalAudio.channelCount))!
 
@@ -62,12 +65,14 @@ final class SamplePlayer {
         } else {
             node.play() // The engine was started above, so this cannot raise.
         }
+        observe(engine, played: played)
         isPlaying = true
     }
 
     /// Stops the sample, if one plays.
     func stop() {
         generation += 1
+        removeObservers()
         node?.stop()
         engine?.stop()
         isPlaying = false
@@ -76,7 +81,54 @@ final class SamplePlayer {
     private func finished(_ played: Int) {
         guard played == generation else { return }
         isPlaying = false
+        removeObservers()
         engine?.stop()
+    }
+
+    /// Stops the sample `played` when the system silences it, so its button does not go on
+    /// offering to stop a sample nobody hears.
+    private func observe(_ engine: AVAudioEngine, played: Int) {
+        removeObservers()
+        let center = NotificationCenter.default
+        // iOS 27 deprecates the interruption notification for this one (`SystemSessionEvents`).
+        let interruption = if #available(iOS 27, *) {
+            AVAudioSession.didBecomeInactiveNotification
+        } else {
+            AVAudioSession.interruptionNotification
+        }
+        observers = [
+            center.addObserver(forName: interruption, object: nil, queue: nil) { [weak self] notification in
+                guard Self.silences(notification) else { return }
+                Task { @MainActor in self?.silenced(played) }
+            },
+            center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+                Task { @MainActor in self?.configurationChanged(played) }
+            },
+        ]
+    }
+
+    private func removeObservers() {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers = []
+    }
+
+    private func silenced(_ played: Int) {
+        guard played == generation else { return }
+        stop()
+    }
+
+    /// The engine stops itself when the output's format changes. One that still runs plays
+    /// on: the change came from its own start.
+    private func configurationChanged(_ played: Int) {
+        guard engine?.isRunning == false else { return }
+        silenced(played)
+    }
+
+    /// Whether an audio session notification says the session was silenced: any but an
+    /// interruption's end.
+    nonisolated static func silences(_ notification: Notification) -> Bool {
+        guard let type = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return true }
+        return type == AVAudioSession.InterruptionType.began.rawValue
     }
 
     /// The engine and its player node, made once.

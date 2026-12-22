@@ -59,10 +59,15 @@ final class SampleSession {
         case .failed(let failure):
             wording(failure)
         case .couldNotPlay:
-            String(localized: "The sample couldn't be played.", comment: "Voice setup and editor: Play Sample's audio came but couldn't be played (the audio session was refused, as during a call).")
+            Self.couldNotPlayText
         case .idle, .loading:
             nil
         }
+    }
+
+    /// Also said of an on-device voice's preview (`OnDeviceVoicesView`).
+    static var couldNotPlayText: String {
+        String(localized: "The sample couldn't be played.", comment: "Voice setup and editor: Play Sample's audio came but couldn't be played (the audio session was refused, as during a call).")
     }
 
     /// A sample of `request` was made here: Play Sample replays it for free.

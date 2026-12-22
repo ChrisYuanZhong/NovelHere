@@ -3,6 +3,7 @@ import ListeningContracts
 import ListeningCoordinator
 import Storage
 import SwiftUI
+import SystemAdapters
 
 /// 本地语音 (PLAN 6.8): every voice installed on the device, grouped by language, each
 /// with the name iOS reports, a preview and a checkmark on the choice; "Automatic" lets
@@ -20,6 +21,9 @@ struct OnDeviceVoicesView: View {
     @State private var speed: PlayerSpeedEditor?
     /// A preview waiting for the book to pause: leaving the page or another tap cancels it.
     @State private var previewTask: Task<Void, Never>?
+    /// The voice whose preview couldn't be played (the audio session was refused, as during
+    /// a call), until the next preview.
+    @State private var failedVoiceID: String?
 
     struct NamedGroup: Identifiable {
         let name: String
@@ -101,6 +105,16 @@ struct OnDeviceVoicesView: View {
     }
 
     private func voiceRow(_ voice: LocalVoice, isSelected: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            voiceChoice(voice, isSelected: isSelected)
+            if failedVoiceID == voice.id {
+                FailureLabel(text: SampleSession.couldNotPlayText)
+                    .font(.footnote)
+            }
+        }
+    }
+
+    private func voiceChoice(_ voice: LocalVoice, isSelected: Bool) -> some View {
         VoiceChoiceRow(title: Text(voice.name), isSelected: isSelected) {
             selection.wrappedValue = voice.id
         } accessory: {
@@ -124,10 +138,12 @@ struct OnDeviceVoicesView: View {
 
     /// A book that is being heard pauses first, so two voices never speak at once. The
     /// preview speaks at the on-device voice's own speed (design-2 §1.9; requests-6
-    /// decision 49).
+    /// decision 49). The audio session is activated as for a sample (`SamplePlayer`), so the
+    /// preview is heard in silent mode too.
     private func preview(_ voice: LocalVoice) {
         previewTask?.cancel()
         previewTask = nil
+        failedVoiceID = nil
         if previewer.speakingVoiceID == voice.id {
             previewer.stop()
             return
@@ -135,6 +151,17 @@ struct OnDeviceVoicesView: View {
         previewTask = Task {
             await model.pauseIfAudible()
             // Left the page, or tapped again, while the book paused.
+            guard !Task.isCancelled else { return }
+            do {
+                try await SystemAudioSession().activate()
+            } catch {
+                guard !Task.isCancelled else { return }
+                previewer.stop()
+                failedVoiceID = voice.id
+                // Said, not only shown, as a sample's failure is.
+                AccessibilityNotification.Announcement(SampleSession.couldNotPlayText).post()
+                return
+            }
             guard !Task.isCancelled else { return }
             previewer.toggle(voice, speed: speed?.pump.shown ?? model.settings.onDeviceSpeed)
         }

@@ -46,6 +46,7 @@ struct UsageSettingsSection: View {
                     } label: {
                         Text("Set", comment: "Calibrate Usage: sets this month's usage to the figure typed.")
                     }
+                    .disabled(Self.figure(calibrationText) == nil)
                 } message: {
                     Text("Enter the characters used this month, as your provider shows them. NovelHere has counted \(PlayerFormat.count(Self.used(meter))).", comment: "Calibrate Usage: what to type; the characters NovelHere counted this month.")
                 }
