@@ -3,9 +3,12 @@ import CoreModel
 
 /// A picture theme's veil (PLAN 4.5 "custom ... image"): the theme's text color is chosen
 /// for the picture's average color, so over the picture's brightest (or darkest) parts it
-/// can be unreadable. The picture is drawn under a layer of the palette's background, just
-/// opaque enough that the text reaches WCAG AA (4.5:1) on all but the most extreme 2% of the
-/// picture; a picture that is even enough already is left as it is.
+/// can be unreadable. The picture is drawn under a layer of black for light text, of white
+/// for dark text, just opaque enough that the text reaches WCAG AA (4.5:1) on all but the
+/// most extreme 2% of the picture; a picture that is even enough already is left as it is.
+///
+/// Black and white, not the average color: the text may read at barely 4.5:1 on that one, so
+/// a veil of it had to hide a picture with brighter parts altogether.
 public enum ThemePictureVeil {
     /// The share of the picture's samples allowed under 4.5:1 (small highlights, a sun).
     static let exemptShare = 0.02
@@ -21,28 +24,36 @@ public enum ThemePictureVeil {
         let opacity = opacity(over: samples, palette: palette)
         guard opacity > 0, let context = bitmap(width: image.width, height: image.height) else { return image }
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-        let background = palette.background
-        fill(context, with: background, opacity: 1, in: bounds)
+        fill(context, with: palette.background, opacity: 1, in: bounds)
         context.draw(image, in: bounds)
-        fill(context, with: background, opacity: opacity, in: bounds)
+        fill(context, with: color(for: palette), opacity: opacity, in: bounds)
         return context.makeImage() ?? image
     }
 
+    /// The veil's color: away from the text's.
+    static func color(for palette: ReaderPalette) -> ReaderColor {
+        palette.isDark ? ReaderColor(hex: 0x000000) : ReaderColor(hex: 0xFFFFFF)
+    }
+
     /// The least opacity, in steps, at which the veiled samples give the text 4.5:1 apart
-    /// from the exempt share. A fully opaque veil is the palette's own background, which
-    /// reaches it by construction.
+    /// from the exempt share. A text color of the user's that has it under no veil short of
+    /// an opaque one (a mid-tone; the sheet notes its low contrast) gets the veil black or
+    /// white text would need: the picture they chose stays in sight.
     static func opacity(over samples: [ReaderColor], palette: ReaderPalette) -> Double {
+        if let opacity = opacity(over: samples, text: palette.text, veil: color(for: palette)) { return opacity }
+        let strongest = palette.isDark ? ReaderColor(hex: 0xFFFFFF) : ReaderColor(hex: 0x000000)
+        return opacity(over: samples, text: strongest, veil: color(for: palette)) ?? 0
+    }
+
+    private static func opacity(over samples: [ReaderColor], text: ReaderColor, veil: ReaderColor) -> Double? {
         let allowed = Int(Double(samples.count) * exemptShare)
         let steps = Int((1 / opacityStep).rounded())
-        for step in 0..<steps {
-            let opacity = Double(step) * opacityStep
+        return (0..<steps).lazy.map { Double($0) * opacityStep }.first { opacity in
             let failing = samples.lazy.filter { sample in
-                ReaderPalette.contrast(palette.text, blend(palette.background, over: sample, opacity: opacity))
-                    < ReaderPalette.minimumContrast
+                ReaderPalette.contrast(text, blend(veil, over: sample, opacity: opacity)) < ReaderPalette.minimumContrast
             }.count
-            if failing <= allowed { return opacity }
+            return failing <= allowed
         }
-        return 1
     }
 
     /// `top` at `opacity` over `bottom`, as a context draws it: per component in sRGB.
