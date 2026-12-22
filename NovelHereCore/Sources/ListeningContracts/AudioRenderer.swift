@@ -176,8 +176,7 @@ public enum RendererEvent: Sendable, Equatable {
 /// - `setBoost` makes everything the renderer plays louder or quieter by `decibels`, on top
 ///   of the output gain, and limits the peaks so that a louder voice does not distort (Book
 ///   Volume, decision 151); nil, the start, leaves the audio as it is. It takes effect at
-///   once and is kept like the output gain. Changing between nil and a value may rebuild
-///   the graph, with its `engineReset`.
+///   once, without a break in what is heard, and is kept like the output gain.
 /// - `position` is nil when nothing is queued, and may be nil while the item at the head
 ///   of the queue has not delivered its first chunk: the renderer learns from that chunk
 ///   which sample the source is positioned at. (`engineReset.lastPosition` likewise.)

@@ -12,14 +12,14 @@ enum GraphOutput: Sendable, Equatable {
     case offline(maximumFrameCount: Int)
 }
 
-/// The one audio graph of PLAN 6.9: player -> main mixer, connected in the canonical
+/// The one audio graph of PLAN 6.9: player -> limiter -> main mixer, connected in the canonical
 /// format, and every AVFoundation call made on it. The renderer plays at 1x (the speed is
 /// a synthesis setting), so there is no time-pitch unit: the mixer pulls the player's
 /// samples as they are put out.
 ///
-/// With a boost (Book Volume, decision 151) a peak limiter sits between the two, and its
-/// gain is the boost. Without one the limiter is not in the graph at all, so the audio
-/// passes untouched.
+/// The peak limiter is for Book Volume (decision 151): its gain is the boost. Without a boost
+/// it is bypassed, so the audio passes untouched; it stays in the graph, because a graph made
+/// anew would start the sentence again whenever Play with Other Apps is switched.
 ///
 /// Owned and called by `EngineAudioRenderer` only, from inside that actor; it holds no
 /// playback logic. The same nodes, connections and calls serve the device and the offline
@@ -40,8 +40,10 @@ enum GraphOutput: Sendable, Equatable {
 final class AudioGraph {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
-    /// Book Volume's gain and limiter; nil without a boost.
-    private let limiter: AVAudioUnitEffect?
+    /// Book Volume's gain and limiter; bypassed without a boost.
+    private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+        componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
+        componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
     private let format: AVAudioFormat
     /// What the offline engine renders into; nil for the device output.
     private let offlineBuffer: AVAudioPCMBuffer?
@@ -56,7 +58,7 @@ final class AudioGraph {
     private(set) var buffersAtLastStart = 0
 
     /// - Parameters:
-    ///   - boost: Book Volume in decibels; nil leaves the limiter out for this graph's life.
+    ///   - boost: Book Volume in decibels; nil for none (`setBoost`).
     ///   - onConfigurationChange: called on an arbitrary thread when the engine reports that
     ///     its hardware configuration changed (it has stopped itself by then).
     init(
@@ -67,9 +69,6 @@ final class AudioGraph {
             channels: AVAudioChannelCount(CanonicalAudio.channelCount), interleaved: false)
         else { throw .graphUnavailable(code: Self.unusableFormatCode) }
         self.format = format
-        limiter = boost == nil ? nil : AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
-            componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
-            componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
         do {
             switch output {
             case .device:
@@ -86,8 +85,8 @@ final class AudioGraph {
                 offlineBuffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: capacity)
             }
             engine.attach(player)
-            if let limiter { engine.attach(limiter) }
-            let chain: [AVAudioNode] = [player] + (limiter.map { [$0] } ?? []) + [engine.mainMixerNode]
+            engine.attach(limiter)
+            let chain: [AVAudioNode] = [player, limiter, engine.mainMixerNode]
             for (source, destination) in zip(chain, chain.dropFirst()) {
                 if #available(iOS 27, macOS 27, *) {
                     try engine.connectNode(source, to: destination, format: format)
@@ -102,7 +101,7 @@ final class AudioGraph {
         } catch {
             throw .graphUnavailable(code: (error as NSError).code)
         }
-        if let boost { setBoost(boost) }
+        setBoost(boost)
         engine.prepare()
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
@@ -231,11 +230,12 @@ final class AudioGraph {
         set { engine.mainMixerNode.outputVolume = newValue }
     }
 
-    /// Book Volume, for a graph made with one.
-    func setBoost(_ decibels: Double) {
-        guard let limiter else { return }
+    /// Book Volume in decibels; nil: the audio passes untouched.
+    func setBoost(_ decibels: Double?) {
         AudioUnitSetParameter(
-            limiter.audioUnit, kLimiterParam_PreGain, kAudioUnitScope_Global, 0, AudioUnitParameterValue(decibels), 0)
+            limiter.audioUnit, kLimiterParam_PreGain, kAudioUnitScope_Global, 0,
+            AudioUnitParameterValue(decibels ?? 0), 0)
+        limiter.bypass = decibels == nil
     }
 
     #if DEBUG

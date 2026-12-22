@@ -40,6 +40,8 @@ struct SessionSharing: Equatable {
 ///   and the system refuses a session that a call or Siri outranks; a refusal leaves the
 ///   interruption as it is.
 /// - At the last look it joins in any case: a game or a video that loads in silence.
+/// - It never moves to the phone's own speaker: a car or headphones that went away can
+///   arrive as an interruption (its reason says so), and end the listening as a pause does.
 /// - Only a session that did not mix is interrupted by another app's audio, so a book that
 ///   mixed already waits for the interruption's end by the usual rules.
 ///
@@ -54,6 +56,8 @@ struct Rejoin {
 
     /// When the interruption began (listening clock).
     let since: TimeInterval
+    /// The book was heard from the phone itself.
+    let isFromPhone: Bool
     /// Looks made so far.
     var looks = 0
     /// When the next look is due.
@@ -61,10 +65,16 @@ struct Rejoin {
     /// Names these looks to their background task's expiration handler.
     let token: UInt64
 
-    init(since: TimeInterval, token: UInt64) {
+    init(since: TimeInterval, isFromPhone: Bool, token: UInt64) {
         self.since = since
+        self.isFromPhone = isFromPhone
         self.token = token
         deadline = since + (Self.schedule.first ?? 0)
+    }
+
+    /// Whether the book may be heard on `route` beside the other app.
+    func allows(_ route: AudioRoute) -> Bool {
+        !route.isTwoWay && (isFromPhone || !route.isPhoneSpeaker)
     }
 
     /// The first look after `time`; nil past the last one.
@@ -169,18 +179,22 @@ extension PlaybackCoordinator {
     // MARK: - Going on beside the app that interrupted
 
     /// Playback was interrupted (`performHandle`): looks for the other app's audio.
-    func beginRejoin() async {
-        guard preferences.playsWithOtherApps, !isMixing, let since = interruptedSince,
+    ///
+    /// - Parameter reason: `SessionDeactivation.reason`; only another app's session (0, or
+    ///   nil when the system gave none) is one to join.
+    func beginRejoin(after reason: Int?) async {
+        guard preferences.playsWithOtherApps, !isMixing, reason ?? 0 == 0, let since = interruptedSince,
               lifecycle.phase == .interrupted(userPaused: false)
         else { return }
         await endRejoin()
+        let isFromPhone = await dependencies.session.route().isPhoneSpeaker
         rejoinTokens &+= 1
         let token = rejoinTokens
         rejoinTask = await dependencies.backgroundTasks.begin(onExpiration: { [weak self] in
             Task { @MainActor in await self?.rejoinTaskExpired(token) }
         })
         if rejoinTask != nil { record(.backgroundTaskBegan, code: Self.rejoinTaskCode) }
-        rejoin = Rejoin(since: since, token: token)
+        rejoin = Rejoin(since: since, isFromPhone: isFromPhone, token: token)
         armTimer()
     }
 
@@ -199,7 +213,7 @@ extension PlaybackCoordinator {
         record(
             .otherAudioChecked, code: other.rawValue, seconds: now - looking.since, route: route,
             attempt: looking.looks)
-        if !route.isTwoWay, other == .primary || next == nil, await joinOtherAudio(looking) { return }
+        if looking.allows(route), other == .primary || next == nil, await joinOtherAudio(looking) { return }
         guard let next else {
             await endRejoin()
             return

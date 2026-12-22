@@ -126,13 +126,15 @@ import Testing
         }
     }
 
+    /// Play with Other Apps switched and Book Volume dragged while the book is heard: the
+    /// audio goes on where it is, on the same graph.
     @Test func aBoostSetWhilePlayingKeepsTheGraph() async throws {
         let rig = await OfflineRig()
-        await rig.renderer.setBoost(0)
-        await rig.enqueue(Signal.sine(amplitude: 0.1, count: 96_000))
+        await rig.enqueue(Signal.sine(amplitude: 0.1, count: 144_000))
         try await rig.renderer.play()
         _ = await rig.render(24_000)
         let graphs = await rig.renderer.snapshot().graphsBuilt
+        await rig.renderer.setBoost(0)
         await rig.renderer.setBoost(6)
         await rig.renderer.setBoost(.nan)
         let output = await rig.render(48_000)
@@ -140,9 +142,12 @@ import Testing
         let level = output[24_000...].map(abs).max() ?? 0
         #expect(abs(20 * log10(level / 0.1) - 6) < 0.2)
         #expect(await rig.renderer.snapshot().graphsBuilt == graphs)
-        // Turned off: another graph, without the limiter.
+        // Turned off: the book's own level again, untouched.
         await rig.renderer.setBoost(nil)
-        #expect(await rig.renderer.snapshot().graphsBuilt == graphs + 1)
+        let plain = await rig.render(48_000)
+        #expect(plain.count == 48_000)
+        #expect(abs((plain[24_000...].map(abs).max() ?? 0) - 0.1) < 0.001)
+        #expect(await rig.renderer.snapshot().graphsBuilt == graphs)
     }
 
     @Test func theOutputGainIsClampedAndOutlivesStopAndItems() async throws {

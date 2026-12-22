@@ -29,7 +29,7 @@ extension PlaybackCoordinator {
                 interruptedSince = now
                 clearWaiting()
                 stayed.setAudible(false, now: now)
-                await beginRejoin()
+                await beginRejoin(after: deactivation.reason)
             }
         case .interruptionEnded(let recommended):
             let lasted = interruptedSince.map { now - $0 }

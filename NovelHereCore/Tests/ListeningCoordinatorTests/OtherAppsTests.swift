@@ -179,6 +179,34 @@ import Testing
         }
     }
 
+    /// The car went away, and iOS says so as an interruption: the book does not start again
+    /// from the phone's speaker, whatever plays there.
+    @Test(arguments: [2, 4]) func onlyAnotherAppsSessionIsJoined(reason: Int) async throws {
+        let harness = try await playing()
+        await harness.coordinator.handle(.enteredBackground)
+        harness.session.setOtherAudio(.primary)
+        await harness.coordinator.handle(.interruptionBegan(SessionDeactivation(source: 2, reason: reason)))
+        #expect(harness.coordinator.rejoin == nil)
+        for offset in Rejoin.schedule { await harness.advance(to: 100 + offset) }
+        #expect(harness.session.modes == [false])
+        #expect(harness.coordinator.lifecycle.phase == .interrupted(userPaused: false))
+        #expect(harness.tasks.held.isEmpty)
+    }
+
+    /// Headphones that went away during the interruption: the same.
+    @Test func theBookNeverMovesToThePhonesSpeaker() async throws {
+        let harness = try await playing()
+        await harness.coordinator.handle(.enteredBackground)
+        harness.session.setRoute(AudioRoute(ports: [.bluetoothA2DP]))
+        harness.session.setOtherAudio(.primary)
+        await harness.coordinator.handle(.interruptionBegan())
+        harness.session.setRoute(AudioRoute(ports: [.speaker]))
+        for offset in Rejoin.schedule { await harness.advance(to: 100 + offset) }
+        #expect(harness.session.modes == [false])
+        #expect(harness.coordinator.rejoin == nil)
+        #expect(harness.tasks.held.isEmpty)
+    }
+
     /// A call on the speaker outranks the book: the refusal shows nothing and leaves the
     /// interruption as it is.
     @Test func aRefusedJoinLeavesTheInterruption() async throws {

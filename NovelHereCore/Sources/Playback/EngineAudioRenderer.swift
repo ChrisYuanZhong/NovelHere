@@ -93,7 +93,7 @@ public actor EngineAudioRenderer: AudioRenderer {
     /// The mode: playing or paused, whatever is queued.
     private var isPlaying = false
     private var gain = OutputGainRamp()
-    /// Book Volume in decibels (`setBoost`); nil: the graph has no limiter.
+    /// Book Volume in decibels (`setBoost`); nil: the audio passes untouched.
     private var boost: Double?
 
     private var queue: [QueuedItem] = []
@@ -282,13 +282,8 @@ public actor EngineAudioRenderer: AudioRenderer {
     public func setBoost(_ decibels: Double?) {
         // A value that is not a number changes nothing, as for the output gain.
         guard decibels != boost, decibels?.isFinite != false else { return }
-        let needsAnotherGraph = (decibels == nil) != (boost == nil)
         boost = decibels
-        if needsAnotherGraph {
-            if graph != nil { rebuild() }
-        } else if let decibels {
-            graph?.setBoost(decibels)
-        }
+        graph?.setBoost(decibels)
     }
 
     public func position() -> RenderPosition? {

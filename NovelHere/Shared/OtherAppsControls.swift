@@ -10,7 +10,12 @@ struct OtherAppsControls: View {
 
     var body: some View {
         let isOn = pending.setting(ListeningSettings.playsWithOtherApps, in: model) { $0.playsWithOtherApps }
-        Toggle(isOn: isOn) {
+        // Book Volume makes its room instead of jumping in. (`Binding.animation` does nothing
+        // for a binding made of closures, as this one is.)
+        Toggle(isOn: Binding(
+            get: { isOn.wrappedValue },
+            set: { value in withAnimation { isOn.wrappedValue = value } })
+        ) {
             Text("Play with Other Apps", comment: "Settings → Reading Aloud and the full player: the switch that lets the book play on while another app plays music, a video or a game (decision 151). Off by default.")
         }
         if isOn.wrappedValue {
