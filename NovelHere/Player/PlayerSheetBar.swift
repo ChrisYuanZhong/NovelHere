@@ -42,6 +42,9 @@ final class PlayerSheetBar {
     private(set) var copy: (place: Place, systemMargin: CGFloat)?
     /// The real sheet's bar as last seen at rest in this process, by screen height.
     private(set) var sheet: [CGFloat: Place] = [:]
+    /// The top bar the sheet now up was made with, by screen height, where reading its real
+    /// bar since would change `contentTop` (`sheetWent`).
+    private var held: [CGFloat: CGFloat] = [:]
 
     /// The copy's bar was laid out.
     func copyLaidOut(_ place: Place, systemMargin: CGFloat) {
@@ -52,7 +55,31 @@ final class PlayerSheetBar {
     /// The real sheet's bar, at rest.
     func learn(_ place: Place, screenHeight: CGFloat) {
         guard screenHeight > 0, sheet[screenHeight] != place else { return }
+        if held[screenHeight] == nil {
+            held[screenHeight] = contentTop(screenHeight: screenHeight, isCard: FloatingSheet.drawsCards)
+                ?? PlayerSheetHeight.estimatedBar
+        }
         sheet[screenHeight] = place
+    }
+
+    /// How tall the sheet's top bar is, the grabber's band included, for a compact height no
+    /// sheet has measured yet (`PlayerSheetHeight.bar`): the real sheet's if one has been seen,
+    /// else its first guess from the copy as laid out; nil with neither. While a sheet is up it
+    /// stays what that sheet was made with, though its real bar is read meanwhile: its detent,
+    /// and the panels that close it or take it under a finger, never move for it.
+    func contentTop(screenHeight: CGFloat, isCard: Bool) -> CGFloat? {
+        if let held = held[screenHeight] { return held }
+        let top = sheet[screenHeight]?.contentTop ?? copy.map {
+            Self.firstGuess(copy: $0.place, systemMargin: $0.systemMargin, isCard: isCard, placesByMargin: Self.placesByMargin)
+                .contentTop
+        }
+        guard let top, top.isFinite, top > 0 else { return nil }
+        return top
+    }
+
+    /// The sheet has gone: the next one is made with the bar as it was read.
+    func sheetWent() {
+        if !held.isEmpty { held = [:] }
     }
 
     /// The copy's shift on this screen; none before the copy has been laid out.

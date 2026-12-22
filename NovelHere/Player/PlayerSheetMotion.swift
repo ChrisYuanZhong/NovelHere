@@ -186,6 +186,6 @@ private final class PlayerSheetMarkerView: UIView {
         var responder = next
         while let current = responder, !(current is UIViewController) { responder = current.next }
         guard let controller = responder as? UIViewController else { return }
-        reveal.sheetAdded(controller)
+        reveal.sheetAdded(controller, marker: self)
     }
 }

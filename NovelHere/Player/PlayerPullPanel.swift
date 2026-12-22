@@ -20,14 +20,17 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
     /// capsule's own is hidden while the panel shows).
     @ViewBuilder var capsule: CapsuleContent
 
+    @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
+        // Before anything here is shaped from what it holds.
+        let _ = PlayerSheetMemory.restore(for: screen, from: model.defaults)
         // One tree whether a pull shows or not, so the player in it is the one laid out
         // ahead of time.
-        PullFrame(top: pull.top ?? 0, drop: pull.drop) { top, drop in
-            layers(pull.top == nil ? nil : pull.geometry, top: top, drop: drop)
+        PullFrame(top: pull.top ?? 0, drop: pull.drop, met: pull.met) { top, drop, met in
+            layers(pull.top == nil ? nil : shapes(met: met), top: top, drop: drop)
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
         // Nothing drawn takes a touch (the preview's controls are a picture).
@@ -51,27 +54,28 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
         .ignoresSafeArea()
     }
 
-    /// The preview's width: the sheet's layout width (the screen's on an iPhone, an iPad's
-    /// card's), also while it waits hidden, so a pull's first frame lays nothing out anew.
-    private var layoutWidth: CGFloat {
-        sheet.layoutWidth(onScreen: screen.width)
-    }
-
-    /// The sheet the panel takes the shape of: the pull's, else as one would be now.
-    private var sheet: FloatingSheet {
-        pull.geometry?.sheet ?? FloatingSheet.current(screen: screen)
+    /// The pull's shapes, `met` of the way to the real sheet's where it differs
+    /// (`PlayerPull.meeting`).
+    private func shapes(met: CGFloat) -> PlayerPullGeometry? {
+        guard let geometry = pull.geometry, let meeting = pull.meeting else { return pull.geometry }
+        return geometry.toward(meeting, share: met)
     }
 
     /// The preview's one layout height: the large sheet's, as the reader computes it for the
     /// pull, so the tallest layout fits.
-    private var previewHeight: CGFloat {
-        pull.geometry?.largeHeight ?? PlayerSheetTravel.currentLarge(screenHeight: screen.height) ?? screen.height
+    private func previewHeight(_ geometry: PlayerPullGeometry?) -> CGFloat {
+        geometry?.largeHeight ?? PlayerSheetTravel.currentLarge(screenHeight: screen.height) ?? screen.height
     }
 
     /// The dimming, the panel's glass, the player in it and the capsule's icons; with no
     /// pull (`geometry` nil), only the player, hidden, at the compact height. The panel is
     /// drawn `drop` below its place at `top` (a swiped sheet's, `PlayerPull.drop`).
     private func layers(_ geometry: PlayerPullGeometry?, top: CGFloat, drop: CGFloat) -> some View {
+        // The sheet the panel takes the shape of: the pull's, else as one would be now. The
+        // preview is laid out at its width (the screen's on an iPhone, an iPad's card's), also
+        // while it waits hidden, so a pull's first frame lays nothing out anew.
+        let sheet = geometry?.sheet ?? FloatingSheet.current(screen: screen)
+        let layoutWidth = sheet.layoutWidth(onScreen: screen.width)
         let rect = geometry?.panel(top: top).offsetBy(dx: 0, dy: drop) ?? CGRect(origin: .zero, size: screen)
         let radius = geometry?.cornerRadius(top: top) ?? 0
         let bottomRadius = geometry?.bottomCornerRadius(top: top) ?? 0
@@ -104,16 +108,20 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
                             * geometry.widening(top: top))))
                     // The player's own background, as the real sheet paints it, coming in as the
                     // layout goes large (`PlayerSheetBackground`).
-                    .overlay(shape.fill(PlayerSheetBackground.color.opacity(travel)))
+                    .overlay(shape.fill(PlayerSheetBackground.color.opacity(geometry.backgroundOpacity(top: top))))
                     .frame(width: rect.width, height: rect.height)
                     .offset(x: rect.minX, y: rect.minY)
             }
             // The player, its top at the panel's, centered, cut by the panel's shape.
             ZStack(alignment: .topLeading) {
-                preview(width: layoutWidth, travel: travel, lowered: geometry == nil ? 0 : (previewTop - rect.minY) / scale)
+                preview(
+                    width: layoutWidth, height: previewHeight(geometry), isCard: sheet.isCard, travel: travel,
+                    lowered: geometry == nil ? 0 : (previewTop - rect.minY) / scale)
+                    // Waiting hidden, it does not tick.
+                    .environment(\.isPlayerDrawn, geometry != nil)
                     .scaleEffect(scale, anchor: .top)
                     .offset(x: (screen.width - layoutWidth) / 2, y: previewTop)
-                grabber(travel: travel)
+                grabber(isCard: sheet.isCard, travel: travel)
                     .scaleEffect(scale, anchor: .top)
                     .offset(x: (screen.width - PlayerPullLook.grabberSize.width) / 2, y: rect.minY + PlayerPullLook.grabberTop * scale)
             }
@@ -161,8 +169,10 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
     /// would (`travel` makes the layout, not the height).
     /// `lowered`: how far under the panel's top the preview is placed (`previewTop`), in layout
     /// points, taken back here.
-    private func preview(width: CGFloat, travel: CGFloat, lowered: CGFloat) -> some View {
-        let shift = PlayerSheetBar.shared.shift(screenHeight: screen.height, isCard: sheet.isCard)
+    private func preview(
+        width: CGFloat, height: CGFloat, isCard: Bool, travel: CGFloat, lowered: CGFloat
+    ) -> some View {
+        let shift = PlayerSheetBar.shared.shift(screenHeight: screen.height, isCard: isCard)
         return FullPlayerView(
             opening: .compact, screenHeight: screen.height, previewTravel: travel, previewContentShift: shift.content,
             onPreviewBar: { place, margin in
@@ -170,17 +180,17 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
                 guard pull.top == nil else { return }
                 PlayerSheetBar.shared.copyLaidOut(place, systemMargin: margin)
             })
-            .frame(width: width, height: previewHeight, alignment: .top)
+            .frame(width: width, height: height, alignment: .top)
             // The sheet has its bar lower than a navigation stack outside one. Never above where
             // it is placed: on the status bar's edge its bar moves (`previewTop`).
             .offset(y: max(shift.stack - lowered, 0))
             .ignoresSafeArea()
     }
 
-    private func grabber(travel: CGFloat) -> some View {
+    private func grabber(isCard: Bool, travel: CGFloat) -> some View {
         Capsule()
             .fill(
-                sheet.isCard
+                isCard
                     ? PlayerPullLook.cardGrabberColor(isDark: colorScheme == .dark, travel: travel)
                     : PlayerPullLook.grabberColor)
             .frame(width: PlayerPullLook.grabberSize.width, height: PlayerPullLook.grabberSize.height)
@@ -231,16 +241,18 @@ private struct SheetCue: UIViewRepresentable {
     }
 }
 
-/// Lays the panel out again at every frame while its top (and a close's drop) animates (a
-/// release settling), so every part of it follows the one top all the way.
+/// Lays the panel out again at every frame while its top (and a close's drop, or the share of
+/// the way to the real sheet's shape, `PlayerPull.met`) animates (a release settling), so
+/// every part of it follows the one top all the way.
 @Animatable
 private struct PullFrame<Content: View>: View {
     var top: CGFloat
     var drop: CGFloat
-    let content: (CGFloat, CGFloat) -> Content
+    var met: CGFloat
+    let content: (_ top: CGFloat, _ drop: CGFloat, _ met: CGFloat) -> Content
 
     var body: some View {
-        content(top, drop)
+        content(top, drop, met)
     }
 }
 

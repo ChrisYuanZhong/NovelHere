@@ -227,6 +227,13 @@ struct PlayerPullGeometry: Equatable {
         return min(Self.lerp(capsule.height / 2, sheetRadius, widening(top: top)), rect.height / 2, rect.width / 2)
     }
 
+    /// How much of the player's own opaque background covers the panel's glass: the layout's
+    /// `travel`, as in the real sheet. A sheet as wide as the screen is opaque at compact too
+    /// (`FloatingSheet.fillsWidth`): the panel is by the time it has widened to it.
+    func backgroundOpacity(top: CGFloat) -> CGFloat {
+        sheet.fillsWidth ? max(travel(top: top), widening(top: top)) : travel(top: top)
+    }
+
     func iconOpacity(top: CGFloat) -> CGFloat {
         1 - Self.clamp(progress(top: top) / Self.iconFade)
     }
@@ -294,6 +301,67 @@ struct PlayerPullGeometry: Equatable {
         case .compact: compactTop
         case .large: largeTop
         }
+    }
+
+    // MARK: The real sheet
+
+    /// These shapes with the real sheet's in place of what they were made with: the sheet at
+    /// rest at `target`, its content drawn at `frame` and its glass at `outline`. What it does
+    /// not show at that height stays (at large an iPhone's shows only its top and its top
+    /// corners). Nil where it tells nothing, or nothing the panel would draw otherwise there
+    /// (`draws`), so the panel moves only where the sheet that takes its place differs.
+    func meeting(
+        frame: CGRect, outline: SheetOutline, at target: PlayerPull.Target, floats: Bool = FloatingSheet.sheetsFloat
+    ) -> PlayerPullGeometry? {
+        // The two are read apart: one of them a passing layout's is no rest to go to.
+        guard abs(outline.frame.minY - frame.minY) <= 1, abs(outline.frame.width - frame.width) <= 1 else { return nil }
+        var real = self
+        if target == .compact || sheet.isCard {
+            guard let seen = FloatingSheet.seen(
+                frame: frame, outline: outline, screen: screen, bottomSafeArea: bottomInset, guess: sheet, floats: floats)
+            else { return nil }
+            real.sheet = seen
+        }
+        switch target {
+        case .dismiss:
+            return nil
+        case .compact:
+            real.compactHeight = frame.height / max(real.sheet.scale, 0.01)
+        case .large:
+            if !sheet.isCard {
+                guard abs(frame.minX) <= 0.5, outline.scale > 0.99, outline.cornerRadius > 0 else { return nil }
+                real.largeCornerRadius = outline.cornerRadius
+            }
+            real.largeHeight = real.largeBottom - frame.minY
+            guard real.largeHeight > compactHeight else { return nil }
+        }
+        return draws(as: real, at: target) ? nil : real
+    }
+
+    /// Whether the panel at rest at `target` looks the same in both, within half a point.
+    private func draws(as other: PlayerPullGeometry, at target: PlayerPull.Target) -> Bool {
+        let top = top(for: target), otherTop = other.top(for: target)
+        let panel = panel(top: top), otherPanel = other.panel(top: otherTop)
+        return [
+            (panel.minX, otherPanel.minX), (panel.maxX, otherPanel.maxX), (panel.minY, otherPanel.minY),
+            (panel.maxY, otherPanel.maxY), (cornerRadius(top: top), other.cornerRadius(top: otherTop)),
+            (bottomCornerRadius(top: top), other.bottomCornerRadius(top: otherTop)),
+        ].allSatisfy { abs($0.0 - $0.1) < 0.5 }
+    }
+
+    /// These shapes `share` of the way to `other`'s, the same pull's with the real sheet's
+    /// (`meeting`).
+    func toward(_ other: PlayerPullGeometry, share: CGFloat) -> PlayerPullGeometry {
+        guard share > 0 else { return self }
+        guard share < 1 else { return other }
+        var shape = other
+        shape.sheet = sheet.toward(other.sheet, share: share)
+        shape.compactHeight = Self.lerp(compactHeight, other.compactHeight, share)
+        shape.largeHeight = Self.lerp(largeHeight, other.largeHeight, share)
+        if let radius = other.largeCornerRadius {
+            shape.largeCornerRadius = Self.lerp(largeCornerRadius ?? sheet.layoutCornerRadius, radius, share)
+        }
+        return shape
     }
 
     nonisolated static func clamp(_ value: CGFloat) -> CGFloat { min(max(value, 0), 1) }

@@ -13,8 +13,12 @@ import SwiftUI
 /// Waiting for network, On-device voice, Finished) to show centered between the two times,
 /// or on a line of its own above them when it does not fit there whole; VoiceOver reads it
 /// before the times ("Loading · 24:02 of 24:16").
+///
+/// It stands still while it is not drawn (`isPlayerDrawn`), and reads the clock itself as it is
+/// drawn again: the timeline's date is then still the one it stopped at.
 struct PlayerChapterProgress: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isPlayerDrawn) private var isDrawn
     /// `PlayerStateText.word(for:)`, or nil where something else says it (听书's card).
     var stateWord: String?
     /// The word fades out as the full player goes large when the large title block says the
@@ -27,8 +31,8 @@ struct PlayerChapterProgress: View {
 
     var body: some View {
         let timing = model.playing.timing
-        TimelineView(.animation(minimumInterval: 0.5, paused: !timing.isAdvancing)) { context in
-            let elapsed = timing.elapsed(at: context.date)
+        TimelineView(.animation(minimumInterval: 0.5, paused: !timing.isAdvancing || !isDrawn)) { context in
+            let elapsed = timing.elapsed(at: max(context.date, .now))
             VStack(spacing: 4) {
                 if let duration = timing.duration, duration > 0 {
                     ProgressView(value: min(elapsed, duration), total: duration)
@@ -74,6 +78,13 @@ struct PlayerChapterProgress: View {
         guard let word, !word.isEmpty else { return times }
         return [word, times].joined(separator: " · ")
     }
+}
+
+extension EnvironmentValues {
+    /// Whether the player here is on screen: false in the pull's panel while no pull shows
+    /// (`PlayerPullPanel`), whose player is laid out ahead of time and would otherwise tick,
+    /// unseen, for as long as audio plays.
+    @Entry var isPlayerDrawn = true
 }
 
 /// The time row (requests-10): the elapsed time at the leading edge, the chapter's length at

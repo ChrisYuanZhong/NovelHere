@@ -33,6 +33,11 @@ final class PlayerPull {
     var drop: CGFloat = 0
     /// The pull's shapes, fixed as it begins; nil with no pull.
     private(set) var geometry: PlayerPullGeometry?
+    /// The pull's shapes with the real sheet's, once it was found, hidden under the panel at
+    /// rest, to be drawn otherwise than the panel (`PlayerPullGeometry.meeting`); and how far
+    /// the panel has gone from its own to them (0 to 1, animated).
+    private(set) var meeting: PlayerPullGeometry?
+    private(set) var met: CGFloat = 0
     /// Where the finger let the pull go (nil while it is down or with no pull).
     private(set) var settling: Target?
     /// A finger is pulling now: changed only as a pull begins and ends, so what reads it is
@@ -61,6 +66,7 @@ final class PlayerPull {
     func begin(_ geometry: PlayerPullGeometry, top: CGFloat) {
         generation += 1
         self.geometry = geometry
+        forgetMeeting()
         drop = 0
         settling = nil
         isDragging = true
@@ -72,6 +78,7 @@ final class PlayerPull {
     func expand(_ geometry: PlayerPullGeometry, to target: Target) {
         generation += 1
         self.geometry = geometry
+        forgetMeeting()
         drop = 0
         settling = target
         isDragging = false
@@ -85,10 +92,25 @@ final class PlayerPull {
     func collapse(_ geometry: PlayerPullGeometry, from top: CGFloat, drop: CGFloat = 0) {
         generation += 1
         self.geometry = geometry
+        forgetMeeting()
         settling = .dismiss
         isDragging = false
         self.top = geometry.clampedTop(top)
         self.drop = max(drop, 0)
+    }
+
+    /// The panel, at rest at a height, goes to the shape of the real sheet hidden under it
+    /// (`shapes`), which then takes its place: asked in the animation it goes in.
+    func meet(_ shapes: PlayerPullGeometry) {
+        guard isActive, let settling, settling != .dismiss else { return }
+        meeting = shapes
+        met = 1
+        top = shapes.top(for: settling)
+    }
+
+    private func forgetMeeting() {
+        meeting = nil
+        met = 0
     }
 
     func move(to top: CGFloat) {
@@ -115,6 +137,7 @@ final class PlayerPull {
         top = nil
         drop = 0
         geometry = nil
+        forgetMeeting()
         settling = nil
         isDragging = false
     }
@@ -139,8 +162,8 @@ final class PlayerPull {
     /// Longer than any hand-off takes: the panel's way (half a second at most), the sheet's
     /// waits under it (`PlayerSheetReveal.settleLimit` each: one, or over the reader after a
     /// drag let go at a height two, the sheet's move and then its report's, should it still be
-    /// moving at the first; a dismissal the presenter began meanwhile ends within one) and a
-    /// few frames.
+    /// moving at the first; a dismissal the presenter began meanwhile ends within one), its way
+    /// to the sheet's own shape (`meet`, the panel's settle) and a few frames.
     nonisolated static let handOffLimit: Duration = .seconds(3)
 
     /// How far ahead a release's speed carries it, in seconds: chosen by feel, as no API gives

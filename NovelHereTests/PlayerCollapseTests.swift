@@ -39,10 +39,12 @@ struct PlayerCollapseTests {
     /// (the status bar's band above the large sheet, the home indicator's below it): 62 + 34
     /// on the iPhone 18 Pro, 59 + 34 on an iPhone 15 Pro.
     @Test func theLargeHeightIsMeasuredElseEstimated() {
-        #expect(PlayerSheetTravel.largeHeight(measured: nil, screenHeight: 874) == 778)
+        #expect(PlayerSheetTravel.largeHeight(measured: nil, screenHeight: 874, inset: 62 + 34) == 778)
         #expect(PlayerSheetTravel.largeHeight(measured: nil, screenHeight: 852, inset: 59 + 34) == 759)
         #expect(PlayerSheetTravel.largeHeight(measured: 781, screenHeight: 874, inset: 59 + 34) == 781)
-        #expect(PlayerSheetTravel.largeHeight(measured: nil, screenHeight: 0) == nil)
+        #expect(PlayerSheetTravel.largeHeight(measured: nil, screenHeight: 0, inset: 62 + 34) == nil)
+        // The status bar's place not known: no height, never a guess.
+        #expect(PlayerSheetTravel.largeHeight(measured: nil, screenHeight: 874, inset: nil) == nil)
     }
 
     // MARK: - The large layout's share

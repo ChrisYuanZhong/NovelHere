@@ -72,6 +72,8 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     private weak var loweredSheet: UISheetPresentationController?
     private var keptDimmed: [UIView] = []
     private weak var controller: UIViewController?
+    /// A view inside the sheet, under every view the system rounds (`PlayerSheetMarker`).
+    private weak var marker: UIView?
     /// The sheet hides in the panel's next update (`panelShown`).
     private var hidesWithPanel = false
     /// The sheet is closing into its source: it stays hidden until it is gone.
@@ -90,12 +92,13 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     private var dragVelocity = PullVelocity()
 
     /// The sheet came on screen (`PlayerSheetMarker`).
-    func sheetAdded(_ controller: UIViewController) {
+    func sheetAdded(_ controller: UIViewController, marker: UIView? = nil) {
         // A sheet that closed into its source left hidden: those views are gone.
         isClosing = false
         hidesWithPanel = false
         restore()
         self.controller = controller
+        self.marker = marker
         watchSwipes(controller)
         watchDrags(controller)
         Task { [weak self] in
@@ -116,6 +119,24 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         guard let controller, let height = controller.viewIfLoaded?.window?.bounds.height,
               let place = PlayerSheetBar.Place(sheet: controller) else { return nil }
         return (place, height)
+    }
+
+    /// The sheet's glass as UIKit draws it now, hidden or not (`SheetOutline`).
+    var outline: SheetOutline? { marker.flatMap(SheetOutline.read) }
+
+    /// The size of the window the sheet is in; nil with none.
+    var windowSize: CGSize? { controller?.viewIfLoaded?.window?.bounds.size }
+
+    /// Whether the sheet is where it rests, hidden or not, so its shape is one to learn: no
+    /// transition of it running, no finger moving it, drawn where the system has put it, and
+    /// nothing presented over it (under another sheet it is pushed back, drawn smaller).
+    var isAtRest: Bool {
+        guard let controller, controller.transitionCoordinator == nil, !controller.isBeingDismissed,
+              controller.presentedViewController == nil, drag?.state != .began, drag?.state != .changed,
+              let model = sheetFrame, let drawn = drawnSheetFrame
+        else { return false }
+        return abs(model.minY - drawn.minY) < 0.5 && abs(model.height - drawn.height) < 0.5
+            && abs(model.width - drawn.width) < 0.5
     }
 
     /// The dimming as the system leaves it once the sheet is on screen.

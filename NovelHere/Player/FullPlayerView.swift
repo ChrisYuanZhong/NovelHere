@@ -173,6 +173,8 @@ struct FullPlayerView: View {
     }
 
     var body: some View {
+        // Before the heights are asked for (the panel does it for its preview).
+        let _ = isPreview ? () : restoreMemory()
         NavigationStack(path: $pages) {
             Group {
                 if let book = model.playing.book {
@@ -303,7 +305,10 @@ struct FullPlayerView: View {
             cardFitting?.cancel()
             // Never this sheet's own: its detent, and the panels that close it or take it
             // under a finger, are shaped for the bar it opened with.
-            if !isPreview { PlayerSheetHeight.rememberedBar.merge(measuredBars) { _, measured in measured } }
+            if !isPreview {
+                PlayerSheetHeight.rememberedBar.merge(measuredBars) { _, measured in measured }
+                PlayerSheetBar.shared.sheetWent()
+            }
             onSheetFrame?(nil)
             guard let bookID = readerBookID else { return }
             readerBookID = nil
@@ -330,9 +335,9 @@ struct FullPlayerView: View {
         SheetPlacement.shared.isCentered ? .large : detent
     }
 
-    /// The compact detent: the column as measured, else as last measured at this text size
-    /// in this process, else the estimate, under the top bar an earlier sheet measured at
-    /// this text size, else its estimate.
+    /// The compact detent: the column as measured, else as last measured at this text size,
+    /// else the estimate, under the top bar an earlier sheet measured at this text size, else
+    /// as the bar was last laid out (`PlayerSheetHeight`).
     private var compactHeight: CGFloat {
         PlayerSheetHeight.currentCompact(column: columnHeight, dynamicTypeSize: dynamicTypeSize, screenHeight: screenHeight)
     }
@@ -375,9 +380,10 @@ struct FullPlayerView: View {
 
     /// The sheet's frame as it comes and moves. The frame at rest at compact teaches the
     /// pull's panel where the floating sheet is drawn (`FloatingSheet`): one that stayed put
-    /// for `learningDelay` and ends above the screen's bottom band. A frame of the sheet
-    /// sliding in or being swiped away is none (one from a swipe down, its bottom off the
-    /// screen, once had the next pull settle at compact from the bar, seen).
+    /// for `learningDelay`, the sheet itself at rest then (`PlayerSheetReveal.isAtRest`). A
+    /// frame of the sheet sliding in, being swiped away or pushed back under another is none
+    /// (one from a swipe down, its bottom off the screen, once had the next pull settle at
+    /// compact from the bar, seen).
     private func sheetFrameChanged(_ frame: CGRect) {
         guard !isPreview else { return }
         onSheetFrame?(frame)
@@ -385,16 +391,18 @@ struct FullPlayerView: View {
         floatingLearning?.cancel()
         floatingLearning = nil
         guard showsCompactLayout, travel == 0, !follow.isSettling, !motion.isAnimatingHeight,
-              verticalSizeClass != .compact, horizontalSizeClass == .compact,
-              frame.maxY < screenHeight - FloatingSheet.learningBand else {
+              verticalSizeClass != .compact, horizontalSizeClass == .compact else {
             learnLargeIfResting()
             return
         }
         let screenHeight = screenHeight
         floatingLearning = Task {
             try? await Task.sleep(for: Self.learningDelay)
-            guard !Task.isCancelled else { return }
-            FloatingSheet.learn(frame: frame, outline: motion.outline, screenHeight: screenHeight)
+            guard !Task.isCancelled, let reveal, reveal.isAtRest, let window = reveal.windowSize,
+                  FloatingSheet.learn(
+                    frame: frame, outline: motion.outline, screen: CGSize(width: window.width, height: screenHeight))
+            else { return }
+            PlayerSheetMemory.remember(for: window, in: model.defaults) { $0.sheet = FloatingSheet.learned[screenHeight] }
             #if DEBUG
             if let sheet = FloatingSheet.learned[screenHeight] {
                 Self.logger.debug(
@@ -414,8 +422,11 @@ struct FullPlayerView: View {
         let screenHeight = screenHeight
         floatingLearning = Task {
             try? await Task.sleep(for: Self.learningDelay)
-            guard !Task.isCancelled, let outline = motion.outline else { return }
-            FloatingSheet.learnLarge(outline: outline, screenHeight: screenHeight)
+            guard !Task.isCancelled, let reveal, reveal.isAtRest, let window = reveal.windowSize,
+                  let outline = motion.outline,
+                  FloatingSheet.learnLarge(outline: outline, screenHeight: screenHeight)
+            else { return }
+            PlayerSheetMemory.remember(for: window, in: model.defaults) { $0.largeCornerRadius = outline.cornerRadius }
             #if DEBUG
             Self.logger.debug(
                 "Learned large sheet corners: \(outline.cornerRadius, format: .fixed(precision: 1)) at scale \(outline.scale, format: .fixed(precision: 3))")
@@ -493,6 +504,20 @@ struct FullPlayerView: View {
                 container: container, compactHeight: compactHeight, displayScale: displayScale)
         else { return }
         measuredBars[dynamicTypeSize] = bar
+        guard let reveal, reveal.isAtRest, let window = reveal.windowSize else { return }
+        // A notice's or an error's room is not the next launch's.
+        let column = PlaybackNotices.shared.shown == nil && model.playing.shownError == nil ? columnHeight : nil
+        let key = PlayerSheetMemory.textSizeKey(dynamicTypeSize)
+        PlayerSheetMemory.remember(for: window, in: model.defaults) { kept in
+            kept.bars[key] = bar
+            if let column { kept.columns[key] = column }
+        }
+    }
+
+    /// What an earlier launch learned of the sheet in this window (`PlayerSheetMemory`).
+    private func restoreMemory() {
+        guard let window = AppWindow.current?.bounds.size else { return }
+        PlayerSheetMemory.restore(for: window, from: model.defaults)
     }
 
     /// The compact column laid out in the scroll view (`size` is `.zero` for the sheet's
@@ -637,7 +662,7 @@ struct FullPlayerView: View {
         let column = columnHeight.map { String(format: "%.1f", $0) } ?? "–"
         let cap = screenHeight > 0 ? String(format: "%.0f", (PlayerSheetHeight.maximumShare * screenHeight).rounded(.down)) : "none"
         Self.logger.info(
-            "Compact height: column \(column, privacy: .public), bar \(PlayerSheetHeight.bar(measured: PlayerSheetHeight.rememberedBar, at: dynamicTypeSize), format: .fixed(precision: 2)), cap \(cap, privacy: .public) → \(height, format: .fixed(precision: 0)) (\(String(describing: dynamicTypeSize), privacy: .public))")
+            "Compact height: column \(column, privacy: .public), bar \(PlayerSheetHeight.currentBar(at: dynamicTypeSize, screenHeight: screenHeight), format: .fixed(precision: 2)), cap \(cap, privacy: .public) → \(height, format: .fixed(precision: 0)) (\(String(describing: dynamicTypeSize), privacy: .public))")
     }
     #endif
 

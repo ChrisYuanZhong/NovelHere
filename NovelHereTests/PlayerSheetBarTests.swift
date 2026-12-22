@@ -44,6 +44,20 @@ struct PlayerSheetBarTests {
         #expect(bar.shift(screenHeight: 700, isCard: false) == guess)
     }
 
+    /// The bar's height for a compact height not measured yet: the copy's first guess, then the
+    /// real sheet's, but never changed under the sheet that is up.
+    @Test func theBarsHeightHoldsWhileASheetIsUp() {
+        let bar = PlayerSheetBar()
+        #expect(bar.contentTop(screenHeight: 900, isCard: true) == nil)
+        bar.copyLaidOut(Place(barTop: 10, barHeight: 54, contentTop: 64), systemMargin: 20)
+        #expect(bar.contentTop(screenHeight: 900, isCard: true) == 64)
+        let made = bar.contentTop(screenHeight: 900, isCard: FloatingSheet.drawsCards)
+        bar.learn(Place(barTop: 17, barHeight: 58, contentTop: 75), screenHeight: 900)
+        #expect(bar.contentTop(screenHeight: 900, isCard: FloatingSheet.drawsCards) == made)
+        bar.sheetWent()
+        #expect(bar.contentTop(screenHeight: 900, isCard: FloatingSheet.drawsCards) == 75)
+    }
+
     /// The player's toolbar: a button, a title and a button (with no title a folding iPhone
     /// leaves the bar empty).
     private struct Page: View {

@@ -139,30 +139,26 @@ enum PlayerCollapse {
 
 /// The sheet's travel between its heights as the layout follows it (decision 76).
 enum PlayerSheetTravel {
-    /// The large height before it is first measured is the screen less the status bar's band
-    /// above the sheet and the home indicator's below it (`largeInset(screenHeight:)`: on the iPhone 18 Pro
-    /// simulator, iOS 27.2, 874 − 778 = 62 + 34, the window's safe area). This is that
-    /// simulator's, for when the window's safe area cannot be read.
-    static let estimatedLargeInset: CGFloat = 96
-
     /// The large sheet's inset from the height of a screen `screenHeight` tall on this device:
-    /// the window's safe area above and below (an iPhone 15 Pro's status bar band is 59, not
-    /// 62); an iPad's card's, from the safe area's top down to the card's own bottom, as at
-    /// compact (iPad Air 11-inch simulator, iPadOS 27: 32 above, 20 below, either orientation).
-    @MainActor static func largeInset(screenHeight: CGFloat) -> CGFloat {
-        guard let insets = WindowSafeArea.insets, insets.top > 0 else { return estimatedLargeInset }
+    /// the status bar's band above the sheet, shown or not (`StatusBarPlace`: a window's safe
+    /// area loses it with the reader's bars on some), and the home indicator's below it; an
+    /// iPad's card's, from the safe area's top down to the card's own bottom, as at compact.
+    /// Nil where the status bar's place is not known (no window yet, iPhone landscape).
+    @MainActor static func largeInset(screenHeight: CGFloat) -> CGFloat? {
+        guard let window = AppWindow.current else { return nil }
+        let insets = StatusBarPlace.insets(of: window)
+        guard insets.top > 0 else { return nil }
         guard FloatingSheet.drawsCards else { return insets.top + insets.bottom }
-        let card = FloatingSheet.learned[screenHeight].flatMap { $0.isCard ? $0.bottom : nil }
-        return insets.top + screenHeight - (card ?? screenHeight - FloatingSheet.estimatedCardBottomGap)
+        let card = FloatingSheet.current(screen: CGSize(width: window.bounds.width, height: screenHeight))
+        return insets.top + screenHeight - card.bottom
     }
 
     /// The sheet's large layout height: as measured, else the screen less `inset`; nil when
     /// neither is known.
-    static func largeHeight(
-        measured: CGFloat?, screenHeight: CGFloat, inset: CGFloat = estimatedLargeInset
-    ) -> CGFloat? {
+    static func largeHeight(measured: CGFloat?, screenHeight: CGFloat, inset: CGFloat?) -> CGFloat? {
         if let measured { return measured }
-        return screenHeight > inset ? screenHeight - inset : nil
+        guard let inset, screenHeight > inset else { return nil }
+        return screenHeight - inset
     }
 
     /// The large layout height as it would be now on a screen `screenHeight` tall: `measured`

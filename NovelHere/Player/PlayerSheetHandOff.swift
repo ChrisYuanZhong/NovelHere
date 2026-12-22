@@ -231,7 +231,7 @@ final class PlayerSheetHandOff {
             let settled = await reveal.sheetSettled()
             // Canceled by `recover` or `abandon`, which have let this task go.
             guard !Task.isCancelled else { return }
-            if settled, pull.isCurrent(token) { await meetSheetsBar() }
+            if settled, pull.isCurrent(token) { await meetSheet() }
             guard !Task.isCancelled else { return }
             if pull.isCurrent(token), takesPanelsPlace(settled: settled) {
                 end()
@@ -242,22 +242,51 @@ final class PlayerSheetHandOff {
         }
     }
 
-    /// The panel's copy of the player goes to where the sheet, hidden under it at rest, has
-    /// its bar: no move once one has been seen on this screen, or where the first guess met it
-    /// (`PlayerSheetBar`).
-    private func meetSheetsBar() async {
-        guard let (place, screenHeight) = reveal.bar else { return }
+    /// The panel goes to the sheet hidden under it at rest, before the sheet takes its place:
+    /// its shape to the sheet's (`sheetsShape`) and its copy of the player to where the sheet
+    /// has its bar (`PlayerSheetBar`), in one move. None, and no wait, once a sheet has been
+    /// seen on this screen, or where the first guesses met it.
+    private func meetSheet() async {
         let bar = PlayerSheetBar.shared, isCard = pull.geometry?.sheet.isCard ?? false
-        guard bar.shift(screenHeight: screenHeight, isCard: isCard) != bar.shift(to: place) else {
-            bar.learn(place, screenHeight: screenHeight)
+        let sheets = reveal.bar
+        let shape = sheetsShape()
+        let barMoves = sheets.map {
+            bar.shift(screenHeight: $0.screenHeight, isCard: isCard) != bar.shift(to: $0.place)
+        } ?? false
+        func learnBar() {
+            if let sheets { bar.learn(sheets.place, screenHeight: sheets.screenHeight) }
+        }
+        guard barMoves || shape != nil else {
+            learnBar()
             return
         }
+        if let shape { learn(shape) }
         await withCheckedContinuation { continuation in
             withAnimation(PlayerPullLook.settle, completionCriteria: .logicallyComplete) {
-                bar.learn(place, screenHeight: screenHeight)
+                learnBar()
+                if let shape { pull.meet(shape) }
             } completion: {
                 continuation.resume()
             }
+        }
+    }
+
+    /// The pull's shapes with the real sheet's, where the panel at rest is drawn otherwise than
+    /// the sheet under it (`PlayerPullGeometry.meeting`).
+    private func sheetsShape() -> PlayerPullGeometry? {
+        guard let geometry = pull.geometry, let target = pull.settling, reveal.isAtRest,
+              let frame = lastFrame, let outline = reveal.outline
+        else { return nil }
+        return geometry.meeting(frame: frame, outline: outline, at: target)
+    }
+
+    /// The sheet met is the one the dimming under it and the next pull go by from here (kept
+    /// across launches once it has rested on screen, `FullPlayerView`).
+    private func learn(_ shape: PlayerPullGeometry) {
+        let height = shape.screen.height
+        if pull.settling == .compact || shape.sheet.isCard { FloatingSheet.learned[height] = shape.sheet }
+        if pull.settling == .large, let radius = shape.largeCornerRadius {
+            FloatingSheet.learnedLargeCornerRadius[height] = radius
         }
     }
 
@@ -387,7 +416,10 @@ final class PlayerSheetHandOff {
                 // reader, its report waits on it once more), and one gone past SwiftUI is never
                 // reported (`takesPanelsPlace`). One SwiftUI dismissed meanwhile is left to its
                 // report (`sheetGone`), which sends the panel back into the source.
-                _ = await reveal.sheetSettled()
+                let settled = await reveal.sheetSettled()
+                guard pull.isCurrent(token), host.isPresented() else { return }
+                // The first time at this height, the panel meets the sheet there too.
+                if settled { await meetSheet() }
                 guard pull.isCurrent(token), host.isPresented() else { return }
                 followsDrag = false
                 host.uncovered(detent)
@@ -427,7 +459,7 @@ final class PlayerSheetHandOff {
     private func abandon() {
         ending?.cancel()
         ending = nil
-        guard let geometry = pull.geometry, let top = pull.top, !host.isPresented() else {
+        guard let geometry = pull.meeting ?? pull.geometry, let top = pull.top, !host.isPresented() else {
             end()
             return
         }

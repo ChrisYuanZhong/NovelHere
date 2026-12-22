@@ -8,22 +8,23 @@ import SwiftUI
 /// chapter settings.
 struct PlayerSleepTimerLabel: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isPlayerDrawn) private var isDrawn
     let status: SleepTimerStatus?
 
     var body: some View {
         let clock = model.playing.sleepTimerClock
         // The countdown updates itself; the spoken value is worked out again each time the
         // minutes left change (`MinutesLeftSchedule`), so VoiceOver reads what is shown. Held,
-        // nothing ticks.
-        TimelineView(MinutesLeftSchedule(deadline: clock?.deadline)) { context in
-            label(clock: clock, now: context.date)
+        // or not drawn (`isPlayerDrawn`), nothing ticks.
+        TimelineView(MinutesLeftSchedule(deadline: isDrawn ? clock?.deadline : nil)) { context in
+            label(clock: clock, now: max(context.date, .now))
         }
     }
 
     private func label(clock: NowPlayingParts.SleepTimerClock?, now: Date) -> some View {
         Label {
             if let clock {
-                clock.text()
+                clock.text(ticks: isDrawn)
                     .monospacedDigit()
             } else if let left = status?.chapterEndsLeft, left > 1 {
                 Text("\(left) chapters left")
@@ -91,10 +92,12 @@ extension NowPlayingParts.SleepTimerClock {
     /// as the running one writes it, so the figure does not jump when it holds or goes on.
     /// (`Text(timerInterval:pauseTime:)` does not stand still in the app: on iOS 27 it runs
     /// on from the pause time, seen in the simulator.)
-    func text() -> Text {
+    /// `ticks` false: the running one too as it stands now.
+    func text(ticks: Bool = true) -> Text {
         switch self {
         case .counting(let until):
             let start = Date.now
+            guard ticks else { return Text(verbatim: Self.countdown(until.timeIntervalSince(start))) }
             return Text(timerInterval: start...max(until, start), countsDown: true, showsHours: true)
         case .held(let left):
             return Text(verbatim: Self.countdown(left))

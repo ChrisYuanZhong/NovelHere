@@ -131,19 +131,18 @@ struct PlayerPullTests {
             screen: CGSize(width: 375, height: 667), displayCornerRadius: 0, bottomSafeArea: 0)
         #expect(noBand.bottom == 667 - FloatingSheet.estimatedSideInset)
         #expect(noBand.bottomCornerRadius == 0)
-        // The safe area not known: the measured gap.
-        let unknown = FloatingSheet.estimate(screen: CGSize(width: 402, height: 874), displayCornerRadius: 62)
-        #expect(unknown.bottom == 874 - FloatingSheet.estimatedBottomGap)
     }
 
-    /// `FloatingSheet.learn` as on the iPhone 18 Pro whose sheets these frames are (its
-    /// display's 62-point corners, its 34-point home indicator band), whatever device runs the
-    /// tests: on an iPad (a 20-point band) each frame is 13.4 points off the estimate, past
-    /// `learningTolerance`, and nothing was learned.
-    @MainActor static func learn(frame: CGRect, outline: SheetOutline? = nil, screenHeight: CGFloat) {
-        FloatingSheet.learn(
-            frame: frame, outline: outline, screenHeight: screenHeight, displayCornerRadius: 62, bottomSafeArea: 34,
-            isCard: false)
+    /// `FloatingSheet.learn` as on an iPhone with iOS 26 or later and a home indicator, whatever
+    /// device runs the tests.
+    @MainActor @discardableResult static func learn(
+        frame: CGRect, outline: SheetOutline? = nil, screenHeight: CGFloat
+    ) -> Bool {
+        let screen = CGSize(width: 402, height: screenHeight)
+        return FloatingSheet.learn(
+            frame: frame, outline: outline, screen: screen,
+            guess: FloatingSheet.estimate(screen: screen, displayCornerRadius: 62, bottomSafeArea: 34),
+            bottomSafeArea: 34, floats: true)
     }
 
     // MARK: An iPad's card (iPadOS 26 and later)
@@ -199,20 +198,20 @@ struct PlayerPullTests {
     }
 
     @MainActor
-    @Test func anIPadsCardIsLearnedAtRestUnscaled() {
-        let screen: CGFloat = 1179
-        FloatingSheet.learned[screen] = nil
-        let frame = CGRect(x: 120, y: 934, width: 580, height: 225)
-        // Pushed back under another sheet, drawn smaller: not a rest.
-        let pushed = SheetOutline(frame: frame, scale: 0.9, cornerRadius: 32, bottomCornerRadius: 32)
-        FloatingSheet.learn(frame: frame, outline: pushed, screenHeight: screen, isCard: true)
-        #expect(FloatingSheet.learned[screen] == nil)
-        let outline = SheetOutline(frame: frame, scale: 1, cornerRadius: 30, bottomCornerRadius: 30)
-        FloatingSheet.learn(frame: frame, outline: outline, screenHeight: screen, isCard: true)
-        let learned = FloatingSheet.learned[screen]
-        #expect(learned?.cardWidth == 580 && learned?.bottom == 1159 && learned?.scale == 1)
-        #expect(learned?.cornerRadius == 30 && learned?.bottomCornerRadius == 30)
-        FloatingSheet.learned[screen] = nil
+    @Test func anIPadsCardIsLearnedWhateverItsSize() {
+        let screen = CGSize(width: 820, height: 1179)
+        let height = screen.height
+        FloatingSheet.learned[height] = nil
+        defer { FloatingSheet.learned[height] = nil }
+        // Far from every guess: a wider card, higher up.
+        let frame = CGRect(x: 60, y: 900, width: 700, height: 225)
+        let outline = SheetOutline(frame: frame, scale: 1, cornerRadius: 30, bottomCornerRadius: 28)
+        FloatingSheet.learn(
+            frame: frame, outline: outline, screen: screen, guess: FloatingSheet.estimateCard(screen: screen),
+            bottomSafeArea: 20)
+        let learned = FloatingSheet.learned[height]
+        #expect(learned?.cardWidth == 700 && learned?.bottom == 1125 && learned?.scale == 1)
+        #expect(learned?.cornerRadius == 30 && learned?.bottomCornerRadius == 28)
     }
 
     @Test func thePanelIsAvailableOnAnIPhoneInPortraitAndAnIPadsRisingCard() {
@@ -269,7 +268,7 @@ struct PlayerPullTests {
         let screen: CGFloat = 1001
         FloatingSheet.learned[screen] = nil
         let outline = SheetOutline(
-            frame: CGRect(x: 8, y: 700, width: 386, height: 293), scale: 386.0 / 402, cornerRadius: 38,
+            frame: CGRect(x: 8, y: 745.4, width: 386, height: 247.6), scale: 386.0 / 402, cornerRadius: 38,
             bottomCornerRadius: 47)
         Self.learn(frame: CGRect(x: 8, y: 745.4, width: 386, height: 215), outline: outline, screenHeight: screen)
         let learned = FloatingSheet.learned[screen]
@@ -279,28 +278,111 @@ struct PlayerPullTests {
         FloatingSheet.learned[screen] = nil
     }
 
+    /// A device whose sheet is drawn unlike any guess teaches its own shape, each rest
+    /// replacing the last; a frame that is no resting sheet's teaches nothing.
     @MainActor
-    @Test func aSheetFarFromItsRestTeachesNothingAndANewRestReplacesTheOld() {
+    @Test func theSheetItselfDecidesWhatIsLearned() {
         let screen: CGFloat = 1000
         FloatingSheet.learned[screen] = nil
-        Self.learn(frame: CGRect(x: 8, y: 744.4, width: 386, height: 215), screenHeight: screen)
+        defer { FloatingSheet.learned[screen] = nil }
+        #expect(Self.learn(frame: CGRect(x: 8, y: 744.4, width: 386, height: 215), screenHeight: screen))
         #expect(FloatingSheet.learned[screen]?.bottom == 959.4)
-        // On its way down, or pushed back under another sheet (drawn smaller): no rest.
-        Self.learn(frame: CGRect(x: 8, y: 790, width: 386, height: 215), screenHeight: screen)
-        Self.learn(frame: CGRect(x: 20, y: 700, width: 362, height: 215), screenHeight: screen)
-        #expect(FloatingSheet.learned[screen]?.bottom == 959.4)
-        // A rest a little off the last one replaces it: a learned bottom no longer only rises.
-        Self.learn(frame: CGRect(x: 8, y: 748.4, width: 386, height: 215), screenHeight: screen)
-        #expect(FloatingSheet.learned[screen]?.bottom == 963.4)
-        FloatingSheet.learned[screen] = nil
+        #expect(Self.learn(frame: CGRect(x: 16, y: 700, width: 370, height: 215), screenHeight: screen))
+        #expect(FloatingSheet.learned[screen]?.bottom == 915)
+        #expect(FloatingSheet.learned[screen].map { near($0.scale, 370.0 / 402) } == true)
+        // Off the screen's bottom, off center, or as wide as the screen where sheets float.
+        #expect(!Self.learn(frame: CGRect(x: 8, y: 900, width: 386, height: 215), screenHeight: screen))
+        #expect(!Self.learn(frame: CGRect(x: 0, y: 700, width: 386, height: 215), screenHeight: screen))
+        #expect(!Self.learn(frame: CGRect(x: 0, y: 700, width: 402, height: 215), screenHeight: screen))
+        #expect(FloatingSheet.learned[screen]?.bottom == 915)
     }
 
-    @Test func aRestIsLearnedOnlyNearWhereTheDeviceDrawsIt() {
-        let expected = FloatingSheet.estimate(
-            screen: CGSize(width: 402, height: 874), displayCornerRadius: 62, bottomSafeArea: 34)
-        #expect(FloatingSheet.isPlausible(bottom: expected.bottom - 3, scale: expected.scale, expected: expected))
-        #expect(!FloatingSheet.isPlausible(bottom: expected.bottom - 30, scale: expected.scale, expected: expected))
-        #expect(!FloatingSheet.isPlausible(bottom: expected.bottom, scale: 0.9, expected: expected))
+    /// Bottom corners read as square over a home indicator are a read not answered yet.
+    @MainActor
+    @Test func unansweredBottomCornersKeepTheGuess() {
+        let screen: CGFloat = 1002
+        defer { FloatingSheet.learned[screen] = nil }
+        let outline = SheetOutline(
+            frame: CGRect(x: 8, y: 745.4, width: 386, height: 247.6), scale: 386.0 / 402, cornerRadius: 40, bottomCornerRadius: 0)
+        Self.learn(frame: CGRect(x: 8, y: 745.4, width: 386, height: 215), outline: outline, screenHeight: screen)
+        let learned = FloatingSheet.learned[screen]
+        #expect(learned.map { near($0.layoutBottomCornerRadius, 54) } == true)
+        #expect(learned.map { near($0.layoutCornerRadius, 40) } == true)
+    }
+
+    // MARK: The real sheet
+
+    /// The panel meets a sheet drawn otherwise than its guess: it comes to rest exactly where
+    /// the sheet is, going there steadily. One that looks the same moves nothing.
+    @Test func thePanelMeetsASheetDrawnOtherwise() throws {
+        let scale: CGFloat = 378.0 / 402
+        let frame = CGRect(x: 12, y: 600, width: 378, height: 224 * scale)
+        let outline = SheetOutline(
+            frame: CGRect(x: 12, y: 600, width: 378, height: 262), scale: scale, cornerRadius: 44, bottomCornerRadius: 50)
+        let real = try #require(geometry.meeting(frame: frame, outline: outline, at: .compact, floats: true))
+        #expect(near(real.compactTop, 600))
+        let panel = real.panel(top: real.compactTop)
+        #expect(near(panel.minX, 12) && near(panel.width, 378) && near(panel.maxY, 862))
+        #expect(near(real.cornerRadius(top: real.compactTop), 44 * scale))
+        #expect(geometry.toward(real, share: 0) == geometry)
+        #expect(geometry.toward(real, share: 1) == real)
+        let half = geometry.toward(real, share: 0.5)
+        let start = geometry.panel(top: geometry.compactTop).minX
+        #expect(near(half.panel(top: half.compactTop).minX, (start + 12) / 2))
+        // The same sheet once met.
+        #expect(real.meeting(frame: frame, outline: outline, at: .compact, floats: true) == nil)
+        // The frame of a passing layout, unlike the glass: nothing to go to.
+        let passing = frame.offsetBy(dx: 0, dy: 30)
+        #expect(geometry.meeting(frame: passing, outline: outline, at: .compact, floats: true) == nil)
+    }
+
+    @Test func thePanelMeetsTheLargeSheetsTopAndCorners() throws {
+        let frame = CGRect(x: 0, y: 58, width: 402, height: 782)
+        let outline = SheetOutline(
+            frame: CGRect(x: 0, y: 58, width: 402, height: 816), scale: 1, cornerRadius: 30, bottomCornerRadius: 0)
+        let real = try #require(geometry.meeting(frame: frame, outline: outline, at: .large, floats: true))
+        #expect(near(real.largeTop, 58) && near(real.cornerRadius(top: real.largeTop), 30))
+        #expect(real.sheet == geometry.sheet)
+    }
+
+    @MainActor
+    @Test func aPullMeetsOnlyAtAHeight() {
+        let pull = PlayerPull()
+        var other = geometry
+        other.compactHeight = 240
+        pull.meet(other)
+        #expect(pull.meeting == nil)
+        pull.expand(geometry, to: .compact)
+        pull.meet(other)
+        #expect(pull.meeting == other && pull.met == 1 && pull.top == other.compactTop)
+        pull.end()
+        #expect(pull.meeting == nil && pull.met == 0)
+    }
+
+    // MARK: Before iOS 26
+
+    /// An iPhone's sheet before iOS 26: as wide as the screen, opaque, square at the bottom.
+    @MainActor
+    @Test func aSheetAsWideAsTheScreen() {
+        let screen = CGSize(width: 402, height: 1004)
+        let guess = FloatingSheet.estimateFullWidth(screen: screen, bottomSafeArea: 34)
+        #expect(guess.fillsWidth && guess.scale == 1 && guess.bottom == 970 && guess.glassBottom == 1004)
+        defer { FloatingSheet.learned[screen.height] = nil }
+        let outline = SheetOutline(
+            frame: CGRect(x: 0, y: 746, width: 402, height: 258), scale: 1, cornerRadius: 12, bottomCornerRadius: 12)
+        FloatingSheet.learn(
+            frame: CGRect(x: 0, y: 746, width: 402, height: 224), outline: outline, screen: screen, guess: guess,
+            bottomSafeArea: 34, floats: false)
+        let learned = FloatingSheet.learned[screen.height]
+        #expect(learned?.fillsWidth == true && learned?.bottom == 970 && learned?.cornerRadius == 12)
+        #expect(learned?.bottomCornerRadius == 0)
+        let pull = PlayerPullGeometry(
+            capsule: CGRect(x: 148, y: 930, width: 106, height: 48), screen: screen, compactHeight: 224,
+            largeHeight: 900, sheet: guess, bottomInset: 34)
+        #expect(pull.panel(top: pull.compactTop) == CGRect(x: 0, y: 746, width: 402, height: 258))
+        #expect(pull.backgroundOpacity(top: pull.compactTop) == 1 && pull.backgroundOpacity(top: 930) == 0)
+        // From iOS 26 only the layout's travel covers the glass.
+        #expect(geometry.backgroundOpacity(top: geometry.compactTop) == 0)
     }
 
     @MainActor

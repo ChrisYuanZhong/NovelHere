@@ -18,10 +18,11 @@ struct PlayerSheetHeightTests {
         #expect(PlayerSheetHeight.compact(column: 388.3, bar: 70, screenHeight: 874) == 459)
     }
 
-    @Test func theBarIsTheEstimateUntilMeasuredAtThatTextSize() {
-        #expect(PlayerSheetHeight.bar(measured: [:], at: .large) == PlayerSheetHeight.estimatedBar)
-        #expect(PlayerSheetHeight.bar(measured: [.large: 66], at: .large) == 66)
-        #expect(PlayerSheetHeight.bar(measured: [.large: 66], at: .accessibility5) == PlayerSheetHeight.estimatedBar)
+    @Test func theBarIsAsLaidOutUntilMeasuredAtThatTextSize() {
+        #expect(PlayerSheetHeight.bar(measured: [.large: 66], laidOut: 74, at: .large) == 66)
+        #expect(PlayerSheetHeight.bar(measured: [.large: 66], laidOut: 74, at: .accessibility5) == 74)
+        // Nothing live yet.
+        #expect(PlayerSheetHeight.bar(measured: [:], laidOut: nil, at: .large) == PlayerSheetHeight.estimatedBar)
     }
 
     /// Read at rest at a 224-point detent (laid out 224.06, its container 154.06): on the
@@ -70,7 +71,6 @@ struct PlayerSheetHeightTests {
         defer { PlayerSheetHeight.rememberedBar = saved }
         PlayerSheetHeight.rememberedBar = [.xxxLarge: 66]
         #expect(PlayerSheetHeight.currentCompact(column: 154, dynamicTypeSize: .xxxLarge, screenHeight: 874) == 220)
-        #expect(PlayerSheetHeight.currentCompact(column: 154, dynamicTypeSize: .large, screenHeight: 874) == 224)
     }
 
     @Test func theCompactDetentStopsAtFiftyFivePercent() {
