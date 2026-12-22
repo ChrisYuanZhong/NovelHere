@@ -131,6 +131,10 @@ struct FullPlayerView: View {
     /// nothing of its own (no warming of the connection).
     private let previewTravel: CGFloat?
     private var isPreview: Bool { previewTravel != nil }
+    /// The preview's content under its bar, moved to where the sheet has it, and what is told
+    /// of its bar as laid out (`PlayerSheetBar`).
+    private let previewContentShift: CGFloat
+    private let onPreviewBar: ((PlayerSheetBar.Place, CGFloat) -> Void)?
 
     private var travel: CGFloat { previewTravel ?? follow.travel }
 
@@ -146,7 +150,8 @@ struct FullPlayerView: View {
 
     init(
         opening: PlayerDetent = .large, screenHeight: CGFloat = 0, isNonmodalAtCompact: Bool = false,
-        previewTravel: CGFloat? = nil, drawsOwnDimming: Bool = false,
+        previewTravel: CGFloat? = nil, previewContentShift: CGFloat = 0,
+        onPreviewBar: ((PlayerSheetBar.Place, CGFloat) -> Void)? = nil, drawsOwnDimming: Bool = false,
         onSheetFrame: ((CGRect?) -> Void)? = nil, onDetentChange: ((PlayerDetent) -> Void)? = nil,
         onTravelChange: ((CGFloat) -> Void)? = nil, reveal: PlayerSheetReveal? = nil,
         onClose: ((_ openingReaderFor: String?) -> Bool)? = nil
@@ -156,6 +161,8 @@ struct FullPlayerView: View {
         self.drawsOwnDimming = drawsOwnDimming
         self.onTravelChange = onTravelChange
         self.previewTravel = previewTravel
+        self.previewContentShift = previewContentShift
+        self.onPreviewBar = onPreviewBar
         _detent = State(initialValue: opening)
         _follow = State(initialValue: PlayerSheetFollow(travel: opening == .compact ? 0 : 1))
         _largeHeight = State(initialValue: PlayerSheetHeight.rememberedLarge[screenHeight])
@@ -172,6 +179,12 @@ struct FullPlayerView: View {
                     player(book)
                 } else {
                     ContentUnavailableView("Nothing Playing", systemImage: "headphones")
+                }
+            }
+            .safeAreaPadding(.top, previewContentShift)
+            .background {
+                if let onPreviewBar {
+                    PlayerBarReader(onBar: onPreviewBar).ignoresSafeArea()
                 }
             }
             .navigationDestination(for: Page.self) { _ in

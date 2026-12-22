@@ -94,12 +94,23 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         watchDrags(controller)
         Task { [weak self] in
             // The dimming as the system leaves it once the sheet is on screen.
-            guard let self, await sheetSettled(), let seen = restingDimming else { return }
+            guard let self, await sheetSettled() else { return }
+            // Hidden under the panel, the hand-off learns it (`PlayerSheetHandOff.sheetShown`).
+            if hidden.isEmpty, let bar { PlayerSheetBar.shared.learn(bar.place, screenHeight: bar.screenHeight) }
+            guard let seen = restingDimming else { return }
             onDimmingSeen?(seen.dimming, seen.appearance)
         }
         guard isPending else { return }
         isPending = false
         hide()
+    }
+
+    /// The sheet's navigation bar as it stands, and its screen's height, for the panel's copy
+    /// of the player to meet it (`PlayerSheetBar`).
+    var bar: (place: PlayerSheetBar.Place, screenHeight: CGFloat)? {
+        guard let controller, let height = controller.viewIfLoaded?.window?.bounds.height,
+              let place = PlayerSheetBar.Place(sheet: controller) else { return nil }
+        return (place, height)
     }
 
     private func hide() {

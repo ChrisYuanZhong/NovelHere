@@ -231,12 +231,33 @@ final class PlayerSheetHandOff {
             let settled = await reveal.sheetSettled()
             // Canceled by `recover` or `abandon`, which have let this task go.
             guard !Task.isCancelled else { return }
+            if settled, pull.isCurrent(token) { await meetSheetsBar() }
+            guard !Task.isCancelled else { return }
             if pull.isCurrent(token), takesPanelsPlace(settled: settled) {
                 end()
                 await DisplayFrame.next()
                 reveal.show()
             }
             ending = nil
+        }
+    }
+
+    /// The panel's copy of the player goes to where the sheet, hidden under it at rest, has
+    /// its bar: no move once one has been seen on this screen, or where the first guess met it
+    /// (`PlayerSheetBar`).
+    private func meetSheetsBar() async {
+        guard let (place, screenHeight) = reveal.bar else { return }
+        let bar = PlayerSheetBar.shared, isCard = pull.geometry?.sheet.isCard ?? false
+        guard bar.shift(screenHeight: screenHeight, isCard: isCard) != bar.shift(to: place) else {
+            bar.learn(place, screenHeight: screenHeight)
+            return
+        }
+        await withCheckedContinuation { continuation in
+            withAnimation(PlayerPullLook.settle, completionCriteria: .logicallyComplete) {
+                bar.learn(place, screenHeight: screenHeight)
+            } completion: {
+                continuation.resume()
+            }
         }
     }
 

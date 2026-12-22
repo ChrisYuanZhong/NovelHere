@@ -112,7 +112,7 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
             }
             // The player, its top at the panel's, centered, cut by the panel's shape.
             ZStack(alignment: .topLeading) {
-                preview(width: layoutWidth, travel: travel)
+                preview(width: layoutWidth, travel: travel, lowered: geometry == nil ? 0 : (previewTop - rect.minY) / scale)
                     .scaleEffect(scale, anchor: .top)
                     .offset(x: (screen.width - layoutWidth) / 2, y: previewTop)
                 grabber(travel: travel)
@@ -160,11 +160,21 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
     /// effects), its layout `travel` of the way from compact to large. It keeps one layout
     /// height, the large one, top-aligned: the panel's shape cuts it where the sheet's edge
     /// would (`travel` makes the layout, not the height).
-    private func preview(width: CGFloat, travel: CGFloat) -> some View {
-        FullPlayerView(opening: .compact, screenHeight: screen.height, previewTravel: travel)
+    /// `lowered`: how far under the panel's top the preview is placed (`previewTop`), in layout
+    /// points, taken back here.
+    private func preview(width: CGFloat, travel: CGFloat, lowered: CGFloat) -> some View {
+        let shift = PlayerSheetBar.shared.shift(screenHeight: screen.height, isCard: sheet.isCard)
+        return FullPlayerView(
+            opening: .compact, screenHeight: screen.height, previewTravel: travel, previewContentShift: shift.content,
+            onPreviewBar: { place, margin in
+                // As it waits hidden, clear of the status bar, which moves its bar.
+                guard pull.top == nil else { return }
+                PlayerSheetBar.shared.copyLaidOut(place, systemMargin: margin)
+            })
             .frame(width: width, height: previewHeight, alignment: .top)
-            // The sheet's content is drawn this far below its top.
-            .offset(y: PlayerPullLook.contentTop(isCard: sheet.isCard))
+            // The sheet has its bar lower than a navigation stack outside one. Never above where
+            // it is placed: on the status bar's edge its bar moves (`previewTop`).
+            .offset(y: max(shift.stack - lowered, 0))
             .ignoresSafeArea()
     }
 
@@ -247,14 +257,6 @@ enum PlayerPullLook {
     /// the panel a fifth of the way up in its first frame (seen, iOS 27.2). It too ends at
     /// its duration.
     static let expand = Animation.timingCurve(0.3, 0, 0.1, 1, duration: 0.5)
-
-    /// How far below the sheet's top its content is drawn, in layout points: 17 pixels lower
-    /// than the preview's at 3x and 0.96 (measured, iPhone 18 Pro, iOS 27.2); an iPad's card
-    /// draws it at its top (the preview's toolbar 12 pixels low at 2x with the iPhone's,
-    /// iPad Air 11-inch simulator, iPadOS 27).
-    static func contentTop(isCard: Bool) -> CGFloat {
-        isCard ? 0 : 5.9
-    }
 
     /// The sheet's grabber as drawn at the large height, its top below the sheet's; the
     /// floating sheet draws it at its scale (measured, iPhone 18 Pro, iOS 27.2: 60 by 4
