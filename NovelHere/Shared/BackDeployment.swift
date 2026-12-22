@@ -48,6 +48,13 @@ extension View {
         if #available(iOS 26, *) { buttonStyle(.glass) } else { buttonStyle(.bordered) }
     }
 
+    /// A button of a bar that has no background of its own (the reader's): the bar gives it
+    /// its glass. Before iOS 26 the bar draws only the symbol, so it gets a material circle.
+    @ViewBuilder
+    func floatingBarButton() -> some View {
+        if #available(iOS 26, *) { self } else { buttonStyle(FloatingBarButtonStyle()) }
+    }
+
     /// `safeAreaBar(edge:)`; `safeAreaInset(edge:)` before iOS 26.
     @ViewBuilder
     func safeAreaBarOrInset<Content: View>(edge: VerticalEdge, @ViewBuilder content: () -> Content) -> some View {
@@ -56,6 +63,22 @@ extension View {
         } else {
             safeAreaInset(edge: edge, content: content)
         }
+    }
+}
+
+/// A symbol in a material circle of the least size to tap (`floatingBarButton`), dimmed as
+/// the system's bar buttons are while pressed or off.
+private struct FloatingBarButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(.iconOnly)
+            .foregroundStyle(isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+            .opacity(configuration.isPressed ? 0.4 : 1)
+            .frame(minWidth: 44, minHeight: 44)
+            .glassOrMaterial(in: .circle)
+            .contentShape(.circle)
     }
 }
 

@@ -628,6 +628,7 @@ struct ReaderPage: View {
     private var controls: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Button("Close", systemImage: "xmark") { present(.close) }
+                .floatingBarButton()
                 .allowsHitTesting(!reader.isBarHeld)
                 .onGeometryChange(for: TopBarTitleRoom.Span.self) { TopBarTitleRoom.Span($0.frame(in: .global)) } action: {
                     titleRoom.close = $0
@@ -681,11 +682,13 @@ struct ReaderPage: View {
         .sharedBackgroundHidden()
         ToolbarItemGroup(placement: .topBarTrailing) {
             bookmarkButton
+                .floatingBarButton()
                 .allowsHitTesting(!reader.isBarHeld)
                 .onGeometryChange(for: TopBarTitleRoom.Span.self) { TopBarTitleRoom.Span($0.frame(in: .global)) } action: {
                     titleRoom.bookmark = $0
                 }
             Button("Appearance", systemImage: "textformat.size") { present(.appearance) }
+                .floatingBarButton()
                 .allowsHitTesting(!reader.isBarHeld)
                 .onGeometryChange(for: TopBarTitleRoom.Span.self) { TopBarTitleRoom.Span($0.frame(in: .global)) } action: {
                     titleRoom.appearance = $0
