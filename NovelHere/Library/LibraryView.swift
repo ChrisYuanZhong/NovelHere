@@ -13,6 +13,7 @@ import UniformTypeIdentifiers
 /// (design-3 §2). Tapping a book opens the reader.
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The order picked last; Recently Read for anyone who has not picked one.
     @AppStorage(LibrarySort.storageKey) private var sort = LibrarySort.initial
     /// The search field's text, and what the shelf is narrowed to: the field's committed
@@ -20,6 +21,8 @@ struct LibraryView: View {
     @State private var query = ""
     @State private var searchedQuery = ""
     @State private var progress = ShelfProgress()
+    /// The first books have been shown in their order: what changes from then on moves.
+    @State private var hasShownShelf = false
     @State private var isPickingFiles = false
     @State private var detailsBook: BookRecord?
     /// The book of the Download sheet (design-3 §3).
@@ -35,6 +38,9 @@ struct LibraryView: View {
                 .navigationTitle("Library")
                 .toolbar { toolbar }
                 .onCommittedTextChange(of: query) { searchedQuery = $0 }
+                .onChange(of: isShelfKnown, initial: true) { _, isKnown in
+                    if isKnown { hasShownShelf = true }
+                }
         }
         .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: BookFileTypes.importable, allowsMultipleSelection: true) {
             result in
@@ -59,10 +65,10 @@ struct LibraryView: View {
         } message: { failure in
             Text(failure.message)
         }
-        .alert(importFailureTitle, isPresented: isShowingImportFailures) {
+        .alert(importOutcomeTitle, isPresented: isShowingImportOutcome) {
             Button("OK") {}
         } message: {
-            Text(importFailureMessage)
+            Text(BookImporter.message(failures: importer.failures, duplicates: importer.duplicates))
         }
         // An alert, not a confirmation dialog: on iPhone, iOS 27 draws the dialog as a
         // popover, which leaves out its cancel button, and Keep Both is that button.
@@ -79,9 +85,20 @@ struct LibraryView: View {
 
     // MARK: - Content
 
+    /// The first list came, and with it the books' activity, which orders them (a stream of
+    /// its own: the books may come before it).
+    private var isShelfKnown: Bool {
+        model.hasReceivedBooks && (model.books.isEmpty || !model.latestActivity.isEmpty)
+    }
+
     @ViewBuilder
     private var content: some View {
         let books = sort.arranged(model.books, matching: searchedQuery, activity: model.latestActivity)
+        // The whole shelf's order, whatever is searched: rows move when it changes, not when
+        // the search's results do.
+        let shelfOrder = (searchedQuery.isEmpty
+            ? books : sort.arranged(model.books, matching: "", activity: model.latestActivity)).map(\.id)
+        let animation: Animation? = hasShownShelf && !reduceMotion ? .default : nil
         // Before the first list arrives the shelf is unknown, not empty: the empty list shows.
         if model.hasReceivedBooks && model.books.isEmpty && !model.isImportingBook {
             ContentUnavailableView {
@@ -128,6 +145,8 @@ struct LibraryView: View {
                 }
             }
             .listStyle(.plain)
+            .animation(animation, value: shelfOrder)
+            .animation(animation, value: importer.isRunning)
             // On an iPad, the same centered column as 听书 and 设置; an iPhone keeps the full width.
             .readableWidth()
             // A deleted book's outline is not kept.
@@ -198,28 +217,29 @@ struct LibraryView: View {
 
     // MARK: - Import outcomes
 
-    private var importFailureTitle: Text {
+    private var importOutcomeTitle: Text {
+        if importer.failures.isEmpty {
+            return Text("Already in Your Library", comment: "Alert title when none of the chosen files failed but some are books already on the shelf; the message lists their titles.")
+        }
         guard importer.failures.count == 1, let failure = importer.failures.first else {
             return Text("Some Books Couldn't Be Imported")
         }
         return Text("Couldn't Import “\(failure.fileName)”")
     }
 
-    /// The shared wording; with several files, one line each.
-    private var importFailureMessage: String {
-        if importer.failures.count == 1, let failure = importer.failures.first { return failure.message }
-        return importer.failures
-            .map { String(localized: "“\($0.fileName)”: \($0.message)") }
-            .joined(separator: "\n")
-    }
-
     /// After the questions, if any are asked: one presentation at a time.
-    private var isShowingImportFailures: Binding<Bool> {
+    private var isShowingImportOutcome: Binding<Bool> {
         Binding(
             get: {
-                !importer.failures.isEmpty && importer.encodingQuestion == nil && importer.replacementQuestion == nil
+                !(importer.failures.isEmpty && importer.duplicates.isEmpty)
+                    && importer.encodingQuestion == nil && importer.replacementQuestion == nil
             },
-            set: { if !$0 { importer.failures = [] } })
+            set: {
+                if !$0 {
+                    importer.failures = []
+                    importer.duplicates = []
+                }
+            })
     }
 
     private var encodingTitle: Text {

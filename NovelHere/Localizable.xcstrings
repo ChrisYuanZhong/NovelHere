@@ -1268,6 +1268,40 @@
         }
       }
     },
+    "Already in Your Library" : {
+      "comment" : "Alert title when none of the chosen files failed but some are books already on the shelf; the message lists their titles.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already in Your Library"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在书架中"
+          }
+        }
+      }
+    },
+    "Already in your library: %@" : {
+      "comment" : "Last line of the alert about files that could not be imported: the chosen files that are books already on the shelf; a list of their titles in quotation marks.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already in your library: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "书架中已有：%@"
+          }
+        }
+      }
+    },
     "Amount" : {
       "comment" : "The N of a skip step, beside a stepper.",
       "localizations" : {
@@ -15514,6 +15548,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "当前位置：%@"
+          }
+        }
+      }
+    },
+    "“%@”" : {
+      "comment" : "A book's title in a list of titles, in quotation marks.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "《%@》"
           }
         }
       }

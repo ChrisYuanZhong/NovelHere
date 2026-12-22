@@ -11,6 +11,9 @@ import TTSPlanning
 struct DownloadsView: View {
     var bookID: String? = nil
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The first records have been shown: what changes from then on moves.
+    @State private var hasShownRecords = false
     @State private var toDelete: DownloadRecord?
     @State private var toCancel: DownloadRecord?
     @State private var isDeletingAll = false
@@ -29,6 +32,11 @@ struct DownloadsView: View {
                     footer(records)
                 }
             }
+        }
+        // By the ids: a download's progress moves no row.
+        .animation(hasShownRecords && !reduceMotion ? .default : nil, value: records.map(\.id))
+        .onChange(of: model.downloads.isLoaded, initial: true) { _, isLoaded in
+            if isLoaded { hasShownRecords = true }
         }
         .readableWidth()
         .overlay {
@@ -58,7 +66,7 @@ struct DownloadsView: View {
                 }
             }
         }
-        .task { await model.downloads.refreshStorage() }
+        .followsStorageFigures()
     }
 
     private func row(_ record: DownloadRecord) -> some View {

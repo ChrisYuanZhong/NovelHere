@@ -6,6 +6,7 @@ import ListeningCoordinator
 import ListeningShared
 import Observation
 import OSLog
+import SwiftUI
 import TTSPlanning
 
 /// Every download as the screens show it (design-3 §8, §9): the records of
@@ -41,6 +42,12 @@ final class DownloadsModel {
     @ObservationIgnored private var byBook: [String: [DownloadRecord]] = [:]
     @ObservationIgnored private var services: NovelHereServices?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    /// The bars as last read, so that one shown again starts from its own, not from empty.
+    /// Not observed: the bar's view holds what it shows.
+    @ObservationIgnored private var bars: [DownloadID: DownloadBar] = [:]
+    /// How many views on screen show the storage figures (`followStorage`). With none they
+    /// are not read: a read goes through every stored piece of audio.
+    @ObservationIgnored private(set) var storageFollowers = 0
     /// The storage figures are read again at most this often while records change.
     @ObservationIgnored private var storageRefresh: Task<Void, Never>?
     @ObservationIgnored private var storageNeedsRefresh = false
@@ -94,9 +101,9 @@ final class DownloadsModel {
                     guard let self else { return }
                     apply(records)
                     scheduleStorageRefresh()
+                    await refreshBackgroundAvailability()
                 }
             })
-        scheduleStorageRefresh()
     }
 
     // MARK: - Reading
@@ -154,6 +161,17 @@ final class DownloadsModel {
         mark.summary = DownloadShelfSummary(byBook[bookID] ?? [])
         marks[bookID] = mark
         return mark
+    }
+
+    /// The download's bar as last read, if it was.
+    func lastBar(of id: DownloadID) -> DownloadBar? {
+        bars[id]
+    }
+
+    /// Keeps a bar just read, unless its download went meanwhile.
+    func keep(_ bar: DownloadBar, of id: DownloadID) {
+        guard record(id) != nil else { return }
+        bars[id] = bar
     }
 
     // MARK: - Actions
@@ -232,7 +250,20 @@ final class DownloadsModel {
         }
     }
 
-    /// Reads the storage figures again now (Settings → Storage on appear, after a Delete…).
+    /// Keeps the storage figures current for a view that shows them, until its task is
+    /// canceled: reads them now, then as the records change.
+    func followStorage() async {
+        let (untilCanceled, continuation) = AsyncStream.makeStream(of: Void.self)
+        storageFollowers += 1
+        defer {
+            storageFollowers -= 1
+            continuation.finish()
+        }
+        scheduleStorageRefresh()
+        for await _ in untilCanceled {}
+    }
+
+    /// Reads the storage figures again now (after a Delete… in Settings → Storage).
     func refreshStorage() async {
         guard let services else { return }
         #if DEBUG
@@ -240,10 +271,17 @@ final class DownloadsModel {
         #endif
         lastStorageRead = .now
         storage = await services.storageSummary()
-        isBackgroundUnavailable = await services.backgroundAvailability().isTaskUnavailable
     }
 
     // MARK: - Internals
+
+    /// Whether the last request for background time was refused. Read at every change of the
+    /// records, whatever is on screen: it is cheap.
+    private func refreshBackgroundAvailability() async {
+        guard let services else { return }
+        let isUnavailable = await services.backgroundAvailability().isTaskUnavailable
+        if isBackgroundUnavailable != isUnavailable { isBackgroundUnavailable = isUnavailable }
+    }
 
     private func act(_ id: DownloadID, _ action: @escaping @MainActor (NovelHereServices) async -> Void) {
         guard let services else { return }
@@ -259,33 +297,61 @@ final class DownloadsModel {
         }
     }
 
-    private func apply(_ records: [DownloadRecord]) {
+    /// Takes the stream's records (or the fakes'); not private for the tests.
+    func apply(_ records: [DownloadRecord]) {
         if self.records != records { self.records = records }
         isLoaded = true
         var byBook: [String: [DownloadRecord]] = [:]
         for record in records { byBook[record.bookID, default: []].append(record) }
         self.byBook = byBook
+        if !bars.isEmpty {
+            let ids = Set(records.map(\.id))
+            bars = bars.filter { ids.contains($0.key) }
+        }
         for (bookID, mark) in marks {
             let summary = DownloadShelfSummary(byBook[bookID] ?? [])
             if mark.summary != summary { mark.summary = summary }
         }
     }
 
-    /// Reads the storage figures, at most every 2 s while the records change.
+    /// Reads the storage figures while a view shows them, at most every 2 s while the
+    /// records change.
     private func scheduleStorageRefresh() {
-        guard services != nil else { return }
+        guard services != nil, storageFollowers > 0 else { return }
         storageNeedsRefresh = true
         guard storageRefresh == nil else { return }
         storageRefresh = Task { [weak self] in
             while let self, self.storageNeedsRefresh, !Task.isCancelled {
-                self.storageNeedsRefresh = false
                 if let last = self.lastStorageRead {
                     let wait = Self.storageInterval - (ContinuousClock.now - last)
                     if wait > .zero { try? await Task.sleep(for: wait) }
                 }
-                await self.refreshStorage()
+                // After the wait, so that what changed during it is in this read; the views
+                // may have gone meanwhile, and the next one to come asks again.
+                self.storageNeedsRefresh = false
+                if self.storageFollowers > 0 { await self.refreshStorage() }
             }
             self?.storageRefresh = nil
+        }
+    }
+}
+
+extension View {
+    /// Reads the storage figures (`DownloadsModel.storage`) while this view, which shows them,
+    /// is on screen and the app is not in the background.
+    func followsStorageFigures() -> some View {
+        modifier(StorageFiguresFollowing())
+    }
+}
+
+private struct StorageFiguresFollowing: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content.task(id: scenePhase == .background) {
+            guard scenePhase != .background else { return }
+            await model.downloads.followStorage()
         }
     }
 }

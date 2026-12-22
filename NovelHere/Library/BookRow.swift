@@ -1,5 +1,4 @@
 import CoreModel
-import Listening
 import ListeningContracts
 import SwiftUI
 
@@ -30,14 +29,11 @@ struct BookRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 }
-                ShelfProgressLine(mark: model.shelf.mark(for: book.id), outline: progress.outline(for: book.id))
+                ShelfProgressLine(book: book, mark: model.shelf.mark(for: book.id), progress: progress)
             }
             Spacer(minLength: 8)
             ShelfDownloadIndicator(mark: model.downloads.mark(for: book.id))
         }
         .accessibilityElement(children: .combine)
-        .task(id: book.importedAt) {
-            await progress.load(book, from: model.services.library)
-        }
     }
 }

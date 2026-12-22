@@ -40,7 +40,8 @@ struct DownloadBarView: View {
 }
 
 /// A record's bar, read from the facade (`downloadBar`) when the record changes, at most
-/// twice a second (design-3 §8.5).
+/// twice a second (design-3 §8.5). Until the first read it shows the bar last read for the
+/// download (`DownloadsModel.lastBar`), so a row coming back does not start gray.
 struct DownloadRecordBar: View {
     let record: DownloadRecord
     var height: CGFloat = 6
@@ -48,14 +49,15 @@ struct DownloadRecordBar: View {
     /// The bar as read, for the caller's accessibility value.
     var loaded: (DownloadBar) -> Void = { _ in }
     @Environment(AppModel.self) private var model
-    @State private var bar = DownloadBar.empty
+    @State private var bar: DownloadBar?
     @State private var lastRead: ContinuousClock.Instant?
 
     private static let interval = Duration.milliseconds(500)
 
     var body: some View {
-        DownloadBarView(bar: bar, height: height, showsPosition: showsPosition)
+        DownloadBarView(bar: bar ?? model.downloads.lastBar(of: record.id) ?? .empty, height: height, showsPosition: showsPosition)
             .task(id: record) {
+                if bar == nil, let last = model.downloads.lastBar(of: record.id) { loaded(last) }
                 if let lastRead {
                     let wait = Self.interval - (ContinuousClock.now - lastRead)
                     if wait > .zero { try? await Task.sleep(for: wait) }
@@ -65,6 +67,7 @@ struct DownloadRecordBar: View {
                 let read = await Self.read(record, services: model.services)
                 guard !Task.isCancelled else { return }
                 bar = read
+                model.downloads.keep(read, of: record.id)
                 loaded(read)
             }
     }

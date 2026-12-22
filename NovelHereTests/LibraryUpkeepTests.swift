@@ -1,5 +1,6 @@
 import CoreModel
 import Foundation
+import ListeningContracts
 import Observation
 import Storage
 import Testing
@@ -88,6 +89,25 @@ import Testing
         progress.keep(only: ["a"])
         #expect(progress.outline(for: "a") === kept)
         #expect(progress.outline(for: "b").titles.isEmpty)
+    }
+
+    /// Several files chosen, some of them on the shelf already: the alert at the end names
+    /// each such book once, under the failures if any.
+    @Test func theImportAlertNamesTheBooksAlreadyOnTheShelf() {
+        func book(_ id: String, _ title: String) -> BookRecord {
+            BookRecord(
+                id: id, metadata: BookMetadata(title: title, author: nil), format: .txt, sourceFileName: "source.txt",
+                toc: [], chapterCount: 1, importedAt: Date(timeIntervalSince1970: 0))
+        }
+        let duplicates = [book("a", "Alpha"), book("b", "Beta"), book("a", "Alpha")]
+        let alone = BookImporter.message(failures: [], duplicates: duplicates)
+        #expect(alone.components(separatedBy: "Alpha").count == 2)
+        #expect(alone.contains("Beta"))
+
+        let failure = BookImporter.Failure(fileName: "x.txt", message: "No text.")
+        #expect(BookImporter.message(failures: [failure], duplicates: []) == "No text.")
+        let lines = BookImporter.message(failures: [failure], duplicates: duplicates).components(separatedBy: "\n")
+        #expect(lines == ["No text.", String(localized: "Already in your library: \(alone)")])
     }
 }
 

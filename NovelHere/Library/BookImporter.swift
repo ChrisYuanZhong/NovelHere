@@ -11,8 +11,9 @@ import SwiftUI
 /// the library shows while it works, a duplicate opening the book already on the shelf, a
 /// TXT file whose encoding could not be told held for the user to pick one, and a new book
 /// that looks like an updated file of one on the shelf offered to replace it (PLAN 2:
-/// "re-import of an updated file keeps position and audio"). Failures are shown together
-/// once the files are done. The library shows all of it; `AppModel` owns the one instance.
+/// "re-import of an updated file keeps position and audio"). Failures, and the books of
+/// several files that were on the shelf already, are shown together once the files are
+/// done. The library shows all of it; `AppModel` owns the one instance.
 @Observable
 final class BookImporter {
     /// The file being imported, or the book being updated, and how far it is.
@@ -74,6 +75,9 @@ final class BookImporter {
     /// The files that could not be imported, once all chosen files are done; the library
     /// shows them in one alert and empties this.
     var failures: [Failure] = []
+    /// The books on the shelf that some of several chosen files are already, once all are
+    /// done: in the same alert, which empties this too. A single file's opens instead.
+    var duplicates: [BookRecord] = []
     /// One question at a time: a second such file while one is asked about is a failure,
     /// whose message says to choose an encoding and import it again.
     var encodingQuestion: EncodingQuestion?
@@ -86,6 +90,7 @@ final class BookImporter {
     @ObservationIgnored private var current: URL?
     @ObservationIgnored private var batch = (done: 0, count: 0)
     @ObservationIgnored private var batchFailures: [Failure] = []
+    @ObservationIgnored private var batchDuplicates: [BookRecord] = []
     /// Works through the queue until it is empty; files queued meanwhile join it.
     @ObservationIgnored private var runner: Task<Void, Never>?
 
@@ -148,7 +153,28 @@ final class BookImporter {
         isRunning = false
         failures += batchFailures
         batchFailures = []
+        duplicates += batchDuplicates
+        batchDuplicates = []
         runner = nil
+    }
+
+    /// The alert's message. Failures come in the shared wording, one line each when there are
+    /// several (the title names a single one's file); then the books already on the shelf, by
+    /// their titles there, each once. With no failure the title says what they are.
+    static func message(failures: [Failure], duplicates: [BookRecord]) -> String {
+        var lines = failures.count == 1
+            ? failures.map(\.message)
+            : failures.map { String(localized: "“\($0.fileName)”: \($0.message)") }
+        if !duplicates.isEmpty {
+            var seen: Set<String> = []
+            let titles = duplicates.filter { seen.insert($0.id).inserted }
+                .map { String(localized: "“\($0.metadata.title)”", comment: "A book's title in a list of titles, in quotation marks.") }
+                .formatted(.list(type: .and))
+            lines.append(failures.isEmpty
+                ? titles
+                : String(localized: "Already in your library: \(titles)", comment: "Last line of the alert about files that could not be imported: the chosen files that are books already on the shelf; a list of their titles in quotation marks."))
+        }
+        return lines.joined(separator: "\n")
     }
 
     private func perform(_ job: FileJob, number: Int, model: AppModel) async {
@@ -176,6 +202,8 @@ final class BookImporter {
             switch result {
             case .duplicate(let book) where job.opensDuplicate:
                 await model.openReader(bookID: book.id)
+            case .duplicate(let book):
+                batchDuplicates.append(book)
             case .imported(let book, _) where replacementQuestion == nil:
                 if let older = await model.services.earlierVersion(of: book) {
                     replacementQuestion = ReplacementQuestion(older: older, newer: book, encoding: job.encoding)

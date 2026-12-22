@@ -46,7 +46,7 @@ struct StorageSettingsSection: View {
         } footer: {
             Text("iPhone Storage shows these together as NovelHere's Documents & Data.")
         }
-        .task { await downloads.refreshStorage() }
+        .followsStorageFigures()
         .saveFailureAlert($pending.failure)
         .alert("Couldn't Delete the Audio", isPresented: $deleteFailed) {
             Button("OK") {}
@@ -62,7 +62,16 @@ struct StorageSettingsSection: View {
                 } else {
                     Text(ByteCountText.string(total.byteCount))
                 }
-                Button("Delete…") { confirming = audio }
+                Button {
+                    confirming = audio
+                } label: {
+                    // 44 points tall (into the row's own margins, so nothing moves).
+                    Text("Delete…")
+                        .padding(.vertical, 11)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(.rect)
+                        .padding(.vertical, -11)
+                }
                     .buttonStyle(.borderless)
                     // Two rows have a Delete…: VoiceOver and Voice Control name which.
                     .accessibilityLabel(Text(StorageText.deleteLabel(of: audio)))

@@ -29,6 +29,7 @@ struct PlayerDownloadsSection: View {
                 NavigationLink(value: ListenDestination.downloads) {
                     LabeledContent("All Downloads", value: ByteCountText.string(downloads.totalBytes))
                 }
+                .followsStorageFigures()
             } header: {
                 Text("Downloads")
             } footer: {

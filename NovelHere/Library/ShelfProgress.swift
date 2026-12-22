@@ -8,9 +8,9 @@ import Observation
 /// The progress line under each book ("第3章 时间 · 12%"): the chapter of the book's listening
 /// position, else its reading position (`ShelfPositions`, decision 68), by its title, and how
 /// far that is into the book's text. Both come from the library's outline, read once per
-/// book (off the main actor) and kept for the life of the library tab, one observable
-/// outline per book: a row's line follows its own book only, so loading one book's outline
-/// (or a re-import's) re-renders one line, not every line on the shelf.
+/// book with a position (off the main actor) and kept for the life of the library tab, one
+/// observable outline per book: a row's line follows its own book only, so loading one
+/// book's outline (or a re-import's) re-renders one line, not every line on the shelf.
 final class ShelfProgress {
     /// One book's chapter titles, and the UTF-16 offset at which each chapter starts in the
     /// whole book with the book's length last; empty until read.
@@ -23,6 +23,23 @@ final class ShelfProgress {
         /// The import the outline was read for: a re-import (same id, other chapters) is
         /// read again.
         @ObservationIgnored fileprivate var importedAt: Date?
+    }
+
+    /// What a line needs of a book's chapters. Made off the main actor: a web novel has
+    /// thousands of them.
+    private nonisolated struct Contents: Sendable {
+        let titles: [String]
+        let starts: [Int]
+        let untitled: UntitledParts
+
+        init(_ chapters: [(title: String, utf16Length: Int)], toc: [TOCEntry]) {
+            var starts = [0]
+            starts.reserveCapacity(chapters.count + 1)
+            for chapter in chapters { starts.append(starts[starts.count - 1] + chapter.utf16Length) }
+            titles = chapters.map(\.title)
+            self.starts = starts
+            untitled = UntitledParts(toc: toc, chapterTitles: titles)
+        }
     }
 
     private var outlines: [String: Outline] = [:]
@@ -40,7 +57,15 @@ final class ShelfProgress {
     func load(_ book: BookRecord, from library: BookLibrary) async {
         if outline(for: book.id).importedAt == book.importedAt { return }
         guard let read = try? await library.outline(bookID: book.id) else { return }
-        store(read.chapters.map { ($0.title, $0.utf16Length) }, toc: read.toc, of: book.id, importedAt: book.importedAt)
+        let contents = await Self.contents(of: read)
+        // A re-import meanwhile started a load of its own, which this one must not overwrite.
+        guard !Task.isCancelled else { return }
+        store(contents, of: book.id, importedAt: book.importedAt)
+    }
+
+    @concurrent
+    private nonisolated static func contents(of read: BookOutline) async -> Contents {
+        Contents(read.chapters.map { ($0.title, $0.utf16Length) }, toc: read.toc)
     }
 
     /// Keeps a book's chapters (title and UTF-16 length) and their contents' part numbers as
@@ -48,13 +73,15 @@ final class ShelfProgress {
     func store(
         _ chapters: [(title: String, utf16Length: Int)], toc: [TOCEntry] = [], of bookID: String, importedAt: Date
     ) {
-        var starts = [0]
-        for chapter in chapters { starts.append(starts[starts.count - 1] + chapter.utf16Length) }
+        store(Contents(chapters, toc: toc), of: bookID, importedAt: importedAt)
+    }
+
+    private func store(_ contents: Contents, of bookID: String, importedAt: Date) {
         let outline = outline(for: bookID)
         outline.importedAt = importedAt
-        outline.titles = chapters.map(\.title)
-        outline.untitled = UntitledParts(toc: toc, chapterTitles: outline.titles)
-        outline.starts = starts
+        outline.titles = contents.titles
+        outline.untitled = contents.untitled
+        outline.starts = contents.starts
     }
 
     /// Forgets the books no longer on the shelf.
