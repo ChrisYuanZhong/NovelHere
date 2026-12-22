@@ -566,7 +566,10 @@ struct FullPlayerView: View {
     /// A report of the sheet's layout height. The tallest reported while the large height is
     /// selected is that height (the system never stretches the sheet past it, and a drag
     /// down from it reports less; the selection changes as the sheet is let go, before the
-    /// sheet's new height is reported), kept for later opens. The layout follows.
+    /// sheet's new height is reported), kept for later opens. So is the first report of a sheet
+    /// that opens there, lower or not: iPadOS has stood one under a navigation bar's height
+    /// lower than the last (seen once, after a turn of an iPad mini), as is where a settle ends
+    /// (`takeLargeHeightAtRest`). The layout follows.
     private func sheetHeightChanged(_ height: CGFloat) {
         // The first report is the sheet opening: its layout is set, not animated.
         defer { hasHeight = true }
@@ -580,7 +583,7 @@ struct FullPlayerView: View {
             return
         }
         sheetHeight = height
-        if !showsCompactLayout, height > (largeHeight ?? 0), screenHeight == 0 || height < screenHeight {
+        if !showsCompactLayout, !hasHeight || height > (largeHeight ?? 0), screenHeight == 0 || height < screenHeight {
             largeHeight = height
             PlayerSheetHeight.rememberedLarge[screenHeight] = height
         }
@@ -642,11 +645,22 @@ struct FullPlayerView: View {
         }
         motion.stop()
         withoutAnimation { follow.settled() }
+        takeLargeHeightAtRest()
         if let lastColumnSize, lastColumnSize.travel == travel { columnLaidOut(lastColumnSize.size) }
         learnBarAtRest()
         log(travel, settling: false)
         // The large sheet reports its frame as its settle begins, never at rest after it.
         learnLargeIfResting()
+    }
+
+    /// The sheet came to rest at the large height, lower than the one kept for this screen:
+    /// that is the large height now, and the layout goes the rest of the way (else the cover
+    /// and the chapter buttons stay a little short of their large size).
+    private func takeLargeHeightAtRest() {
+        guard !showsCompactLayout, let sheetHeight, let kept = largeHeight, sheetHeight < kept, sheetHeight > compactHeight else { return }
+        largeHeight = sheetHeight
+        PlayerSheetHeight.rememberedLarge[screenHeight] = sheetHeight
+        withAnimation(PlayerCollapse.animation) { follow.set(1) }
     }
 
     private func log(_ next: CGFloat, settling: Bool) {
