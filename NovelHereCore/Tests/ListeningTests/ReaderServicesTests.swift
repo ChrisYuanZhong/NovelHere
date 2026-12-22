@@ -105,10 +105,10 @@ import Testing
         // No built-in to fall back to: each mode's own.
         #expect(await appearances.next(isolation: #isolation) == ReaderAppearance())
         // Picked for dark mode alone, light mode keeps its theme.
-        await rig.services.setReaderAppearance(ReaderAppearance(themes: ReaderThemes(light: .parchment, dark: .user(night))))
+        await rig.services.setReaderAppearance(ReaderAppearance(themes: ReaderThemes(light: .eyeCareGreen, dark: .user(night))))
         _ = await appearances.next(isolation: #isolation)
         await rig.services.deleteUserTheme(id: night.id)
-        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(themes: ReaderThemes(light: .parchment)))
+        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(themes: ReaderThemes(light: .eyeCareGreen)))
         // A theme that is not there is not an error.
         await rig.services.deleteUserTheme(id: UUID())
         #expect(try await rig.database.settings.value(for: ReaderSettings.userThemes) == [])

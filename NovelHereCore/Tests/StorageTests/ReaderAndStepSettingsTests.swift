@@ -20,7 +20,8 @@ import TTSPlanning
 
     @Test func theDefaultsAreChosenForChineseText() {
         let appearance = ReaderAppearance()
-        #expect(appearance.themes[isDark: false] == .paper)
+        // The owner's defaults (decision 150).
+        #expect(appearance.themes[isDark: false] == .parchment)
         #expect(appearance.themes[isDark: true] == .dark)
         #expect(appearance.font == .system)
         #expect(appearance.fontSize == 19)
@@ -43,12 +44,12 @@ import TTSPlanning
             page: .image(ThemeImage(fileName: "a.jpg", averageColor: ReaderColor(red: 0.5, green: 0.25, blue: 1))),
             text: ReaderColor(red: 1, green: 1, blue: 0.5), basedOn: .dark)
         let mine = ReaderAppearance(
-            themes: ReaderThemes(light: .parchment, dark: .user(picture)),
+            themes: ReaderThemes(light: .paper, dark: .user(picture)),
             font: .imported(postScriptName: "LXGWWenKai-Regular"), fontSize: 22, lineSpacing: 0.6, paragraphSpacing: 1,
             horizontalMargin: 32, indentsFirstLine: false, justifies: false, keepsScreenOn: true, pageTurn: .curl)
         try await database.settings.set(mine, for: ReaderSettings.appearance)
         #expect(try database.strings(Self.appearanceRow) == [
-            #"{"darkTheme":{"basedOn":"dark","textColor":{"blue":0.5,"green":1,"red":1},"theme":"user","themeColor":{"blue":1,"green":0.25,"red":0.5},"themeID":"0A1B2C3D-0000-4000-8000-000000000001","themeImage":"a.jpg","themeName":"Night Photo"},"font":"imported","fontName":"LXGWWenKai-Regular","fontSize":22,"horizontalMargin":32,"indentsFirstLine":false,"justifies":false,"keepsScreenOn":true,"lightTheme":{"theme":"parchment"},"lineSpacing":0.6,"pageTurn":"curl","paragraphSpacing":1,"showsBookFormatting":true}"#,
+            #"{"darkTheme":{"basedOn":"dark","textColor":{"blue":0.5,"green":1,"red":1},"theme":"user","themeColor":{"blue":1,"green":0.25,"red":0.5},"themeID":"0A1B2C3D-0000-4000-8000-000000000001","themeImage":"a.jpg","themeName":"Night Photo"},"font":"imported","fontName":"LXGWWenKai-Regular","fontSize":22,"horizontalMargin":32,"indentsFirstLine":false,"justifies":false,"keepsScreenOn":true,"lightTheme":{"theme":"paper"},"lineSpacing":0.6,"pageTurn":"curl","paragraphSpacing":1,"showsBookFormatting":true}"#,
         ])
         #expect(try await database.settings.value(for: ReaderSettings.appearance) == mine)
 

@@ -7,8 +7,8 @@ import Foundation
 /// default text size), lines 0.45 em apart and paragraphs 0.75 em apart (the same reader's
 /// figures), 20 pt side margins, a first-line indent of 2 em and justified lines, as
 /// Chinese books are set; the screen may lock as usual; the text scrolls through the whole
-/// book (Scroll (Infinite), decision 33). The page is 纸张 in light mode and 深色 in dark mode
-/// until the user picks others.
+/// book (Scroll (Infinite), decision 33). The page is 羊皮纸 in light mode and 深色 in dark
+/// mode until the user picks others (decision 150).
 public struct ReaderAppearance: Sendable, Hashable, Codable {
     public var themes: ReaderThemes
     public var font: ReaderFont
@@ -82,7 +82,7 @@ public struct ReaderThemes: Sendable, Hashable, Codable {
     public var light: ReaderTheme
     public var dark: ReaderTheme
 
-    public init(light: ReaderTheme = .paper, dark: ReaderTheme = .dark) {
+    public init(light: ReaderTheme = .parchment, dark: ReaderTheme = .dark) {
         self.light = light
         self.dark = dark
     }

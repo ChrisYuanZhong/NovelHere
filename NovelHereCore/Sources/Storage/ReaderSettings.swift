@@ -58,7 +58,7 @@ extension SettingsRepository {
 /// the stored text), every member optional and read by itself.
 struct StoredReaderAppearance: Codable, Equatable {
     /// The themes in light mode and in dark mode (decision 146), each absent while it is the
-    /// default, 纸张 and 深色.
+    /// default, 羊皮纸 and 深色 (decision 150).
     var lightTheme: StoredTheme?
     var darkTheme: StoredTheme?
     /// What a build before decision 146 kept in the row itself, its one theme for both modes:
