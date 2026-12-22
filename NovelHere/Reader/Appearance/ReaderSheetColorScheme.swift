@@ -9,9 +9,8 @@ extension View {
     ///
     /// `preferredColorScheme` applies to the nearest presentation, the sheet. The reader's
     /// cover asks for the page's scheme too, so inside it `colorScheme` is the page's: the
-    /// theme in effect (`AppModel.themeInEffect`) is resolved against the system's
-    /// (`systemColorScheme`, passed in from outside the cover), and while no theme is picked
-    /// the scheme asked for is the system's.
+    /// theme in effect (`AppModel.themeInEffect`) is resolved against the app's
+    /// (`systemColorScheme`, passed in from outside the cover).
     func readerSheetColorScheme() -> some View {
         modifier(ReaderSheetColorScheme())
     }

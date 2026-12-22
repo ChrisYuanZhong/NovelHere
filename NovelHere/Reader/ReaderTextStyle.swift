@@ -87,7 +87,7 @@ nonisolated struct ReaderTextStyle: Sendable, Hashable {
     func laysOutLike(_ other: ReaderTextStyle) -> Bool {
         var same = other
         same.palette = palette
-        same.appearance.theme = appearance.theme
+        same.appearance.themes = appearance.themes
         same.increasedContrast = increasedContrast
         return same == self
     }

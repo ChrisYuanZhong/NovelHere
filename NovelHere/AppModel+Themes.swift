@@ -81,23 +81,23 @@ final class ThemeWriteQueue {
 // in-place edits of the selected theme, names, renames and deletes. Built-ins are never
 // changed: an edit while one is in effect starts a draft.
 extension AppModel {
-    /// The theme on the page: the draft while there is one, else the appearance's, or the
-    /// system's built-in while none is picked.
+    /// The theme on the page: the draft while there is one, else the appearance's for light or
+    /// dark mode.
     func themeInEffect(systemIsDark: Bool) -> ReaderTheme {
-        themeDraft.map { .user($0.theme) } ?? readerAppearance.resolvedTheme(systemIsDark: systemIsDark)
+        themeDraft.map { .user($0.theme) } ?? readerAppearance.themes[isDark: systemIsDark]
     }
 
-    /// The user theme the sheet's editors change: the draft, or the selected user theme.
-    var editedTheme: UserTheme? {
-        themeDraft?.theme ?? readerAppearance.theme?.userTheme
+    /// The user theme the sheet's editors change: the draft, or the user theme on the page.
+    func editedTheme(systemIsDark: Bool) -> UserTheme? {
+        themeInEffect(systemIsDark: systemIsDark).userTheme
     }
 
     /// Changes the page or the text color of the theme in effect:
     /// - a draft is changed (a picture it replaces is let go at once);
     /// - the selected user theme is changed in place: shown at once, written at most once per
     ///   `ThemeWriteQueue.interval` (`writesNow` writes it at once: a new picture);
-    /// - while a built-in is in effect, or none is picked, a draft based on it starts with
-    ///   the built-in's page and the automatic text color.
+    /// - while a built-in is in effect, a draft based on it starts with the built-in's page and
+    ///   the automatic text color.
     func editTheme(systemIsDark: Bool, writesNow: Bool = false, _ change: (inout UserTheme) -> Void) {
         if var draft = themeDraft {
             let picture = draft.theme.picture
@@ -106,30 +106,31 @@ extension AppModel {
             if let picture, picture != draft.theme.picture { release(picture) }
             return
         }
-        if var theme = readerAppearance.theme?.userTheme {
+        if var theme = editedTheme(systemIsDark: systemIsDark) {
             change(&theme)
             showSelected(theme)
             themeWrites.schedule(theme) { [weak self] theme in await self?.writeUserTheme(theme) }
             if writesNow { themeWrites.flush() }
             return
         }
-        let base = readerAppearance.resolvedTheme(systemIsDark: systemIsDark).builtIn ?? .paper
+        let base = readerAppearance.themes[isDark: systemIsDark].builtIn ?? .paper
         var theme = UserTheme(name: nil, page: .color(base.palette.background), basedOn: base)
         change(&theme)
         themeDraft = ThemeDraft(theme: theme)
     }
 
-    /// Selects a theme (a swatch tapped with no draft): the in-place edits are written first.
-    func selectTheme(_ theme: ReaderTheme) {
+    /// Selects a theme for light or dark mode (a swatch tapped with no draft, for the mode the
+    /// app is in; Settings' default themes): the in-place edits are written first.
+    func selectTheme(_ theme: ReaderTheme, isDark: Bool) {
         themeWrites.flush()
         var appearance = readerAppearance
-        appearance.theme = theme
+        appearance.themes[isDark: isDark] = theme
         setReaderAppearance(appearance)
     }
 
-    /// Keeps the draft under a name (trimmed; the default name when empty): saved, selected,
-    /// and the draft gone.
-    func saveThemeDraft(named name: String) {
+    /// Keeps the draft under a name (trimmed; the default name when empty): saved, selected for
+    /// the mode the app is in, and the draft gone.
+    func saveThemeDraft(named name: String, systemIsDark: Bool) {
         guard var draft = themeDraft else { return }
         draft.theme.name = UserTheme.normalizedName(name) ?? defaultThemeName()
         let theme = draft.theme
@@ -137,7 +138,7 @@ extension AppModel {
         userThemes.append(theme)
         themeDraft = nil
         var appearance = readerAppearance
-        appearance.theme = .user(theme)
+        appearance.themes[isDark: systemIsDark] = .user(theme)
         setReaderAppearance(appearance)
         let services = services
         themeWrites.enqueue { await services.saveUserTheme(theme) }
@@ -156,24 +157,25 @@ extension AppModel {
         guard let name = UserTheme.normalizedName(name) else { return }
         themeWrites.flush()
         // The selected theme's copy has its edits not yet in the list.
-        let selected = readerAppearance.theme?.userTheme
-        guard var theme = selected?.id == id ? selected : userThemes.first(where: { $0.id == id }) else { return }
+        let selected = readerAppearance.themes.userTheme(id: id)
+        guard var theme = selected ?? userThemes.first(where: { $0.id == id }) else { return }
         theme.name = name
         if let index = userThemes.firstIndex(where: { $0.id == id }) { userThemes[index] = theme }
-        if selected?.id == id { showSelected(theme) }
+        if selected != nil { showSelected(theme) }
         themeWrites.enqueue { [weak self] in await self?.writeUserTheme(theme) }
     }
 
-    /// Deletes a user theme. When it is the theme in use, the page goes back to the built-in
-    /// it was based on, or follows the system when it has none (the facade's rule, shown at
-    /// once here).
+    /// Deletes a user theme. Where it is the theme in use, the page goes back to the built-in it
+    /// was based on, or to the mode's own when it has none (the facade's rule, shown at once
+    /// here).
     func deleteTheme(id: UUID) {
         themeWrites.flush()
-        let deleted = userThemes.first { $0.id == id } ?? readerAppearance.theme?.userTheme
+        let selected = readerAppearance.themes.userTheme(id: id)
+        let deleted = userThemes.first { $0.id == id } ?? selected
         userThemes.removeAll { $0.id == id }
-        if readerAppearance.theme?.userTheme?.id == id {
+        if selected != nil {
             var appearance = readerAppearance
-            appearance.theme = deleted?.basedOn.map(ReaderTheme.init)
+            appearance.themes.remove(id: id, basedOn: deleted?.basedOn)
             showStored(appearance)
         }
         let services = services
@@ -190,7 +192,7 @@ extension AppModel {
     /// Shows the selected user theme changed, before it is written.
     private func showSelected(_ theme: UserTheme) {
         var appearance = readerAppearance
-        appearance.theme = .user(theme)
+        appearance.themes.update(theme)
         showReaderAppearance(appearance)
     }
 
@@ -201,12 +203,12 @@ extension AppModel {
         expectEcho(of: appearance)
     }
 
-    /// Writes a theme to the list, and the appearance's copy when it is the selected one,
-    /// whose echo is then expected.
+    /// Writes a theme to the list, and the appearance's copy when it is a selected one, whose
+    /// echo is then expected.
     private func writeUserTheme(_ theme: UserTheme) async {
-        if readerAppearance.theme?.userTheme?.id == theme.id {
+        if readerAppearance.themes.userTheme(id: theme.id) != nil {
             var stored = readerAppearance
-            stored.theme = .user(theme)
+            stored.themes.update(theme)
             expectEcho(of: stored)
         }
         await services.saveUserTheme(theme)

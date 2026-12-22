@@ -148,7 +148,7 @@ import Testing
         let served = await engine.snapshots(of: text, in: Fixture.phone, around: text.length - 10)
         #expect(served == [laidOut])
         // A theme changes no page.
-        let dark = Fixture.text(Self.longChapter, appearance: ReaderAppearance(theme: .dark))
+        let dark = Fixture.text(Self.longChapter, appearance: ReaderAppearance(themes: ReaderThemes(both: .dark)))
         #expect(await engine.snapshots(of: dark, in: Fixture.phone, around: 0) == [laidOut])
         #expect(await engine.cachedLayout(of: dark, in: Fixture.phone) == laidOut)
         #expect(await engine.layoutsStarted == 1)
@@ -199,7 +199,7 @@ import Testing
     @Test func textsLayOutAlikeWhenNothingMovesACharacter() throws {
         let text = Fixture.text(Self.longChapter)
         #expect(text.laysOutLike(Fixture.text(Self.longChapter)))
-        #expect(text.laysOutLike(Fixture.text(Self.longChapter, appearance: ReaderAppearance(theme: .dark))))
+        #expect(text.laysOutLike(Fixture.text(Self.longChapter, appearance: ReaderAppearance(themes: ReaderThemes(both: .dark)))))
         var replaced = Self.longChapter
         replaced.text = replaced.text.replacingOccurrences(of: "我", with: "吾")
         #expect(replaced.text != Self.longChapter.text)

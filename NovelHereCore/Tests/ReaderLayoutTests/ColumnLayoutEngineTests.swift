@@ -27,7 +27,7 @@ import Testing
         #expect(await engine.columns(of: text, in: Fixture.phone, around: text.length - 10) == [laidOut])
         #expect(await engine.cachedLayout(of: text, in: Fixture.phone) == laidOut)
         // Colors, keeping the screen on and the page turn change no line.
-        let dark = Fixture.text(Self.chapter, appearance: ReaderAppearance(theme: .dark, pageTurn: .infiniteScroll))
+        let dark = Fixture.text(Self.chapter, appearance: ReaderAppearance(themes: ReaderThemes(both: .dark), pageTurn: .infiniteScroll))
         #expect(await engine.columns(of: dark, in: Fixture.phone, around: 0) == [laidOut])
         #expect(await engine.cachedLayout(of: dark, in: Fixture.phone) == laidOut)
         #expect(await engine.layoutsStarted == 1)

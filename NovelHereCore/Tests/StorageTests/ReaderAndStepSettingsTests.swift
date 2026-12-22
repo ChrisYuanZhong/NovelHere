@@ -20,9 +20,8 @@ import TTSPlanning
 
     @Test func theDefaultsAreChosenForChineseText() {
         let appearance = ReaderAppearance()
-        #expect(appearance.theme == nil)
-        #expect(appearance.resolvedTheme(systemIsDark: false) == .paper)
-        #expect(appearance.resolvedTheme(systemIsDark: true) == .dark)
+        #expect(appearance.themes[isDark: false] == .paper)
+        #expect(appearance.themes[isDark: true] == .dark)
         #expect(appearance.font == .system)
         #expect(appearance.fontSize == 19)
         #expect(appearance.indentsFirstLine)
@@ -44,20 +43,20 @@ import TTSPlanning
             page: .image(ThemeImage(fileName: "a.jpg", averageColor: ReaderColor(red: 0.5, green: 0.25, blue: 1))),
             text: ReaderColor(red: 1, green: 1, blue: 0.5), basedOn: .dark)
         let mine = ReaderAppearance(
-            theme: .user(picture),
+            themes: ReaderThemes(light: .parchment, dark: .user(picture)),
             font: .imported(postScriptName: "LXGWWenKai-Regular"), fontSize: 22, lineSpacing: 0.6, paragraphSpacing: 1,
             horizontalMargin: 32, indentsFirstLine: false, justifies: false, keepsScreenOn: true, pageTurn: .curl)
         try await database.settings.set(mine, for: ReaderSettings.appearance)
         #expect(try database.strings(Self.appearanceRow) == [
-            #"{"basedOn":"dark","font":"imported","fontName":"LXGWWenKai-Regular","fontSize":22,"horizontalMargin":32,"indentsFirstLine":false,"justifies":false,"keepsScreenOn":true,"lineSpacing":0.6,"pageTurn":"curl","paragraphSpacing":1,"showsBookFormatting":true,"textColor":{"blue":0.5,"green":1,"red":1},"theme":"user","themeColor":{"blue":1,"green":0.25,"red":0.5},"themeID":"0A1B2C3D-0000-4000-8000-000000000001","themeImage":"a.jpg","themeName":"Night Photo"}"#,
+            #"{"darkTheme":{"basedOn":"dark","textColor":{"blue":0.5,"green":1,"red":1},"theme":"user","themeColor":{"blue":1,"green":0.25,"red":0.5},"themeID":"0A1B2C3D-0000-4000-8000-000000000001","themeImage":"a.jpg","themeName":"Night Photo"},"font":"imported","fontName":"LXGWWenKai-Regular","fontSize":22,"horizontalMargin":32,"indentsFirstLine":false,"justifies":false,"keepsScreenOn":true,"lightTheme":{"theme":"parchment"},"lineSpacing":0.6,"pageTurn":"curl","paragraphSpacing":1,"showsBookFormatting":true}"#,
         ])
         #expect(try await database.settings.value(for: ReaderSettings.appearance) == mine)
 
         let color = UserTheme(
             id: UUID(uuidString: "0A1B2C3D-0000-4000-8000-000000000002")!, name: nil, page: .color(ReaderColor(hex: 0x336699)))
-        try await database.settings.set(ReaderAppearance(theme: .user(color)), for: ReaderSettings.appearance)
+        try await database.settings.set(ReaderAppearance(themes: ReaderThemes(light: .user(color))), for: ReaderSettings.appearance)
         #expect(try database.strings(Self.appearanceRow) == [
-            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"infiniteScroll","paragraphSpacing":0.75,"showsBookFormatting":true,"theme":"user","themeColor":{"blue":0.6,"green":0.4,"red":0.2},"themeID":"0A1B2C3D-0000-4000-8000-000000000002"}"#,
+            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lightTheme":{"theme":"user","themeColor":{"blue":0.6,"green":0.4,"red":0.2},"themeID":"0A1B2C3D-0000-4000-8000-000000000002"},"lineSpacing":0.45,"pageTurn":"infiniteScroll","paragraphSpacing":0.75,"showsBookFormatting":true}"#,
         ])
     }
 
@@ -89,7 +88,8 @@ import TTSPlanning
             '{"font":"imported","fontName":"LXGWWenKai-Regular","fontSize":22,"pageTurn":"curl","theme":"image","themeColor":{"blue":1,"green":0.25,"red":0.5},"themeImage":"a.jpg"}')
             """#)
         let read = try await database.settings.value(for: ReaderSettings.appearance)
-        let theme = try #require(read.theme?.userTheme)
+        let theme = try #require(read.themes.light.userTheme)
+        #expect(read.themes == ReaderThemes(both: .user(theme)))
         #expect(theme.id == UserTheme.legacyID)
         #expect(theme.name == nil)
         #expect(theme.basedOn == nil)
@@ -101,7 +101,7 @@ import TTSPlanning
         try database.execute(#"""
             UPDATE settings SET value = '{"theme":"color","themeColor":{"blue":0.6,"green":0.4,"red":0.2}}' WHERE key = 'reader.appearance'
             """#)
-        let color = try #require(try await database.settings.value(for: ReaderSettings.appearance).theme?.userTheme)
+        let color = try #require(try await database.settings.value(for: ReaderSettings.appearance).themes.dark.userTheme)
         #expect(color == UserTheme(id: UserTheme.legacyID, name: nil, page: .color(ReaderColor(red: 0.2, green: 0.4, blue: 0.6))))
     }
 
@@ -127,7 +127,7 @@ import TTSPlanning
     ])
     func everyThemeRoundTrips(_ theme: ReaderTheme) async throws {
         let (database, _) = try makeDatabase()
-        let mine = ReaderAppearance(theme: theme, font: .family("Songti SC"))
+        let mine = ReaderAppearance(themes: ReaderThemes(both: theme), font: .family("Songti SC"))
         try await database.settings.set(mine, for: ReaderSettings.appearance)
         #expect(try await database.settings.value(for: ReaderSettings.appearance) == mine)
     }
@@ -142,7 +142,18 @@ import TTSPlanning
         ForeignRow(
             testDescription: "a member this version does not know",
             text: #"{"fontSize":24,"theme":"black","hyphenates":true}"#,
-            expected: ReaderAppearance(theme: .black, fontSize: 24)),
+            expected: ReaderAppearance(themes: ReaderThemes(both: .black), fontSize: 24)),
+        ForeignRow(
+            testDescription: "a theme for each mode, beside an earlier build's one theme",
+            text: #"{"theme":"black","lightTheme":{"theme":"parchment"}}"#,
+            expected: ReaderAppearance(themes: ReaderThemes(light: .parchment, dark: .black))),
+        ForeignRow(
+            testDescription: "a theme for dark mode alone",
+            text: #"{"darkTheme":{"theme":"black"}}"#, expected: ReaderAppearance(themes: ReaderThemes(dark: .black))),
+        ForeignRow(
+            testDescription: "a light theme this version does not know",
+            text: #"{"lightTheme":{"theme":"sepia"},"darkTheme":{"theme":"black"}}"#,
+            expected: ReaderAppearance(themes: ReaderThemes(dark: .black))),
         ForeignRow(
             testDescription: "a theme this version does not know",
             text: #"{"fontSize":24,"theme":"sepia"}"#, expected: ReaderAppearance(fontSize: 24)),
@@ -172,6 +183,24 @@ import TTSPlanning
         let (database, _) = try makeDatabase()
         try database.execute("INSERT INTO settings (key, value) VALUES ('reader.appearance', '\(row.text)')")
         #expect(try await database.settings.value(for: ReaderSettings.appearance) == row.expected)
+    }
+
+    /// Decision 146: a user theme edited or deleted changes wherever it is picked, and only there.
+    @Test func aUserThemePickedForBothModesChangesInBoth() {
+        var theme = UserTheme(name: "Mine", page: .color(ReaderColor(hex: 0x336699)), basedOn: .parchment)
+        var both = ReaderThemes(both: .user(theme))
+        #expect(both.userThemes == [theme])
+        theme.name = "Ours"
+        both.update(theme)
+        #expect(both == ReaderThemes(both: .user(theme)))
+        both.remove(id: theme.id, basedOn: theme.basedOn)
+        #expect(both == ReaderThemes(both: .parchment))
+
+        var dark = ReaderThemes(light: .eyeCareGreen, dark: .user(theme))
+        dark.remove(id: UUID(), basedOn: nil)
+        #expect(dark.userTheme(id: theme.id) == theme)
+        dark.remove(id: theme.id, basedOn: nil)
+        #expect(dark == ReaderThemes(light: .eyeCareGreen))
     }
 
     @Test func aRemovedFontFallsBackToTheSystemFont() {

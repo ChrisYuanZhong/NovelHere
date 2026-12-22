@@ -7,11 +7,10 @@ import Foundation
 /// default text size), lines 0.45 em apart and paragraphs 0.75 em apart (the same reader's
 /// figures), 20 pt side margins, a first-line indent of 2 em and justified lines, as
 /// Chinese books are set; the screen may lock as usual; the text scrolls through the whole
-/// book (Scroll (Infinite), decision 33). Until the user picks a theme the reader follows
-/// the system: 纸张 in light mode, 深色 in dark mode.
+/// book (Scroll (Infinite), decision 33). The page is 纸张 in light mode and 深色 in dark mode
+/// until the user picks others.
 public struct ReaderAppearance: Sendable, Hashable, Codable {
-    /// The theme the user picked; nil until they pick one (`resolvedTheme`).
-    public var theme: ReaderTheme?
+    public var themes: ReaderThemes
     public var font: ReaderFont
     /// Points.
     public var fontSize: Double
@@ -41,12 +40,12 @@ public struct ReaderAppearance: Sendable, Hashable, Codable {
     public static let firstLineIndentEm = 2.0
 
     public init(
-        theme: ReaderTheme? = nil, font: ReaderFont = .system, fontSize: Double = 19, lineSpacing: Double = 0.45,
+        themes: ReaderThemes = ReaderThemes(), font: ReaderFont = .system, fontSize: Double = 19, lineSpacing: Double = 0.45,
         paragraphSpacing: Double = 0.75, horizontalMargin: Double = 20, indentsFirstLine: Bool = true,
         justifies: Bool = true, keepsScreenOn: Bool = false, pageTurn: PageTurn = .infiniteScroll,
         showsBookFormatting: Bool = true
     ) {
-        self.theme = theme
+        self.themes = themes
         self.font = font
         self.fontSize = Self.clamped(fontSize, to: Self.fontSizeRange, default: 19)
         self.lineSpacing = Self.clamped(lineSpacing, to: Self.lineSpacingRange, default: 0.45)
@@ -57,12 +56,6 @@ public struct ReaderAppearance: Sendable, Hashable, Codable {
         self.keepsScreenOn = keepsScreenOn
         self.pageTurn = pageTurn
         self.showsBookFormatting = showsBookFormatting
-    }
-
-    /// The theme in effect: the user's, or the system's appearance's (纸张 in light mode,
-    /// 深色 in dark mode) while they have picked none.
-    public func resolvedTheme(systemIsDark: Bool) -> ReaderTheme {
-        theme ?? (systemIsDark ? .dark : .paper)
     }
 
     /// The same appearance with `font` gone back to the system font when it was one of
@@ -79,6 +72,53 @@ public struct ReaderAppearance: Sendable, Hashable, Codable {
     static func clamped(_ value: Double, to range: ClosedRange<Double>, default fallback: Double) -> Double {
         guard value.isFinite else { return fallback }
         return min(max(value, range.lowerBound), range.upperBound)
+    }
+}
+
+/// The reader's theme in light mode and in dark mode (decision 146): Settings' Default Light
+/// Theme and Default Dark Theme, and what a theme picked in the reader changes, for the mode the
+/// app is in. Either can be any theme.
+public struct ReaderThemes: Sendable, Hashable, Codable {
+    public var light: ReaderTheme
+    public var dark: ReaderTheme
+
+    public init(light: ReaderTheme = .paper, dark: ReaderTheme = .dark) {
+        self.light = light
+        self.dark = dark
+    }
+
+    /// One theme in both modes.
+    public init(both theme: ReaderTheme) {
+        self.init(light: theme, dark: theme)
+    }
+
+    public subscript(isDark isDark: Bool) -> ReaderTheme {
+        get { isDark ? dark : light }
+        set { if isDark { dark = newValue } else { light = newValue } }
+    }
+
+    /// The user themes picked, each once.
+    public var userThemes: [UserTheme] {
+        let picked = [light.userTheme, dark.userTheme].compactMap(\.self)
+        return picked.count == 2 && picked[0].id == picked[1].id ? [picked[0]] : picked
+    }
+
+    public func userTheme(id: UUID) -> UserTheme? {
+        userThemes.first { $0.id == id }
+    }
+
+    /// Takes the user theme's new values wherever it is picked.
+    public mutating func update(_ theme: UserTheme) {
+        if light.userTheme?.id == theme.id { light = .user(theme) }
+        if dark.userTheme?.id == theme.id { dark = .user(theme) }
+    }
+
+    /// A user theme is deleted: where it was picked, the built-in it was made from, or the
+    /// mode's own when it has none.
+    public mutating func remove(id: UUID, basedOn: BuiltInTheme?) {
+        let standard = ReaderThemes()
+        if light.userTheme?.id == id { light = basedOn.map(ReaderTheme.init) ?? standard.light }
+        if dark.userTheme?.id == id { dark = basedOn.map(ReaderTheme.init) ?? standard.dark }
     }
 }
 
@@ -130,7 +170,7 @@ public struct UserTheme: Sendable, Hashable, Codable, Identifiable {
     /// `ReaderPalette`).
     public var text: ReaderColor?
     /// The built-in it was made from: what the reader falls back to when this theme is
-    /// deleted while in use. nil for build 1's custom theme (the system's then).
+    /// deleted while in use. nil for build 1's custom theme (the mode's own then).
     public var basedOn: BuiltInTheme?
 
     public init(id: UUID = UUID(), name: String?, page: Page, text: ReaderColor? = nil, basedOn: BuiltInTheme? = nil) {

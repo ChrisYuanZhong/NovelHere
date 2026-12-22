@@ -4,6 +4,7 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @AppStorage(AppColorScheme.key) private var colorScheme = AppColorScheme.system
 
     var body: some View {
         Group {
@@ -16,6 +17,7 @@ struct RootView: View {
                 MainTabView()
             }
         }
+        .preferredColorScheme(colorScheme.colorScheme)
         // The window's width class, for where sheets are drawn (`SheetPlacement`).
         .onChange(of: horizontalSizeClass, initial: true) { _, width in
             SheetPlacement.shared.windowWidth = width

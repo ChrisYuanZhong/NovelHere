@@ -77,7 +77,9 @@ import Testing
     func theAppearancesThemeIsRead(_ text: String, _ expected: ReaderTheme?) async throws {
         let (database, _) = try makeDatabase()
         try database.execute("INSERT INTO settings (key, value) VALUES ('reader.appearance', '\(text)')")
-        #expect(try await database.settings.value(for: ReaderSettings.appearance).theme == expected)
+        // An earlier build's one theme is both modes'; one that can't be read, each mode's own.
+        let themes = try await database.settings.value(for: ReaderSettings.appearance).themes
+        #expect(themes == expected.map(ReaderThemes.init(both:)) ?? ReaderThemes())
     }
 
     /// The list and the appearance change in one transaction, and only what changed is
@@ -87,12 +89,12 @@ import Testing
         let theme = UserTheme(id: Self.idA, name: "Mine", page: .color(ReaderColor(hex: 0x204060)), basedOn: .black)
         let result = try await database.settings.changeThemes { themes, appearance in
             themes.append(theme)
-            appearance.theme = .user(theme)
+            appearance.themes.dark = .user(theme)
             return themes.count
         }
         #expect(result == 1)
         #expect(try await database.settings.value(for: ReaderSettings.userThemes) == [theme])
-        #expect(try await database.settings.value(for: ReaderSettings.appearance).theme == .user(theme))
+        #expect(try await database.settings.value(for: ReaderSettings.appearance).themes == ReaderThemes(dark: .user(theme)))
 
         // Nothing changed: no row is written (a read in a write transaction).
         try database.execute("DELETE FROM settings WHERE key = 'reader.appearance'")

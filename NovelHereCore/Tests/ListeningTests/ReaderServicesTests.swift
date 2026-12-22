@@ -22,7 +22,7 @@ import Testing
         var appearances = rig.services.readerAppearance().makeAsyncIterator()
         #expect(await appearances.next(isolation: #isolation) == ReaderAppearance())
 
-        let mine = ReaderAppearance(theme: .parchment, fontSize: 24, pageTurn: .curl)
+        let mine = ReaderAppearance(themes: ReaderThemes(both: .parchment), fontSize: 24, pageTurn: .curl)
         #expect(await rig.services.setReaderAppearance(mine))
         #expect(await appearances.next(isolation: #isolation) == mine)
         // Read once, without observing (app-ui-9).
@@ -50,16 +50,16 @@ import Testing
         #expect(Self.pictureTheme(first).palette.isDark)
         let firstFile = try #require(rig.services.themeImageURL(first))
         #expect(Self.pixelSize(of: firstFile) == 1_200)
-        await rig.services.setReaderAppearance(ReaderAppearance(theme: Self.pictureTheme(first)))
+        await rig.services.setReaderAppearance(ReaderAppearance(themes: ReaderThemes(both: Self.pictureTheme(first))))
 
         let second = try await rig.services.importThemeImage(from: light, maxPixels: 1_200)
         #expect(!Self.pictureTheme(second).palette.isDark)
         // Not saved yet: both are there.
         #expect(rig.themeFiles().count == 2)
-        await rig.services.setReaderAppearance(ReaderAppearance(theme: Self.pictureTheme(second)))
+        await rig.services.setReaderAppearance(ReaderAppearance(themes: ReaderThemes(both: Self.pictureTheme(second))))
         #expect(rig.themeFiles() == [second.fileName])
         #expect(rig.services.themeImageURL(first) == nil)
-        await rig.services.setReaderAppearance(ReaderAppearance(theme: .black))
+        await rig.services.setReaderAppearance(ReaderAppearance(themes: ReaderThemes(both: .black)))
         #expect(rig.themeFiles().isEmpty)
     }
 
@@ -85,25 +85,30 @@ import Testing
         // Saving a theme that is not selected leaves the appearance alone.
         #expect(try await rig.database.settings.value(for: ReaderSettings.appearance) == ReaderAppearance())
 
-        await rig.services.setReaderAppearance(ReaderAppearance(theme: .user(sepia), fontSize: 25))
-        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(theme: .user(sepia), fontSize: 25))
+        await rig.services.setReaderAppearance(ReaderAppearance(themes: ReaderThemes(both: .user(sepia)), fontSize: 25))
+        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(themes: ReaderThemes(both: .user(sepia)), fontSize: 25))
         var renamed = sepia
         renamed.name = "Old Paper"
         renamed.text = ReaderColor(hex: 0x3B2F22)
         await rig.services.saveUserTheme(renamed)
         #expect(await themes.next(isolation: #isolation) == [renamed, night])
-        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(theme: .user(renamed), fontSize: 25))
+        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(themes: ReaderThemes(both: .user(renamed)), fontSize: 25))
 
         await rig.services.deleteUserTheme(id: sepia.id)
         #expect(await themes.next(isolation: #isolation) == [night])
-        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(theme: .parchment, fontSize: 25))
+        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(themes: ReaderThemes(both: .parchment), fontSize: 25))
 
-        await rig.services.setReaderAppearance(ReaderAppearance(theme: .user(night)))
-        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(theme: .user(night)))
+        await rig.services.setReaderAppearance(ReaderAppearance(themes: ReaderThemes(both: .user(night))))
+        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(themes: ReaderThemes(both: .user(night))))
         await rig.services.deleteUserTheme(id: night.id)
         #expect(await themes.next(isolation: #isolation) == [])
-        // No built-in to fall back to: the reader follows the system.
+        // No built-in to fall back to: each mode's own.
         #expect(await appearances.next(isolation: #isolation) == ReaderAppearance())
+        // Picked for dark mode alone, light mode keeps its theme.
+        await rig.services.setReaderAppearance(ReaderAppearance(themes: ReaderThemes(light: .parchment, dark: .user(night))))
+        _ = await appearances.next(isolation: #isolation)
+        await rig.services.deleteUserTheme(id: night.id)
+        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(themes: ReaderThemes(light: .parchment)))
         // A theme that is not there is not an error.
         await rig.services.deleteUserTheme(id: UUID())
         #expect(try await rig.database.settings.value(for: ReaderSettings.userThemes) == [])
@@ -116,7 +121,7 @@ import Testing
         defer { rig.removeFiles() }
         try await rig.launch()
         let legacy = UserTheme(id: UserTheme.legacyID, name: nil, page: .color(ReaderColor(hex: 0x336699)))
-        try await rig.database.settings.set(ReaderAppearance(theme: .user(legacy), fontSize: 22), for: ReaderSettings.appearance)
+        try await rig.database.settings.set(ReaderAppearance(themes: ReaderThemes(both: .user(legacy)), fontSize: 22), for: ReaderSettings.appearance)
 
         let next = rig.relaunched()
         try await next.launch()
@@ -131,8 +136,8 @@ import Testing
         let third = next.relaunched()
         try await third.launch()
         var appearances = third.services.readerAppearance().makeAsyncIterator()
-        let reconciled = await Self.first(of: &appearances) { $0.theme == .user(listed) }
-        #expect(reconciled == ReaderAppearance(theme: .user(listed), fontSize: 22))
+        let reconciled = await Self.first(of: &appearances) { $0.themes == ReaderThemes(both: .user(listed)) }
+        #expect(reconciled == ReaderAppearance(themes: ReaderThemes(both: .user(listed)), fontSize: 22))
         #expect(try await third.database.settings.value(for: ReaderSettings.userThemes) == [listed])
     }
 
@@ -150,7 +155,7 @@ import Testing
         let inList = UserTheme(name: "Listed", page: .image(listed), basedOn: .dark)
         await rig.services.saveUserTheme(inList)
         let shownTheme = UserTheme(name: nil, page: .image(shown))
-        await rig.services.setReaderAppearance(ReaderAppearance(theme: .user(shownTheme)))
+        await rig.services.setReaderAppearance(ReaderAppearance(themes: ReaderThemes(both: .user(shownTheme))))
         #expect(Set(rig.themeFiles()) == [listed.fileName, shown.fileName, draft.fileName, killed.fileName])
 
         await rig.services.releaseThemeImage(draft)
@@ -169,7 +174,7 @@ import Testing
         await next.services.startThemeReconcile().value
         #expect(next.themeFiles() == [shown.fileName])
         #expect(try await next.database.settings.value(for: ReaderSettings.userThemes) == [replaced, shownTheme])
-        await next.services.setReaderAppearance(ReaderAppearance(theme: .dark))
+        await next.services.setReaderAppearance(ReaderAppearance(themes: ReaderThemes(both: .dark)))
         #expect(next.themeFiles() == [shown.fileName])
         await next.services.deleteUserTheme(id: shownTheme.id)
         #expect(next.themeFiles().isEmpty)
@@ -183,9 +188,9 @@ import Testing
         ]
         #expect(NovelHereServices.themeImagesInUse(themes: themes, appearance: ReaderAppearance()) == ["a.jpg"])
         #expect(
-            NovelHereServices.themeImagesInUse(themes: themes, appearance: ReaderAppearance(theme: Self.pictureTheme(b)))
+            NovelHereServices.themeImagesInUse(themes: themes, appearance: ReaderAppearance(themes: ReaderThemes(both: Self.pictureTheme(b))))
                 == ["a.jpg", "b.jpg"])
-        #expect(NovelHereServices.themeImagesInUse(themes: [], appearance: ReaderAppearance(theme: .paper)).isEmpty)
+        #expect(NovelHereServices.themeImagesInUse(themes: [], appearance: ReaderAppearance(themes: ReaderThemes(both: .paper))).isEmpty)
     }
 
     @Test func aFileThatIsNoPictureIsRefused() async throws {

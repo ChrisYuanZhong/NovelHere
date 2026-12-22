@@ -3559,7 +3559,7 @@
       }
     },
     "Dark" : {
-      "comment" : "Reader theme 深色 (PLAN 4.5).",
+      "comment" : "Settings → Appearance: always dark (深色); also the reader theme 深色 (PLAN 4.5).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3603,6 +3603,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "默认"
+          }
+        }
+      }
+    },
+    "Default Dark Theme" : {
+      "comment" : "Settings → Appearance: the reading screen's theme in dark mode (默认深色主题).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认深色主题"
+          }
+        }
+      }
+    },
+    "Default Light Theme" : {
+      "comment" : "Settings → Appearance: the reading screen's theme in light mode (默认浅色主题).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认浅色主题"
           }
         }
       }
@@ -5594,6 +5616,17 @@
         }
       }
     },
+    "If there isn't enough room, the Previous / Next Chapter buttons turn off." : {
+      "comment" : "Appearance sheet: footer under the bottom bar's switches, on a screen too narrow for all of its buttons (decision 145).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空间不足时，上一章／下一章按钮会自动关闭。"
+          }
+        }
+      }
+    },
     "If this network needs you to sign in, sign in first. Otherwise, use the exact address the server gives: NovelHere doesn't follow redirects, and accepts only certificates this device trusts." : {
       "comment" : "Server guide: troubleshooting, a failure message (the lead, the start of the app's own message in quotes) and its fix.",
       "localizations" : {
@@ -5612,17 +5645,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务器是否在运行？地址和端口是否正确？本机和电脑是否连接同一个网络？电脑的防火墙是否放行了该端口？服务器生成试听音频超过一分钟时，也会显示此信息。"
-          }
-        }
-      }
-    },
-    "If there isn't enough room, the Previous / Next Chapter buttons turn off." : {
-      "comment" : "Appearance sheet: footer under the bottom bar's switches, on a screen too narrow for all of its buttons (decision 145).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "空间不足时，上一章／下一章按钮会自动关闭。"
           }
         }
       }
@@ -6893,6 +6915,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "书架"
+          }
+        }
+      }
+    },
+    "Light" : {
+      "comment" : "Settings → Appearance: always light (浅色).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浅色"
           }
         }
       }
@@ -10042,6 +10075,16 @@
         }
       }
     },
+    "Show Previous / Next Chapter Buttons" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示上一章／下一章按钮"
+          }
+        }
+      }
+    },
     "Siri Playback Controls" : {
       "localizations" : {
         "zh-Hans" : {
@@ -10075,16 +10118,6 @@
     "STFangsong" : {
       "comment" : "Font list: Apple's downloadable Chinese font family, shown until it is on the device; then the font's own localized name shows (design-2 §5.3; check against CTFontCopyLocalizedName after a download).",
       "localizations" : {
-    "Show Previous / Next Chapter Buttons" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示上一章／下一章按钮"
-          }
-        }
-      }
-    },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -16352,6 +16385,17 @@
         }
       }
     },
+    "The default themes are for the reading screen. A theme you choose while reading becomes the default for light or dark, whichever is showing." : {
+      "comment" : "Settings: footer under Appearance, Default Light Theme and Default Dark Theme (decision 146).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认主题用于阅读页面。阅读时选择的主题会成为当前外观（浅色或深色）的默认主题。"
+          }
+        }
+      }
+    },
     "Send Feedback" : {
       "localizations" : {
         "en" : {
@@ -16364,6 +16408,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "发送反馈"
+          }
+        }
+      }
+    },
+    "System" : {
+      "comment" : "Settings → Appearance: light or dark as the device is (跟随系统).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟随系统"
           }
         }
       }

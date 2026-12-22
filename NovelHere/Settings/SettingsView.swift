@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 设置 (PLAN 10): the screens this version has, in this order, Storage (design-3 §8.6),
+/// 设置 (PLAN 10): Appearance (decision 146), the screens this version has, Storage (design-3 §8.6),
 /// Contact Support (PLAN M9) and the app's version.
 struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
@@ -8,6 +8,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                AppearanceSettingsSection()
                 Section {
                     NavigationLink {
                         ConfigListView()

@@ -186,7 +186,7 @@ import Testing
 
     @Test func layoutKeyChangesWithLayoutOnly() {
         let base = Fixture.text()
-        #expect(Fixture.text(appearance: ReaderAppearance(theme: .black, keepsScreenOn: true, pageTurn: .curl)).layoutKey == base.layoutKey)
+        #expect(Fixture.text(appearance: ReaderAppearance(themes: ReaderThemes(both: .black), keepsScreenOn: true, pageTurn: .curl)).layoutKey == base.layoutKey)
         #expect(Fixture.text(size: 20).layoutKey != base.layoutKey)
         #expect(Fixture.text(fontScale: 1.1).layoutKey != base.layoutKey)
         #expect(Fixture.text(appearance: ReaderAppearance(lineSpacing: 0.6)).layoutKey != base.layoutKey)

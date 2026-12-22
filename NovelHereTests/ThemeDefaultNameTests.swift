@@ -1,5 +1,6 @@
 import CoreModel
 import Foundation
+import SwiftUI
 import Testing
 @testable import NovelHere
 
@@ -49,6 +50,23 @@ struct ThemeDefaultNameTests {
         #expect(dark.base == .dark)
         let legacy = ThemeDraft(theme: UserTheme(name: nil, page: .color(ReaderColor(hex: 0x203040))))
         #expect(legacy.base == .paper)
+    }
+}
+
+/// Settings' default themes (decision 146).
+struct DefaultThemePickerTests {
+    private let mine = UserTheme(name: "Mine", page: .color(ReaderColor(hex: 0x203040)))
+
+    /// Every picked theme has a row, once, also before the list of the user's themes is read.
+    @Test func aPickedThemeIsAlwaysListed() {
+        let other = UserTheme(name: "Other", page: .color(ReaderColor(hex: 0xFFF5CC)))
+        #expect(AppearanceSettingsSection.userThemes([], picked: ReaderThemes()).isEmpty)
+        #expect(AppearanceSettingsSection.userThemes([], picked: ReaderThemes(both: .user(mine))) == [.user(mine)])
+        #expect(AppearanceSettingsSection.userThemes([mine, other], picked: ReaderThemes(dark: .user(mine))) == [.user(mine), .user(other)])
+    }
+
+    @Test func systemLeavesLightOrDarkToTheDevice() {
+        #expect(AppColorScheme.allCases.map(\.colorScheme) == [nil, .light, .dark])
     }
 }
 

@@ -171,8 +171,10 @@ struct ReaderAppearanceSheet: View {
 
     // MARK: - Themes
 
+    private var systemIsDark: Bool { systemColorScheme == .dark }
+
     private var inEffect: ReaderTheme {
-        model.themeInEffect(systemIsDark: systemColorScheme == .dark)
+        model.themeInEffect(systemIsDark: systemIsDark)
     }
 
     @ViewBuilder
@@ -196,11 +198,10 @@ struct ReaderAppearanceSheet: View {
         }
     }
 
-    /// The user's themes, the selected one as edited in place (its write may be a moment
+    /// The user's themes, the selected ones as edited in place (its write may be a moment
     /// behind).
     private var userThemes: [ReaderTheme] {
-        let selected = model.readerAppearance.theme?.userTheme
-        return model.userThemes.map { theme in .user(theme.id == selected?.id ? selected ?? theme : theme) }
+        model.userThemes.map { .user(model.readerAppearance.themes.userTheme(id: $0.id) ?? $0) }
     }
 
     /// What an edit does now, and whether the chosen text color is hard to read.
@@ -210,7 +211,7 @@ struct ReaderAppearanceSheet: View {
                 Text(
                     "Unsaved theme based on \(ThemeSwatchRow.title(of: draft.base)). Tap Done to name it.",
                     comment: "Appearance sheet's theme footer while a theme is being made; the built-in it is made from (基于“纸张”的未保存主题。轻点“完成”为其命名。).")
-            } else if let theme = model.readerAppearance.theme?.userTheme {
+            } else if let theme = inEffect.userTheme {
                 Text(
                     "Changes are saved to “\(ThemeSwatchRow.title(of: .user(theme)))”.",
                     comment: "Appearance sheet's theme footer while a user theme is on the page: edits change it in place (更改会保存到“我的主题”。).")
@@ -219,7 +220,7 @@ struct ReaderAppearanceSheet: View {
                     "Changing a color or picture makes a new theme based on \(ThemeSwatchRow.title(of: inEffect)).",
                     comment: "Appearance sheet's theme footer while a built-in theme is on the page; its name (更改颜色或图片会基于“纸张”创建新主题。).")
             }
-            if model.editedTheme?.hasLowContrast == true {
+            if model.editedTheme(systemIsDark: systemIsDark)?.hasLowContrast == true {
                 Text(
                     "Text may be hard to read on this page.",
                     comment: "Appearance sheet's theme footer when the chosen text color reads below 4.5:1 on the page (在此页面上，文字可能不易阅读。).")
@@ -230,7 +231,7 @@ struct ReaderAppearanceSheet: View {
     /// A swatch tapped: with a draft, its name first.
     private func select(_ theme: ReaderTheme) {
         guard model.themeDraft == nil else { return leave(then: .select(theme)) }
-        model.selectTheme(theme)
+        model.selectTheme(theme, isDark: systemIsDark)
     }
 
     /// Done or another theme: asks for the draft's name first, if there is one.
@@ -245,7 +246,7 @@ struct ReaderAppearanceSheet: View {
     private func save(_ request: ThemeNameRequest, name: String) {
         switch request.kind {
         case .save(let pending, _):
-            model.saveThemeDraft(named: name)
+            model.saveThemeDraft(named: name, systemIsDark: systemIsDark)
             run(pending)
         case .rename(let id):
             model.renameTheme(id: id, to: name)
@@ -264,7 +265,7 @@ struct ReaderAppearanceSheet: View {
             model.themeWrites.flush()
             dismiss()
         case .select(let theme):
-            model.selectTheme(theme)
+            model.selectTheme(theme, isDark: systemIsDark)
         }
     }
 

@@ -8,8 +8,7 @@ import UIKit
 /// or the user's themes under My Themes with the draft last (design-2 §4.4). Each is the
 /// page's color, or its picture cropped to the circle, with a sample of its text color on
 /// it, the name under it, and a ring round the theme on the page; the draft's ring is
-/// dashed. While no theme is picked, the built-in that follows the system (纸张 in light
-/// mode, 深色 in dark mode) shows as chosen. The swatches wrap onto a second line at large
+/// dashed. The swatches wrap onto a second line at large
 /// text sizes rather than scroll out of sight.
 ///
 /// Built-ins are read-only: only a user theme has Rename… and Delete, in a menu its long

@@ -34,7 +34,7 @@ extension NovelHereServices {
             database.diagnostics.record(.storage(StorageDiagnostic(.writeFailed)))
             return false
         }
-        if let picture = appearance.theme?.picture { themeImages.state.release(picture.fileName) }
+        for picture in appearance.themes.userThemes.compactMap(\.picture) { themeImages.state.release(picture.fileName) }
         await removeUnusedThemeImages()
         return true
     }

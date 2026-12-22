@@ -54,7 +54,7 @@ struct ReaderTextTests {
 
     @Test func aColorChangeLaysOutAlike() {
         var dark = ReaderAppearance()
-        dark.theme = .dark
+        dark.themes.light = .dark
         let darkStyle = ReaderTextStyle(
             appearance: dark, palette: ReaderTheme.dark.palette, language: "zh-Hans", displayScale: 3, longerSide: 874,
             font: .system, boldText: false)

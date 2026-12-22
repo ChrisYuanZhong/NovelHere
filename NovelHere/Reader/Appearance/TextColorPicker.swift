@@ -16,7 +16,7 @@ struct TextColorPicker: View {
         ) { theme, color in
             theme.text = color
         }
-        if model.editedTheme?.text != nil {
+        if model.editedTheme(systemIsDark: systemColorScheme == .dark)?.text != nil {
             Button {
                 model.editTheme(systemIsDark: systemColorScheme == .dark) { $0.text = nil }
             } label: {

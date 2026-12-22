@@ -128,7 +128,7 @@ public final class ChapterText: @unchecked Sendable {
         sentences = SentenceSplitter().sentences(in: content.text)
         backgroundColor = palette.background.cgColor
         var layoutAppearance = appearance
-        layoutAppearance.theme = nil
+        layoutAppearance.themes = ReaderThemes()
         layoutAppearance.keepsScreenOn = false
         layoutAppearance.pageTurn = .slide
         layoutKey = LayoutKey(

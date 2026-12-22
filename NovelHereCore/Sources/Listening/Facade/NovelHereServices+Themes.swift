@@ -3,8 +3,8 @@ import Foundation
 import ListeningContracts
 import Storage
 
-// The user's reading themes (design-2 §4.1–4.3): the list, the appearance's copy of the
-// selected one, and the pictures they name.
+// The user's reading themes (design-2 §4.1–4.3): the list, the appearance's copies of those
+// picked for light and dark mode, and the pictures they name.
 extension NovelHereServices {
     /// The user's themes, in the order they were made: now and after every change. The
     /// first call of this launch (or of `readerAppearance()`) starts the reconcile of the
@@ -14,8 +14,8 @@ extension NovelHereServices {
         return storage.lasting { [settings = database.settings] in settings.observe(ReaderSettings.userThemes) }
     }
 
-    /// Adds the theme to the list, or replaces the one with its id. When it is the theme
-    /// the appearance has selected, the appearance's copy is written in the same
+    /// Adds the theme to the list, or replaces the one with its id. When the
+    /// appearance has picked it, the appearance's copy is written in the same
     /// transaction. Its picture is no longer held: the list names it now. A write that
     /// fails is recorded in the diagnostics log, and the streams keep the stored values.
     public func saveUserTheme(_ theme: UserTheme) async {
@@ -26,7 +26,7 @@ extension NovelHereServices {
                 } else {
                     themes.append(theme)
                 }
-                if appearance.theme?.userTheme?.id == theme.id { appearance.theme = .user(theme) }
+                appearance.themes.update(theme)
             }
         } catch {
             database.diagnostics.record(.storage(StorageDiagnostic(.writeFailed)))
@@ -36,17 +36,15 @@ extension NovelHereServices {
         await removeUnusedThemeImages()
     }
 
-    /// Removes the theme from the list. When it is the theme in use, the reader falls back
-    /// to the built-in it was based on, or follows the system when it has none. A theme
+    /// Removes the theme from the list. Where it is the theme in use, the reader falls back
+    /// to the built-in it was based on, or to the mode's own when it has none. A theme
     /// that is not there is not an error.
     public func deleteUserTheme(id: UUID) async {
         do throws(StorageError) {
             try await database.settings.changeThemes { themes, appearance in
-                let deleted = themes.first { $0.id == id } ?? appearance.theme?.userTheme
+                let deleted = themes.first { $0.id == id } ?? appearance.themes.userTheme(id: id)
                 themes.removeAll { $0.id == id }
-                if appearance.theme?.userTheme?.id == id {
-                    appearance.theme = deleted?.basedOn.map(ReaderTheme.init)
-                }
+                appearance.themes.remove(id: id, basedOn: deleted?.basedOn)
             }
         } catch {
             database.diagnostics.record(.storage(StorageDiagnostic(.writeFailed)))
@@ -81,11 +79,12 @@ extension NovelHereServices {
     func reconcileThemes() async {
         do throws(StorageError) {
             try await database.settings.changeThemes { themes, appearance in
-                guard let selected = appearance.theme?.userTheme else { return }
-                if let listed = themes.first(where: { $0.id == selected.id }) {
-                    if listed != selected { appearance.theme = .user(listed) }
-                } else {
-                    themes.append(selected)
+                for selected in appearance.themes.userThemes {
+                    if let listed = themes.first(where: { $0.id == selected.id }) {
+                        appearance.themes.update(listed)
+                    } else {
+                        themes.append(selected)
+                    }
                 }
             }
         } catch {
@@ -114,7 +113,7 @@ extension NovelHereServices {
     /// The pictures the list and the appearance name (the held ones are the store's).
     nonisolated static func themeImagesInUse(themes: [UserTheme], appearance: ReaderAppearance) -> Set<String> {
         var names = Set(themes.compactMap { $0.picture?.fileName })
-        if let picture = appearance.theme?.picture { names.insert(picture.fileName) }
+        names.formUnion(appearance.themes.userThemes.compactMap { $0.picture?.fileName })
         return names
     }
 }
