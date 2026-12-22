@@ -350,7 +350,7 @@ struct FullPlayerView: View {
     private var backgroundInteraction: PresentationBackgroundInteraction {
         // A card in the middle of the screen, at its one height: modal, as at large.
         if SheetPlacement.shared.isCentered { return .automatic }
-        if ownsDimming { return .enabled(upThrough: .large) }
+        if ownsDimming { return .enabled(upThrough: PlayerDetent.largeHeight) }
         return isNonmodalAtCompact && pages.isEmpty && verticalSizeClass != .compact
             ? .enabled(upThrough: .height(compactHeight)) : .automatic
     }
@@ -366,8 +366,8 @@ struct FullPlayerView: View {
     /// The two heights (only the large one with a page pushed, or as a card in the middle of
     /// the screen, `shownDetent`).
     private var detents: Set<PresentationDetent> {
-        guard pages.isEmpty, !SheetPlacement.shared.isCentered else { return [.large] }
-        return [.height(compactHeight), .large]
+        guard pages.isEmpty, !SheetPlacement.shared.isCentered else { return [PlayerDetent.largeHeight] }
+        return [.height(compactHeight), PlayerDetent.largeHeight]
     }
 
     private var selection: Binding<PresentationDetent> {

@@ -232,7 +232,9 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         guard let sheet = controller?.presentationController as? UISheetPresentationController,
               sheet.largestUndimmedDetentIdentifier == nil
         else { return }
-        sheet.largestUndimmedDetentIdentifier = .large
+        // The tallest offered (UIKit orders them by height): not everywhere the system's large
+        // (`PlayerDetent.largeHeight`).
+        sheet.largestUndimmedDetentIdentifier = sheet.detents.last?.identifier ?? .large
         loweredSheet = sheet
     }
 

@@ -5,14 +5,24 @@ import SwiftUI
 enum PlayerDetent: Equatable {
     case compact, large
 
-    /// Any height but `.large` is the compact one: the sheet's selection comes back as
+    /// The large height as the player's sheet offers it. The system's own, but on an iPhone
+    /// before iOS 26, where a sheet at that one pushes the screen under it back, scaled down
+    /// with black around it: the pull's panel is part of that screen, so it shrank and jumped
+    /// back as the sheet took its place. A height a pixel short of it leaves the screen alone.
+    static let largeHeight: PresentationDetent = {
+        if #available(iOS 26, *) { .large } else {
+            UIDevice.current.userInterfaceIdiom == .phone ? .custom(NearlyLargeDetent.self) : .large
+        }
+    }()
+
+    /// Any height but the large one is the compact one: the sheet's selection comes back as
     /// `.height(h)` for whatever `h` was offered.
     init(_ detent: PresentationDetent) {
-        self = detent == .large ? .large : .compact
+        self = detent == Self.largeHeight || detent == .large ? .large : .compact
     }
 
     func presentationDetent(compactHeight: CGFloat) -> PresentationDetent {
-        self == .large ? .large : .height(compactHeight)
+        self == .large ? Self.largeHeight : .height(compactHeight)
     }
 
     /// Whether the compact layout shows, and the presenter (the reader) is told compact: at
@@ -20,6 +30,13 @@ enum PlayerDetent: Equatable {
     /// large height, modal), and not in iPhone landscape (the sheet shows full height there).
     static func showsCompactLayout(at detent: PlayerDetent, hasPushedPage: Bool, isLandscapePhone: Bool) -> Bool {
         detent == .compact && !hasPushedPage && !isLandscapePhone
+    }
+}
+
+/// The most a sheet can be, less a pixel (`PlayerDetent.largeHeight`).
+private struct NearlyLargeDetent: CustomPresentationDetent {
+    static func height(in context: Context) -> CGFloat? {
+        max(context.maxDetentValue - 1 / max(context.displayScale, 1), 0)
     }
 }
 

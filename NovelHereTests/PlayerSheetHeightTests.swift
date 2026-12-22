@@ -92,7 +92,9 @@ struct PlayerSheetHeightTests {
     @Test func theSelectionFollowsTheHeight() {
         #expect(PlayerDetent.compact.presentationDetent(compactHeight: 225) == .height(225))
         #expect(PlayerDetent.compact.presentationDetent(compactHeight: 480) == .height(480))
-        #expect(PlayerDetent.large.presentationDetent(compactHeight: 225) == .large)
+        #expect(PlayerDetent.large.presentationDetent(compactHeight: 225) == PlayerDetent.largeHeight)
+        #expect(PlayerDetent(PlayerDetent.largeHeight) == .large)
+        if #available(iOS 26, *) { #expect(PlayerDetent.largeHeight == .large) }
         #expect(PlayerDetent(.height(300)) == .compact)
         #expect(PlayerDetent(.height(225)) == .compact)
         #expect(PlayerDetent(.medium) == .compact)
