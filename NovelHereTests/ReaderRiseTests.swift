@@ -18,25 +18,36 @@ struct ReaderRiseTests {
         UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
     }
 
-    /// How long until `rise` leaves the window, at most `limit` seconds.
-    private func leaves(_ rise: ReaderRise, within limit: TimeInterval) async throws -> TimeInterval? {
+    /// How long until `condition` holds, at most `limit` seconds.
+    private func time(within limit: TimeInterval = 10, until condition: () -> Bool) async throws -> TimeInterval? {
         let start = CACurrentMediaTime()
         while CACurrentMediaTime() - start < limit {
-            if rise.isLeaving { return CACurrentMediaTime() - start }
+            if condition() { return CACurrentMediaTime() - start }
             try await Task.sleep(for: .milliseconds(10))
         }
         return nil
     }
 
-    /// Text ready before the page has landed: the page lands first.
-    @Test func thePageLandsBeforeItLeaves() async throws {
+    /// The player is on its way before the page follows, with no pause after it.
+    @Test func thePageFollowsThePlayer() {
+        #expect(ReaderRise.pause > ReaderRise.leaving / 2)
+        #expect(ReaderRise.pause <= ReaderRise.leaving)
+    }
+
+    /// The text shows as soon as it is ready, on the page still rising; the stand-ins stay
+    /// until the page has landed.
+    @Test func theTextRidesThePage() async throws {
         let window = window()
         let rise = rise(in: window)
         #expect(rise.superview === window)
+        rise.readerComing()
         rise.readerCame()
         rise.textShown()
-        let time = try #require(try await leaves(rise, within: 5))
-        #expect(time >= ReaderRise.duration - 0.05)
+        #expect(try await time { rise.isUncovering } != nil)
+        #expect(rise.superview === window)
+        let gone = try #require(try await time { rise.superview == nil })
+        #expect(gone >= ReaderRise.landing - 0.3)
+        #expect(window.subviews.isEmpty)
     }
 
     /// A reader whose text never comes (a book that can't be opened) is uncovered all the same.
@@ -44,24 +55,14 @@ struct ReaderRiseTests {
         let window = window()
         let rise = rise(in: window)
         rise.readerCame()
-        #expect(try await leaves(rise, within: 5) != nil)
+        #expect(try await time { rise.superview == nil } != nil)
     }
 
     /// A reader that never comes leaves no page over the app.
     @Test func thePageLeavesWithNoReader() async throws {
         let window = window()
         let rise = rise(in: window)
-        let time = try #require(try await leaves(rise, within: 10))
-        #expect(time >= ReaderRise.readerLimit - 0.05)
-    }
-
-    /// Another book's reader keeps its text until the page covers it.
-    @Test func aReplacedBookWaitsForThePage() async {
-        let window = window()
-        let rise = rise(in: window)
-        let start = CACurrentMediaTime()
-        await rise.covers()
-        #expect(CACurrentMediaTime() - start >= 0.2)
-        #expect(!rise.isLeaving)
+        let left = try #require(try await time { rise.superview == nil })
+        #expect(left >= ReaderRise.readerLimit - 0.05)
     }
 }

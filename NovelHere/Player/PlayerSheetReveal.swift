@@ -237,8 +237,8 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
 
     // MARK: Open in Reader
 
-    /// The sheet leaves for the reader: a picture of it slides off the screen as a page in the
-    /// reader's color rises (`ReaderRise`), over the sheet itself, hidden and dismissed with no
+    /// The sheet leaves for the reader: a picture of it slides off the screen, then a page in
+    /// the reader's color rises (`ReaderRise`), over the sheet itself, hidden and dismissed with no
     /// animation (`onSlidingAway`). Nil, with nothing done, while a transition of the sheet
     /// runs or it is hidden: the system then dismisses it its own way.
     ///

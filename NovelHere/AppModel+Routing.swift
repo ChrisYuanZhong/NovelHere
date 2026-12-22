@@ -15,7 +15,7 @@ extension AppModel {
     /// already rising (`ReaderRise`) the cover comes with no animation of its own.
     func openReaderFromPlayer(bookID: String) async {
         if let readerRise {
-            await readerRise.covers()
+            readerRise.readerComing()
             withoutAnimation { reader = ReaderRoute(bookID: bookID, replacing: reader) }
         } else {
             reader = ReaderRoute(bookID: bookID, replacing: reader)

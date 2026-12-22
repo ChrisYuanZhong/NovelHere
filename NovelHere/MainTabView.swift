@@ -140,7 +140,7 @@ struct MainTabView: View {
                     if frame != nil, !handOff.followsDrag { handOff.sheetShown() }
                 },
                 reveal: playerReveal,
-                // Open in Reader slides the sheet away as the reader's page rises.
+                // Open in Reader slides the sheet away, then the reader's page rises.
                 onClose: { bookID in bookID == nil && closePlayerIntoMiniPlayer() })
                 // For the reader's page color (Open in Reader).
                 .environment(\.systemColorScheme, colorScheme)

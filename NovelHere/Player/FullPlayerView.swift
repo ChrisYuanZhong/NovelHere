@@ -658,8 +658,8 @@ struct FullPlayerView: View {
                     guard onClose?(book.bookID) != true else { return }
                     guard readerBookID == nil else { return }
                     readerBookID = book.bookID
-                    // The reader's page rises as the player goes (`ReaderRise`): the system's
-                    // own slide would keep it waiting.
+                    // The reader's page rises once the player has gone (`ReaderRise`): the
+                    // system's own slide would keep it waiting.
                     let page = model.themeInEffect(systemIsDark: systemColorScheme == .dark).palette.background
                     guard let rise = reveal?.slideAway(glass: travel < 1 ? motion.outline : nil, page: page.uiColor) else {
                         dismiss()
