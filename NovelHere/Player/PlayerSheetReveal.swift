@@ -227,14 +227,14 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     /// The presenter's glass is drawn as with no sheet over it while the sheet is hidden: under
     /// a modal sheet the system flattens all of it, the panel's too (no shadow, no highlights,
     /// its buttons gray), and a nonmodal one leaves it. A sheet nonmodal at some height already
-    /// (over the reader) stays as it is.
+    /// (over the reader) stays as it is. Nothing to do before iOS 26: no glass, and the player's
+    /// tallest height is not the system's large on an iPhone (`PlayerDetent.largeHeight`).
     private func liftPresenter() {
-        guard let sheet = controller?.presentationController as? UISheetPresentationController,
+        guard #available(iOS 26, *),
+              let sheet = controller?.presentationController as? UISheetPresentationController,
               sheet.largestUndimmedDetentIdentifier == nil
         else { return }
-        // The tallest offered (UIKit orders them by height): not everywhere the system's large
-        // (`PlayerDetent.largeHeight`).
-        sheet.largestUndimmedDetentIdentifier = sheet.detents.last?.identifier ?? .large
+        sheet.largestUndimmedDetentIdentifier = .large
         loweredSheet = sheet
     }
 

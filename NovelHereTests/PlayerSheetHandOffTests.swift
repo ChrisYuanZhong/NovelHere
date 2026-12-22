@@ -293,7 +293,12 @@ struct PlayerSheetHandOffTests {
         let reveal = PlayerSheetReveal()
         reveal.isPending = true
         reveal.sheetAdded(content)
-        #expect(sheet.largestUndimmedDetentIdentifier == undimmed ?? .large)
+        if #available(iOS 26, *) {
+            #expect(sheet.largestUndimmedDetentIdentifier == undimmed ?? .large)
+        } else {
+            // No glass to keep.
+            #expect(sheet.largestUndimmedDetentIdentifier == undimmed)
+        }
         reveal.show()
         #expect(sheet.largestUndimmedDetentIdentifier == undimmed)
         content.dismiss(animated: false)
