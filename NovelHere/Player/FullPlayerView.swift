@@ -1,3 +1,4 @@
+import CoreModel
 import Listening
 import ListeningCoordinator
 import OSLog
@@ -87,6 +88,7 @@ struct FullPlayerView: View {
     /// The book to show in the reader once this sheet is gone: the reader is a full-screen
     /// cover of the same root, which cannot come up while the sheet is still on screen.
     @State private var readerBookID: String?
+    @Environment(\.systemColorScheme) private var systemColorScheme
     @State private var showsPlayFirst = false
     /// How far the layout is from compact (0) to large (1): the sheet's travel between its
     /// heights, followed as a finger drags it and as it settles (`PlayerCollapse`,
@@ -292,7 +294,7 @@ struct FullPlayerView: View {
             onSheetFrame?(nil)
             guard let bookID = readerBookID else { return }
             readerBookID = nil
-            Task { await model.openReader(bookID: bookID, inPlace: true) }
+            Task { await model.openReaderFromPlayer(bookID: bookID) }
         }
     }
 
@@ -656,8 +658,14 @@ struct FullPlayerView: View {
                     guard onClose?(book.bookID) != true else { return }
                     guard readerBookID == nil else { return }
                     readerBookID = book.bookID
-                    // The system's own slide would keep the reader waiting (`slideAway`).
-                    if reveal?.slideAway(glass: travel < 1 ? motion.outline : nil) != true { dismiss() }
+                    // The reader's page rises as the player goes (`ReaderRise`): the system's
+                    // own slide would keep it waiting.
+                    let page = model.themeInEffect(systemIsDark: systemColorScheme == .dark).palette.background
+                    guard let rise = reveal?.slideAway(glass: travel < 1 ? motion.outline : nil, page: page.uiColor) else {
+                        dismiss()
+                        return
+                    }
+                    model.readerRise = rise
                 }
             }
         }

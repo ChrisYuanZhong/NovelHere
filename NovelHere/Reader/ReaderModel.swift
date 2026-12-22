@@ -609,6 +609,7 @@ final class ReaderModel {
         if phase == .opening {
             let milliseconds = (ContinuousClock.now - createdAt) / .milliseconds(1)
             Self.logger.info("First text on screen: \(milliseconds, format: .fixed(precision: 1)) ms after the reader opened")
+            app.readerRise?.textShown()
         }
         phase = .reading
         // With the displayed chapter's own map; a surface that holds none stands where it

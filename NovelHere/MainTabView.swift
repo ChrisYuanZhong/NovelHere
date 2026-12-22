@@ -124,6 +124,8 @@ struct MainTabView: View {
             // the reader, which keeps the cover: `ReaderRoute.id`) is a new reader, not the
             // old one's state with another id.
             ReaderView(bookID: route.bookID)
+                // Inside the identity: for a book replaced in place too.
+                .onAppear { model.readerRise?.readerCame() }
                 .id(route.bookID)
                 .environment(\.systemColorScheme, colorScheme)
                 .withAppEnvironment(model)
@@ -138,8 +140,10 @@ struct MainTabView: View {
                     if frame != nil, !handOff.followsDrag { handOff.sheetShown() }
                 },
                 reveal: playerReveal,
-                // Open in Reader slides the sheet away, then the reader comes up.
+                // Open in Reader slides the sheet away as the reader's page rises.
                 onClose: { bookID in bookID == nil && closePlayerIntoMiniPlayer() })
+                // For the reader's page color (Open in Reader).
+                .environment(\.systemColorScheme, colorScheme)
                 .withAppEnvironment(model)
         }
         .sheet(item: $model.onboarding) { screen in

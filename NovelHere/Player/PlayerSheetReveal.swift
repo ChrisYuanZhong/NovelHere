@@ -237,61 +237,36 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
 
     // MARK: Open in Reader
 
-    /// How long the sheet takes to leave the screen for the reader (`slideAway`): about what
-    /// the system's own slide shows of itself, and what its dismissal takes underneath.
-    private static let slideAwayDuration: TimeInterval = 0.34
-
-    /// The sheet leaves for the reader, which can't come up before the sheet's dismissal has
-    /// finished. The system's slide finishes only once its spring has settled, about a quarter
-    /// of a second after the sheet has left the screen, and even a dismissal with no animation
-    /// takes the system 0.3 s (both measured, iOS 27.0). So the two run at once: a picture of
-    /// the sheet slides off the screen, its dimming fading with it, over the sheet itself,
-    /// hidden and dismissed with no animation (`onSlidingAway`). With cross-fades preferred the
-    /// picture fades. False, with nothing done, while a transition of the sheet runs or it is
-    /// hidden: the system then dismisses it its own way.
+    /// The sheet leaves for the reader: a picture of it slides off the screen as a page in the
+    /// reader's color rises (`ReaderRise`), over the sheet itself, hidden and dismissed with no
+    /// animation (`onSlidingAway`). Nil, with nothing done, while a transition of the sheet
+    /// runs or it is hidden: the system then dismisses it its own way.
     ///
-    /// - Parameter glass: the sheet's outline where its glass shows (below the large height):
-    ///   a picture of the sheet alone has none, so the window is pictured there instead.
-    func slideAway(glass: SheetOutline?) -> Bool {
+    /// - Parameters:
+    ///   - glass: the sheet's outline where its glass shows (below the large height): a picture
+    ///     of the sheet alone has none, so the window is pictured there instead.
+    ///   - page: the reader's page color.
+    func slideAway(glass: SheetOutline?, page: UIColor) -> ReaderRise? {
         guard hidden.isEmpty, let onSlidingAway, let controller, controller.transitionCoordinator == nil,
               let sheet = controller.presentationController?.presentedView, let window = sheet.window,
               let frame = glass?.frame ?? drawnSheetFrame,
               let picture = glass == nil
                   ? sheet.snapshotView(afterScreenUpdates: false)
                   : window.resizableSnapshotView(from: frame, afterScreenUpdates: false, withCapInsets: .zero)
-        else { return false }
+        else { return nil }
         if let glass { picture.layer.mask = glass.mask }
-        // Takes the touches meanwhile.
-        let stage = UIView(frame: window.bounds)
-        stage.accessibilityElementsHidden = true
-        let shade = UIView(frame: stage.bounds)
-        if let dimming = restingDimming?.dimming {
-            shade.backgroundColor = UIColor(dimming.color).withAlphaComponent(dimming.opacity)
-        }
         picture.frame = frame
-        stage.addSubview(shade)
-        stage.addSubview(picture)
-        window.addSubview(stage)
+        let shade = restingDimming.map { UIColor($0.dimming.color).withAlphaComponent($0.dimming.opacity) }
+        let rise = ReaderRise()
+        rise.begin(in: window, picture: picture, shade: shade, page: page)
         isClosing = true
         hide()
-        let slide = UIViewPropertyAnimator(
-            duration: Self.slideAwayDuration, controlPoint1: CGPoint(x: 0.3, y: 0.1), controlPoint2: CGPoint(x: 0.7, y: 0.8)
-        ) {
-            shade.alpha = 0
-            if UIAccessibility.prefersCrossFadeTransitions {
-                picture.alpha = 0
-            } else {
-                picture.frame.origin.y = window.bounds.maxY
-            }
-        }
-        slide.addCompletion { _ in stage.removeFromSuperview() }
-        slide.startAnimation()
         Task {
             // The slide is on its way before the dismissal takes the main thread.
             await DisplayFrame.next()
             onSlidingAway()
         }
-        return true
+        return rise
     }
 
     // MARK: Swipe down

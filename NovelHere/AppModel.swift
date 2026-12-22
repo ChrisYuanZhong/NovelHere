@@ -147,6 +147,9 @@ final class AppModel {
     var reader: ReaderRoute? {
         didSet { launchedServices?.coordinator.setReaderBook(reader?.bookID) }
     }
+    /// The page rising for the reader as the player leaves, while it is on screen (Open in
+    /// Reader).
+    @ObservationIgnored weak var readerRise: ReaderRise?
     var isFullPlayerPresented = false
     /// Grows when a Home Screen action asks the reader to show its player (decision 78): the
     /// root's sheet cannot come up over the reader.

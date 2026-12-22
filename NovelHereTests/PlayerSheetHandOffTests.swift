@@ -1,5 +1,6 @@
 import CoreGraphics
 import Testing
+import UIKit
 @testable import NovelHere
 
 /// The hand-offs between the pull's panel and the player sheet (decision 82): every one ends,
@@ -348,7 +349,7 @@ struct PlayerSheetHandOffTests {
         presenter.isPresented = true
         let handOff = handOff(presenter)
         handOff.host.dismiss = { presenter.isPresented = false }
-        #expect(!handOff.reveal.slideAway(glass: nil))
+        #expect(handOff.reveal.slideAway(glass: nil, page: .white) == nil)
         #expect(presenter.isPresented)
         handOff.reveal.onSlidingAway?()
         #expect(!presenter.isPresented)
