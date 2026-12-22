@@ -14,8 +14,9 @@ public enum ThemeImageFailure: Error, Equatable, Sendable {
 }
 
 /// The reader's theme pictures under Application Support/Themes (PLAN 4.5 "custom ...
-/// image"). A picture is stored as a JPEG no larger than a screen needs (`maxPixels` on its
-/// longer side), under a name of its own, with its average color (`ThemeImage`).
+/// image"). A picture is stored as a JPEG no larger than the screen it was picked on needs
+/// (`importImage(from:maxPixels:)`), under a name of its own, with its average color
+/// (`ThemeImage`).
 ///
 /// What is kept (design-2 §4.3): every picture a user theme or the appearance names, and
 /// those `held` for a theme being made that is not saved yet. The others go at the next
@@ -23,9 +24,6 @@ public enum ThemeImageFailure: Error, Equatable, Sendable {
 /// the appearance. A picture taken for a theme the app was killed before saving is held by
 /// no one at the next launch, and goes then.
 struct ThemeImageStore: Sendable {
-    /// The longer side of the largest iPad screen, in pixels (the 13-inch iPad Pro (M4),
-    /// 2064 × 2752): no picture is kept larger than a page can show.
-    static let maxPixels = 2_752
     /// Pixels per side the average color is measured on.
     static let sampleSide = 16
 
@@ -42,16 +40,16 @@ struct ThemeImageStore: Sendable {
     }
 
     /// Decodes the file (under its security scope: it may come from Files), scales it down
-    /// to `maxPixels`, writes it as a JPEG and measures its average color. Off the main
-    /// actor: a photo takes a moment to decode.
+    /// until its longer side is at most `maxPixels` (nil keeps its size), writes it as a JPEG
+    /// and measures its average color. Off the main actor: a photo takes a moment to decode.
     @concurrent
-    func importImage(from source: URL) async throws(ThemeImageFailure) -> ThemeImage {
+    func importImage(from source: URL, maxPixels: Int?) async throws(ThemeImageFailure) -> ThemeImage {
         let isScoped = source.startAccessingSecurityScopedResource()
         defer { if isScoped { source.stopAccessingSecurityScopedResource() } }
         // Mapped, not copied: ImageIO reads only what the downsampled decode needs of a
         // large photo, and it is decoded before the scope ends.
         guard let data = try? Data(contentsOf: source, options: .mappedIfSafe) else { throw .unreadableFile }
-        guard let image = Self.decode(data) else { throw .notAnImage }
+        guard let image = Self.decode(data, maxPixels: maxPixels) else { throw .notAnImage }
         let fileName = "\(UUID().uuidString).jpg"
         let destination = root.appendingPathComponent(fileName)
         do {
@@ -80,16 +78,16 @@ struct ThemeImageStore: Sendable {
 
     // MARK: - Pictures
 
-    private static func decode(_ data: Data) -> CGImage? {
+    private static func decode(_ data: Data, maxPixels: Int?) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else {
             return nil
         }
-        let options: [CFString: Any] = [
+        var options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
         ]
+        if let maxPixels { options[kCGImageSourceThumbnailMaxPixelSize] = maxPixels }
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 

@@ -22,6 +22,34 @@ import TTSPlanning
         #expect(try database.books.chapters(bookID: "other").isEmpty)
     }
 
+    /// The reads that leave out the JSON columns say what the whole rows say, and do not
+    /// touch those columns: they answer when the JSON cannot be read.
+    @Test func theLightReadsAgreeWithTheRowsAndSkipTheirJSON() throws {
+        let (database, _) = try makeDatabase()
+        for (id, age, version) in [("old", -200.0, 0), ("new", 0.0, 0), ("middle", -100.0, 1)] {
+            var sample = Sample.book(id: id, importedAt: Sample.now.addingTimeInterval(age))
+            sample.book.styleVersion = version
+            try database.books.insert(sample.book, chapters: sample.chapters)
+        }
+        let chapters = try database.books.chapters(bookID: "new")
+        try database.core.write { db in
+            try db.execute(sql: "UPDATE chapter SET styleRuns = '?', attachments = '?'; UPDATE book SET toc = '?'")
+        }
+        #expect(throws: StorageError.corruptRow) { try database.books.chapters(bookID: "new") }
+
+        #expect(try database.books.chapterSummaries(bookID: "new") == chapters.map {
+            ChapterSummary(
+                index: $0.index, title: $0.title, utf16Length: $0.utf16Length, textHash: $0.textHash,
+                isFrontMatter: $0.isFrontMatter)
+        })
+        #expect(try database.books.chapterSummaries(bookID: "other").isEmpty)
+        #expect(try database.books.chapterTextHash(bookID: "new", index: 1) == chapters[1].textHash)
+        #expect(try database.books.chapterTextHash(bookID: "new", index: 3) == nil)
+        #expect(try database.books.bookIDs() == ["old", "new", "middle"])
+        #expect(try database.books.bookIDs(styledBefore: 1) == ["new", "old"])
+        #expect(try database.books.bookIDs(styledBefore: 0).isEmpty)
+    }
+
     @Test func aStoredChapterStillFindsItsTextInTheTextFile() throws {
         let (database, _) = try makeDatabase()
         let sample = Sample.book()

@@ -108,6 +108,18 @@ public struct BookRepository: BookCatalog {
         try core.read(Self.fetchBooks)
     }
 
+    public func bookIDs() throws(StorageError) -> Set<String> {
+        try core.read { try String.fetchSet($0, sql: "SELECT id FROM book") }
+    }
+
+    public func bookIDs(styledBefore version: Int) throws(StorageError) -> [String] {
+        try core.read { db in
+            try String.fetchAll(
+                db, sql: "SELECT id FROM book WHERE styleVersion < ? ORDER BY importedAt DESC, rowid DESC",
+                arguments: [version])
+        }
+    }
+
     public func chapter(bookID: String, index: Int) throws(StorageError) -> ChapterRecord? {
         try core.read { db in
             try Row.fetchOne(
@@ -118,6 +130,32 @@ public struct BookRepository: BookCatalog {
 
     public func chapters(bookID: String) throws(StorageError) -> [ChapterRecord] {
         try core.read { try Self.fetchChapters($0, bookID: bookID) }
+    }
+
+    public func chapterSummaries(bookID: String) throws(StorageError) -> [ChapterSummary] {
+        try core.read { db in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT chapterIndex, title, utf16Length, textHash, isFrontMatter FROM chapter
+                    WHERE bookID = ? ORDER BY chapterIndex
+                    """,
+                arguments: [bookID]
+            ).map { row in
+                ChapterSummary(
+                    index: row["chapterIndex"], title: row["title"], utf16Length: row["utf16Length"],
+                    textHash: row["textHash"], isFrontMatter: row["isFrontMatter"])
+            }
+        }
+    }
+
+    /// One chapter's `ChapterRecord.textHash`, which every position is stored with; nil when
+    /// the book or the chapter is gone.
+    public func chapterTextHash(bookID: String, index: Int) throws(StorageError) -> String? {
+        try core.read { db in
+            try String.fetchOne(
+                db, sql: "SELECT textHash FROM chapter WHERE bookID = ? AND chapterIndex = ?", arguments: [bookID, index])
+        }
     }
 
     /// Removes the book row; its chapters, positions, bookmarks, audio-piece rows, downloads
@@ -134,6 +172,19 @@ public struct BookRepository: BookCatalog {
     /// The library, most recently imported first: now and after every change to it.
     public func observeBooks() -> AsyncStream<[BookRecord]> {
         core.observe(Self.fetchBooks)
+    }
+
+    /// Every book's `importedAt` by book id: now and after every import, re-import and
+    /// delete. Reads no other column, so a restyle yields nothing.
+    public func observeImportDates() -> AsyncStream<[String: Date]> {
+        core.observe { db in
+            var dates: [String: Date] = [:]
+            let rows = try Row.fetchCursor(db, sql: "SELECT id, importedAt FROM book")
+            while let row = try rows.next() {
+                dates[row["id"]] = Date(stored: row["importedAt"])
+            }
+            return dates
+        }
     }
 
     /// One book's chapters in index order: now and after every change (a re-import).

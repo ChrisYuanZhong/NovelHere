@@ -148,6 +148,25 @@ public struct ChapterRecord: Sendable, Equatable, Codable {
     }
 }
 
+/// A chapter as a book's outline lists it: a `ChapterRecord` without its style runs and
+/// attachments, whose JSON costs most of reading a chapter row, nor where its text is.
+public struct ChapterSummary: Sendable, Equatable {
+    public var index: Int
+    public var title: String
+    public var utf16Length: Int
+    /// `ChapterRecord.textHash`.
+    public var textHash: String
+    public var isFrontMatter: Bool
+
+    public init(index: Int, title: String, utf16Length: Int, textHash: String, isFrontMatter: Bool) {
+        self.index = index
+        self.title = title
+        self.utf16Length = utf16Length
+        self.textHash = textHash
+        self.isFrontMatter = isFrontMatter
+    }
+}
+
 /// New style runs for one stored chapter (`BookCatalog.restyle`, decision 70).
 public struct ChapterRestyle: Sendable, Equatable {
     public var index: Int
@@ -210,9 +229,16 @@ public protocol BookCatalog: Sendable {
     func book(id: String) throws -> BookRecord?
     /// Every book, most recently imported first.
     func books() throws -> [BookRecord]
+    /// The id of every book, without reading the rows' tables of contents.
+    func bookIDs() throws -> Set<String>
+    /// The ids of the books whose `styleVersion` is older than `version`, most recently
+    /// imported first.
+    func bookIDs(styledBefore version: Int) throws -> [String]
     func chapter(bookID: String, index: Int) throws -> ChapterRecord?
     /// In index order.
     func chapters(bookID: String) throws -> [ChapterRecord]
+    /// In index order, without reading style runs and attachments.
+    func chapterSummaries(bookID: String) throws -> [ChapterSummary]
     /// Deleting a book that does not exist is not an error.
     func deleteBook(id: String) throws
 }

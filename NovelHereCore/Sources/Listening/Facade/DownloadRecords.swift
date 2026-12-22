@@ -55,7 +55,8 @@ enum DownloadRecords {
     struct Book: Sendable {
         var title = ""
         var language: String?
-        /// Each chapter's title, and the hash of its text, by index.
+        /// The title, and the hash of the text, of each chapter a download starts or ends in,
+        /// by index.
         var chapterTitles: [Int: String] = [:]
         var chapterHashes: [Int: String] = [:]
         /// The book's stored pieces of every fingerprint its downloads use.
@@ -131,21 +132,28 @@ extension NovelHereServices {
         let current = downloadRecordsCurrent()
         var books: [String: DownloadRecords.Book] = [:]
         for bookID in Set(stored.map(\.bookID)) {
-            books[bookID] = await recordBook(bookID, fingerprints: Set(
-                stored.filter { $0.bookID == bookID }.flatMap { $0.voices.map(\.fingerprint) }))
+            let rows = stored.filter { $0.bookID == bookID }
+            books[bookID] = await recordBook(
+                bookID, chapters: Set(rows.flatMap { [$0.start.chapterIndex, $0.end.chapterIndex] }),
+                fingerprints: Set(rows.flatMap { $0.voices.map(\.fingerprint) }))
         }
         let candidates = stored.map { continueCandidate(for: $0, language: books[$0.bookID]?.language, current: current) }
         return await Self.records(stored, books: books, candidates: candidates, machine: machine, current: current)
     }
 
-    private func recordBook(_ bookID: String, fingerprints: Set<VoiceFingerprint>) async -> DownloadRecords.Book {
+    /// Only the chapters the records name are looked up: this runs on the main actor after
+    /// every stored piece, and a web novel has thousands.
+    private func recordBook(
+        _ bookID: String, chapters: Set<Int>, fingerprints: Set<VoiceFingerprint>
+    ) async -> DownloadRecords.Book {
         var book = DownloadRecords.Book()
         if let outline = try? await library.outline(bookID: bookID) {
             book.title = outline.metadata.title
             book.language = outline.metadata.language
-            for chapter in outline.chapters where book.chapterTitles[chapter.index] == nil {
-                book.chapterTitles[chapter.index] = chapter.title
-                book.chapterHashes[chapter.index] = chapter.textHash
+            // `BookOutline.chapters` holds chapter n at n.
+            for index in chapters where outline.chapters.indices.contains(index) {
+                book.chapterTitles[index] = outline.chapters[index].title
+                book.chapterHashes[index] = outline.chapters[index].textHash
             }
         }
         book.pieces = (try? await audioStore.storedPieces(bookID: bookID, fingerprints: fingerprints)) ?? []

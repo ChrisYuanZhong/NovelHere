@@ -152,18 +152,20 @@ extension AudioStore {
     private func removeOrphans(in directory: String, keeping kept: Set<String>, sweep: inout Sweep) {
         for entry in files.entries(of: path(directory)) {
             let name = directory.isEmpty ? entry : directory + "/" + entry
+            // Nearly every file at a launch, each examined already (`reconcile`).
+            guard !kept.contains(name) else { continue }
             switch files.status(of: path(name)) {
             case .directory:
                 removeOrphans(in: name, keeping: kept, sweep: &sweep)
                 files.removeIfEmpty(path(name))
-            case .file(let size) where !kept.contains(name):
+            case .file(let size):
                 guard (try? files.unlink(path(name))) != nil else { continue }
                 sweep.files += 1
                 sweep.bytes += Int64(size)
             case .other:
                 guard (try? files.unlink(path(name))) != nil else { continue }
                 sweep.files += 1
-            case .file, .missing, .unknown:
+            case .missing, .unknown:
                 break
             }
         }

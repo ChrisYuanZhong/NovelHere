@@ -17,15 +17,15 @@ extension NovelHereServices {
     /// Opening another book (its first settle saves the reading position) or playing
     /// another (its first sentence saves the listening position) moves it first and yields.
     public func latestActivity() -> AsyncStream<[String: Date]> {
-        let books = storage.lasting { [books = database.books] in books.observeBooks() }
+        let importDates = storage.lasting { [books = database.books] in books.observeImportDates() }
         let positions = positionRows.subscribe()
         return CombinedStream.make(
             LatestActivityFold(),
             sources: [
                 { update in
-                    for await rows in books {
+                    for await dates in importDates {
                         update {
-                            $0.books = rows
+                            $0.importDates = dates
                             $0.refresh()
                         }
                     }
@@ -48,7 +48,8 @@ extension NovelHereServices {
 
 /// The rows `latestActivity()` has received, and the dates it shows.
 struct LatestActivityFold: Sendable {
-    var books: [BookRecord]?
+    /// Each book's `importedAt` by book id: every book on the shelf.
+    var importDates: [String: Date]?
     var reading: [SavedPosition]?
     var listening: [SavedPosition]?
     /// What the stream yields; nil until every source has delivered.
@@ -59,8 +60,8 @@ struct LatestActivityFold: Sendable {
     /// Takes the dates the rows give now when they order the books otherwise than `shown`
     /// does, or are of other books; else keeps `shown`, so an equal output is not yielded.
     mutating func refresh() {
-        guard let books, let reading, let listening else { return }
-        let fresh = Self.latest(books: books, reading: reading, listening: listening)
+        guard let importDates, let reading, let listening else { return }
+        let fresh = Self.latest(importDates: importDates, reading: reading, listening: listening)
         let order = Self.order(fresh)
         if shown != nil, order == shownOrder { return }
         shown = fresh
@@ -68,9 +69,11 @@ struct LatestActivityFold: Sendable {
     }
 
     /// The latest of each book's import and its positions' saves. A position of a book that
-    /// is not in `books` (deleted meanwhile) is left out.
-    static func latest(books: [BookRecord], reading: [SavedPosition], listening: [SavedPosition]) -> [String: Date] {
-        var dates = Dictionary(books.map { ($0.id, $0.importedAt) }, uniquingKeysWith: max)
+    /// is not in `importDates` (deleted meanwhile) is left out.
+    static func latest(
+        importDates: [String: Date], reading: [SavedPosition], listening: [SavedPosition]
+    ) -> [String: Date] {
+        var dates = importDates
         for position in reading + listening {
             guard let date = dates[position.bookID], position.updatedAt > date else { continue }
             dates[position.bookID] = position.updatedAt

@@ -238,6 +238,16 @@ final class TestCatalog: BookCatalog {
         return try base.books()
     }
 
+    func bookIDs() throws -> Set<String> {
+        try check(.read)
+        return try base.bookIDs()
+    }
+
+    func bookIDs(styledBefore version: Int) throws -> [String] {
+        try check(.read)
+        return try base.bookIDs(styledBefore: version)
+    }
+
     func chapter(bookID: String, index: Int) throws -> ChapterRecord? {
         try check(.read)
         return try base.chapter(bookID: bookID, index: index)
@@ -247,6 +257,11 @@ final class TestCatalog: BookCatalog {
         state.withLock { $0.onChapters }?(bookID)
         try check(.read)
         return try base.chapters(bookID: bookID)
+    }
+
+    func chapterSummaries(bookID: String) throws -> [ChapterSummary] {
+        try check(.read)
+        return try base.chapterSummaries(bookID: bookID)
     }
 
     func deleteBook(id: String) throws {

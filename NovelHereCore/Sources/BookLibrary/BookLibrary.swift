@@ -217,7 +217,7 @@ public actor BookLibrary: BookTextSource {
     public func removeOrphanedDirectories() -> Int {
         let bookIDs: Set<String>
         do {
-            bookIDs = Set(try catalog.books().map(\.id))
+            bookIDs = try catalog.bookIDs()
         } catch {
             return 0
         }
@@ -425,10 +425,10 @@ public actor BookLibrary: BookTextSource {
     public func outline(bookID: String) async throws(BookTextError) -> BookOutline {
         if let kept = outlines.value(for: bookID) { return kept }
         let book: BookRecord?
-        let chapters: [ChapterRecord]
+        let chapters: [ChapterSummary]
         do {
             book = try catalog.book(id: bookID)
-            chapters = book == nil ? [] : try catalog.chapters(bookID: bookID)
+            chapters = book == nil ? [] : try catalog.chapterSummaries(bookID: bookID)
         } catch {
             throw .storage
         }

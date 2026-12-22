@@ -29,6 +29,25 @@ import TTSPlanning
     }
 
     @Test(arguments: Backing.allCases)
+    func theImportDatesAreObserved(_ backing: Backing) async throws {
+        try await withDatabase(backing) { database, _ in
+            let observed = Observed(database.books.observeImportDates())
+            #expect(await observed.settles { $0.isEmpty })
+
+            var sample = Sample.book(id: "book-1", importedAt: Sample.now)
+            try database.books.insert(sample.book, chapters: sample.chapters)
+            #expect(await observed.settles { $0 == ["book-1": Sample.now] })
+
+            sample.book.importedAt = Sample.now.addingTimeInterval(1)
+            try database.books.replaceContents(of: sample.book, chapters: sample.chapters)
+            #expect(await observed.settles { $0 == ["book-1": Sample.now.addingTimeInterval(1)] })
+
+            try database.books.deleteBook(id: "book-1")
+            #expect(await observed.settles { $0.isEmpty })
+        }
+    }
+
+    @Test(arguments: Backing.allCases)
     func aBooksChaptersAreObserved(_ backing: Backing) async throws {
         try await withDatabase(backing) { database, _ in
             let observed = Observed(database.books.observeChapters(bookID: "book-1"))

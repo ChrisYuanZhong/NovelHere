@@ -68,7 +68,7 @@ public struct ChapterOutline: Sendable, Equatable {
         self.isFrontMatter = isFrontMatter
     }
 
-    public init(_ record: ChapterRecord) {
+    public init(_ record: ChapterSummary) {
         self.init(
             index: record.index, title: record.title, utf16Length: record.utf16Length, textHash: record.textHash,
             isFrontMatter: record.isFrontMatter)
@@ -93,7 +93,7 @@ public struct BookOutline: Sendable, Equatable {
         self.chapters = chapters
     }
 
-    public init(_ book: BookRecord, chapters: [ChapterRecord]) {
+    public init(_ book: BookRecord, chapters: [ChapterSummary]) {
         self.init(
             bookID: book.id, metadata: book.metadata, format: book.format, toc: book.toc,
             chapters: chapters.sorted { $0.index < $1.index }.map(ChapterOutline.init))

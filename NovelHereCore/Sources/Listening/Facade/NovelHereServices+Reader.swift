@@ -39,13 +39,14 @@ extension NovelHereServices {
         return true
     }
 
-    /// Copies a picture into Application Support/Themes for a theme's page (scaled to what
-    /// a screen shows, with its average color). The picture is held, so no cleanup removes
-    /// it, until a theme or the appearance that names it is saved (`saveUserTheme`,
+    /// Copies a picture into Application Support/Themes for a theme's page (scaled down
+    /// until its longer side is at most `maxPixels`, the longer side of the screen the app
+    /// is on; nil keeps its size), with its average color. The picture is held, so no cleanup
+    /// removes it, until a theme or the appearance that names it is saved (`saveUserTheme`,
     /// `setReaderAppearance`) or it is let go (`releaseThemeImage`, a discarded draft). A
     /// picture still held when the app ends goes at the next launch.
-    public func importThemeImage(from url: URL) async throws(ThemeImageFailure) -> ThemeImage {
-        try await themeImages.importImage(from: url)
+    public func importThemeImage(from url: URL, maxPixels: Int?) async throws(ThemeImageFailure) -> ThemeImage {
+        try await themeImages.importImage(from: url, maxPixels: maxPixels)
     }
 
     /// The file of a theme picture, for the reader to draw; nil when it is gone.

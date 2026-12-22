@@ -25,17 +25,7 @@ extension NovelHereServices {
             debugEnvironmentAdjustment?(&environment)
         #endif
         let layout = ApplicationSupportLayout(environment.applicationSupport)
-        let database: StorageDatabase
-        do {
-            database = try StorageDatabase(fileURL: layout.database, dateSource: environment.dates)
-        } catch {
-            throw .database(error)
-        }
-        do {
-            try FileManager.default.createDirectory(at: layout.books, withIntermediateDirectories: true)
-        } catch {
-            throw .fileSystem(code: (error as NSError).code)
-        }
+        let database = try await openDatabase(layout, dates: environment.dates)
         let audioStore = AudioStore(
             root: layout.audio, index: database.audioPieces, diagnostics: database.diagnostics, dates: environment.dates)
         let reconciliation: Reconciliation
@@ -60,7 +50,7 @@ extension NovelHereServices {
         } catch {
             throw .database(error)
         }
-        removeOrphanedSecrets(keeping: configs, secrets: environment.secrets)
+        await removeOrphanedSecrets(keeping: configs, secrets: environment.secrets)
         configs = await matchingStoredKeys(configs, secrets: environment.secrets, repository: database.cloudConfigs)
         let resumePositions = Self.resumePositions(recent)
         // Downloads (design-3 §5.5): "active" means running in this process, so every active
@@ -125,6 +115,27 @@ extension NovelHereServices {
         let rowChanges = services.storage.lasting { [downloads = database.downloads] in downloads.observe() }
         await services.downloadRunner.start(keepAlive: coordinator.keepAliveChanges(), rowChanges: rowChanges)
         return services
+    }
+
+    /// Opens the database and makes the directory of the books. Off the main actor: opening
+    /// can wait for another connection's lock (`StorageDatabase`), and an update of the app
+    /// may have migrations to run.
+    @concurrent
+    private nonisolated static func openDatabase(
+        _ layout: ApplicationSupportLayout, dates: any DateSource
+    ) async throws(LaunchError) -> StorageDatabase {
+        let database: StorageDatabase
+        do {
+            database = try StorageDatabase(fileURL: layout.database, dateSource: dates)
+        } catch {
+            throw .database(error)
+        }
+        do {
+            try FileManager.default.createDirectory(at: layout.books, withIntermediateDirectories: true)
+        } catch {
+            throw .fileSystem(code: (error as NSError).code)
+        }
+        return database
     }
 
     #if DEBUG

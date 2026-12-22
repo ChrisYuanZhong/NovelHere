@@ -18,8 +18,8 @@ struct StorageReadingPositions: ReadingPositionStore {
     /// A book or chapter that is gone (deleted while the write waited) is not an error:
     /// nothing is left to resume.
     func save(_ position: TextPosition, bookID: String) async throws(StorageError) {
-        guard let chapter = try books.chapter(bookID: bookID, index: position.chapterIndex) else { return }
-        try await positions.save(position, kind: .reading, bookID: bookID, chapterTextHash: chapter.textHash)
+        guard let textHash = try books.chapterTextHash(bookID: bookID, index: position.chapterIndex) else { return }
+        try await positions.save(position, kind: .reading, bookID: bookID, chapterTextHash: textHash)
     }
 }
 

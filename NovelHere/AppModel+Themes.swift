@@ -1,6 +1,7 @@
 import CoreModel
 import Foundation
 import Listening
+import UIKit
 
 /// A theme being made from a built-in (design-2 §4.4): edited in the appearance sheet,
 /// shown on the page, and saved only once it is named. Its picture, if it has one, was
@@ -215,6 +216,18 @@ extension AppModel {
     private func release(_ picture: ThemeImage) {
         let services = services
         themeWrites.enqueue { await services.releaseThemeImage(picture) }
+    }
+}
+
+extension NovelHereServices {
+    /// Takes in a picture for a theme's page, no larger than the screen the app is on shows:
+    /// the package has no screen to ask. `nativeBounds` is the panel's own pixels, whatever
+    /// the orientation and Display Zoom. With no scene connected the picture keeps its size.
+    func importThemeImage(from url: URL) async throws(ThemeImageFailure) -> ThemeImage {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        let pixels = scene.map { $0.screen.nativeBounds.size }
+        return try await importThemeImage(from: url, maxPixels: pixels.map { Int(max($0.width, $0.height)) })
     }
 }
 

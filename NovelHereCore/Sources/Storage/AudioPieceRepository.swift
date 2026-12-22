@@ -126,14 +126,15 @@ public struct AudioPieceRepository: AudioPieceIndex {
     /// The summaries of the rows that match `condition` (every row for nil), in the
     /// index's order.
     private static func summaries(_ db: Database, where condition: String?, _ values: [DatabaseValue]) throws -> [PieceSummary] {
-        try Row.fetchAll(
+        // From a cursor: every piece of the store may be asked for, and is not held twice.
+        try Array(Row.fetchCursor(
             db,
             sql: """
                 SELECT \(PieceColumns.summaryList) FROM audioPiece\(condition.map { " WHERE \($0)" } ?? "") \
                 ORDER BY \(PieceColumns.order)
                 """,
             arguments: StatementArguments(values)
-        ).map(PieceColumns.summary)
+        ).map(PieceColumns.summary))
     }
 
     /// Runs one statement per id, all in one transaction.

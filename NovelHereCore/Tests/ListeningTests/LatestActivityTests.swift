@@ -14,27 +14,21 @@ import Testing
 
     static func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seconds) }
 
-    static func book(_ id: String, importedAt seconds: TimeInterval) -> BookRecord {
-        BookRecord(
-            id: id, metadata: BookMetadata(title: id), format: .txt, sourceFileName: "source.txt", toc: [],
-            chapterCount: 1, importedAt: at(seconds))
-    }
-
     static func position(_ id: String, _ kind: PositionKind, at seconds: TimeInterval) -> SavedPosition {
         SavedPosition(bookID: id, kind: kind, position: TextPosition(chapterIndex: 0), chapterTextHash: "h", updatedAt: at(seconds))
     }
 
-    static let books = [book("a", importedAt: 0), book("b", importedAt: 10), book("c", importedAt: 20)]
+    static let importDates = ["a": at(0), "b": at(10), "c": at(20)]
 
     @Test func aBookNeverOpenedDatesFromItsImport() {
-        let dates = LatestActivityFold.latest(books: Self.books, reading: [], listening: [])
+        let dates = LatestActivityFold.latest(importDates: Self.importDates, reading: [], listening: [])
         #expect(dates == ["a": Self.at(0), "b": Self.at(10), "c": Self.at(20)])
         #expect(LatestActivityFold.order(dates) == ["c", "b", "a"])
     }
 
     @Test func theLatestOfImportReadingAndListeningWins() {
         let dates = LatestActivityFold.latest(
-            books: Self.books,
+            importDates: Self.importDates,
             reading: [Self.position("a", .reading, at: 30), Self.position("b", .reading, at: 40)],
             listening: [Self.position("a", .listening, at: 35), Self.position("b", .listening, at: 5)])
         #expect(dates == ["a": Self.at(35), "b": Self.at(40), "c": Self.at(20)])
@@ -44,7 +38,7 @@ import Testing
     /// A position whose book is not on the shelf (deleted meanwhile) is left out.
     @Test func positionsOfBooksNotOnTheShelfAreLeftOut() {
         let dates = LatestActivityFold.latest(
-            books: [Self.books[0]], reading: [Self.position("gone", .reading, at: 50)],
+            importDates: ["a": Self.at(0)], reading: [Self.position("gone", .reading, at: 50)],
             listening: [Self.position("gone", .listening, at: 60)])
         #expect(dates == ["a": Self.at(0)])
     }
@@ -56,7 +50,7 @@ import Testing
 
     @Test func nothingIsShownUntilEverySourceHasDelivered() {
         var fold = LatestActivityFold()
-        fold.books = Self.books
+        fold.importDates = Self.importDates
         fold.refresh()
         fold.reading = []
         fold.refresh()
@@ -70,7 +64,7 @@ import Testing
     /// reading position at every page: what is shown stays as long as the order does.
     @Test func whatIsShownStaysWhileTheOrderDoes() {
         var fold = LatestActivityFold()
-        fold.books = Self.books
+        fold.importDates = Self.importDates
         fold.reading = []
         fold.listening = []
         fold.refresh()
@@ -88,7 +82,7 @@ import Testing
 
     @Test func anotherBookComingFirstIsShown() throws {
         var fold = LatestActivityFold()
-        fold.books = Self.books
+        fold.importDates = Self.importDates
         fold.reading = []
         fold.listening = [Self.position("c", .listening, at: 50)]
         fold.refresh()
@@ -101,7 +95,7 @@ import Testing
 
     @Test func aBookAddedOrRemovedIsShown() throws {
         var fold = LatestActivityFold()
-        fold.books = Self.books
+        fold.importDates = Self.importDates
         fold.reading = [Self.position("c", .reading, at: 40)]
         fold.listening = []
         fold.refresh()
@@ -109,10 +103,10 @@ import Testing
         fold.refresh()
         #expect(fold.shown?["c"] == Self.at(40))
         // Added last in the order: the dates are fresh.
-        fold.books = Self.books + [Self.book("0", importedAt: -5)]
+        fold.importDates = Self.importDates.merging(["0": Self.at(-5)]) { $1 }
         fold.refresh()
         #expect(fold.shown == ["0": Self.at(-5), "a": Self.at(0), "b": Self.at(10), "c": Self.at(45)])
-        fold.books = Array(Self.books.dropFirst())
+        fold.importDates = Self.importDates.filter { $0.key != "a" }
         fold.refresh()
         #expect(fold.shown == ["b": Self.at(10), "c": Self.at(45)])
     }

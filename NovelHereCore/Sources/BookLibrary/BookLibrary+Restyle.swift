@@ -78,24 +78,23 @@ extension BookLibrary {
         preferring preferred: [String] = [], diagnostics: any DiagnosticsSink
     ) async -> RestyleSummary {
         var summary = RestyleSummary()
-        let books: [BookRecord]
+        let listed: [String]
         do {
-            books = try catalog.books()
+            listed = try catalog.bookIDs(styledBefore: Self.currentStyleVersion)
         } catch {
             diagnostics.record(.storage(StorageDiagnostic(.readFailed)))
             return summary
         }
         let rank = Dictionary(preferred.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-        let stale = books.enumerated()
-            .filter { $0.element.styleVersion < Self.currentStyleVersion }
-            .sorted { (rank[$0.element.id] ?? Int.max, $0.offset) < (rank[$1.element.id] ?? Int.max, $1.offset) }
+        let stale = listed.enumerated()
+            .sorted { (rank[$0.element] ?? Int.max, $0.offset) < (rank[$1.element] ?? Int.max, $1.offset) }
             .map(\.element)
-        for listed in stale {
+        for bookID in stale {
             guard !Task.isCancelled else {
                 summary.wasCanceled = true
                 break
             }
-            switch await restyle(listed) {
+            switch await restyle(bookID: bookID) {
             case .restyled(let chapters, let kept):
                 summary.books += 1
                 summary.chapters += chapters
@@ -126,12 +125,13 @@ extension BookLibrary {
         case canceled
     }
 
-    /// Restyles one book, its row read again first: the list was read when the run began.
+    /// Restyles one book, if its row still has an older version: the list was read when the
+    /// run began.
     @concurrent
-    nonisolated func restyle(_ listed: BookRecord) async -> BookRestyle {
+    nonisolated func restyle(bookID: String) async -> BookRestyle {
         let book: BookRecord
         do {
-            guard let current = try catalog.book(id: listed.id), current.styleVersion < Self.currentStyleVersion else {
+            guard let current = try catalog.book(id: bookID), current.styleVersion < Self.currentStyleVersion else {
                 return .superseded
             }
             book = current

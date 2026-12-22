@@ -35,7 +35,7 @@ import Testing
         #expect(await again.next(isolation: #isolation) == mine)
     }
 
-    /// A picture is copied, scaled to a screen, measured; it is kept while it is held (not
+    /// A picture is copied, scaled to the size asked for, measured; it is kept while it is held (not
     /// saved yet) or named, and goes at the next cleanup once neither.
     @Test func aThemePictureIsKeptWhileTheAppearanceNamesIt() async throws {
         let rig = ServicesRig()
@@ -44,15 +44,15 @@ import Testing
         let dark = try Self.picture(red: 20, green: 40, blue: 60, side: 3_000)
         let light = try Self.picture(red: 250, green: 240, blue: 200, side: 40)
 
-        let first = try await rig.services.importThemeImage(from: dark)
+        let first = try await rig.services.importThemeImage(from: dark, maxPixels: 1_200)
         #expect(abs(first.averageColor.red - 20.0 / 255) < 0.02)
         #expect(abs(first.averageColor.blue - 60.0 / 255) < 0.02)
         #expect(Self.pictureTheme(first).palette.isDark)
         let firstFile = try #require(rig.services.themeImageURL(first))
-        #expect(Self.pixelSize(of: firstFile) == ThemeImageStore.maxPixels)
+        #expect(Self.pixelSize(of: firstFile) == 1_200)
         await rig.services.setReaderAppearance(ReaderAppearance(theme: Self.pictureTheme(first)))
 
-        let second = try await rig.services.importThemeImage(from: light)
+        let second = try await rig.services.importThemeImage(from: light, maxPixels: 1_200)
         #expect(!Self.pictureTheme(second).palette.isDark)
         // Not saved yet: both are there.
         #expect(rig.themeFiles().count == 2)
@@ -143,10 +143,10 @@ import Testing
         let rig = ServicesRig()
         defer { rig.removeFiles() }
         try await rig.launch()
-        let listed = try await rig.services.importThemeImage(from: try Self.picture(red: 10, green: 10, blue: 10, side: 20))
-        let shown = try await rig.services.importThemeImage(from: try Self.picture(red: 90, green: 10, blue: 10, side: 20))
-        let draft = try await rig.services.importThemeImage(from: try Self.picture(red: 10, green: 90, blue: 10, side: 20))
-        let killed = try await rig.services.importThemeImage(from: try Self.picture(red: 10, green: 10, blue: 90, side: 20))
+        let listed = try await rig.services.importThemeImage(from: try Self.picture(red: 10, green: 10, blue: 10, side: 20), maxPixels: 1_200)
+        let shown = try await rig.services.importThemeImage(from: try Self.picture(red: 90, green: 10, blue: 10, side: 20), maxPixels: 1_200)
+        let draft = try await rig.services.importThemeImage(from: try Self.picture(red: 10, green: 90, blue: 10, side: 20), maxPixels: 1_200)
+        let killed = try await rig.services.importThemeImage(from: try Self.picture(red: 10, green: 10, blue: 90, side: 20), maxPixels: 1_200)
         let inList = UserTheme(name: "Listed", page: .image(listed), basedOn: .dark)
         await rig.services.saveUserTheme(inList)
         let shownTheme = UserTheme(name: nil, page: .image(shown))
@@ -195,9 +195,9 @@ import Testing
         let text = FileManager.default.temporaryDirectory.appendingPathComponent("nh-not-a-picture-\(UUID().uuidString).jpg")
         try Data("不是图片".utf8).write(to: text)
         defer { try? FileManager.default.removeItem(at: text) }
-        await #expect(throws: ThemeImageFailure.notAnImage) { try await rig.services.importThemeImage(from: text) }
+        await #expect(throws: ThemeImageFailure.notAnImage) { try await rig.services.importThemeImage(from: text, maxPixels: 1_200) }
         await #expect(throws: ThemeImageFailure.unreadableFile) {
-            try await rig.services.importThemeImage(from: text.appendingPathExtension("gone"))
+            try await rig.services.importThemeImage(from: text.appendingPathExtension("gone"), maxPixels: 1_200)
         }
         #expect(rig.themeFiles().isEmpty)
     }

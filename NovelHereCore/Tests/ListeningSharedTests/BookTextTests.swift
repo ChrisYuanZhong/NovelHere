@@ -345,9 +345,8 @@ import TTSPlanning
             id: "b", metadata: BookMetadata(title: "t"), format: .txt, sourceFileName: "source.txt", toc: [],
             chapterCount: 2, importedAt: Date(timeIntervalSince1970: 0))
         let chapters = [
-            ChapterRecord(bookID: "b", index: 1, title: "二", textByteRange: 3..<6, utf16Length: 1, textHash: "y"),
-            ChapterRecord(
-                bookID: "b", index: 0, title: "一", textByteRange: 0..<3, utf16Length: 1, textHash: "x", isFrontMatter: true),
+            ChapterSummary(index: 1, title: "二", utf16Length: 1, textHash: "y", isFrontMatter: false),
+            ChapterSummary(index: 0, title: "一", utf16Length: 1, textHash: "x", isFrontMatter: true),
         ]
         let outline = BookOutline(book, chapters: chapters)
         #expect(outline.chapters.map(\.index) == [0, 1])

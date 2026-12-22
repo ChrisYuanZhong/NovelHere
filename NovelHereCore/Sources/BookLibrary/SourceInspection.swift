@@ -152,8 +152,13 @@ enum SourceInspection {
         do {
             let handle = try FileHandle(forReadingFrom: url)
             defer { try? handle.close() }
-            while let chunk = try handle.read(upToCount: hashChunkBytes), !chunk.isEmpty {
+            // A chunk read is autoreleased: without a pool of its own each would stay until
+            // the import's task lets go, the whole file in memory.
+            while try autoreleasepool(invoking: {
+                guard let chunk = try handle.read(upToCount: hashChunkBytes), !chunk.isEmpty else { return false }
                 hasher.update(data: chunk)
+                return true
+            }) {
                 try BookLibrary.checkCancellation()
             }
         } catch let failure as BookImportFailure {

@@ -29,7 +29,7 @@ import Testing
             #expect(try await fixture.library.displayChapter(bookID: book.id, index: index) == reference.chapter(at: index))
         }
         let outline = try await fixture.library.outline(bookID: book.id)
-        #expect(outline == BookOutline(book, chapters: try fixture.database.books.chapters(bookID: book.id)))
+        #expect(outline == BookOutline(book, chapters: try fixture.database.books.chapterSummaries(bookID: book.id)))
     }
 
     @Test func frontMatterKeepsItsFlag() async throws {

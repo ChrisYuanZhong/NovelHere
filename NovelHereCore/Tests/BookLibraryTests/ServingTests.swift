@@ -447,7 +447,7 @@ import TXTImport
         let shorter = try fixture.write(try SampleEPUB.builder(chapterCount: 3).archiveData(), named: "b.epub")
         let replaced = try await fixture.library.reimport(bookID: book.id, from: shorter)
         #expect(replaced.chapterCount != book.chapterCount)
-        #expect(try await fixture.library.outline(bookID: book.id) == BookOutline(replaced, chapters: fixture.catalog.chapters(bookID: book.id)))
+        #expect(try await fixture.library.outline(bookID: book.id) == BookOutline(replaced, chapters: fixture.catalog.chapterSummaries(bookID: book.id)))
 
         try await fixture.library.deleteBook(id: book.id)
         await #expect(throws: BookTextError.unknownBook) { try await fixture.library.outline(bookID: book.id) }

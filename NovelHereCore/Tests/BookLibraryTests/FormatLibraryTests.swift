@@ -441,7 +441,7 @@ import Testing
         let library = fixture.library
         let outcome = await Task { () -> BookLibrary.BookRestyle in
             cancelCurrentTask()
-            return await library.restyle(old.book)
+            return await library.restyle(bookID: old.book.id)
         }.value
         #expect(outcome == .canceled)
         #expect(try fixture.database.books.book(id: book.id) == old.book)
