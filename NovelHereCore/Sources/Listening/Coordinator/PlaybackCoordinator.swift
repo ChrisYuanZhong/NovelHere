@@ -346,6 +346,17 @@ public final class PlaybackCoordinator {
     /// Which try the next session activation is, for the diagnostics log: 0 the first, n the
     /// n-th retry.
     var activationAttempt = 0
+    /// The session plays together with other apps' (Play with Other Apps, `SessionSharing`),
+    /// as last activated.
+    var isMixing = false
+    /// Playback another app interrupted, about to go on together with it.
+    var rejoin: Rejoin?
+    /// The background task `rejoin` holds while it lasts; nil when the system granted none.
+    var rejoinTask: BackgroundTaskID?
+    /// The last `Rejoin.token` given out.
+    var rejoinTokens: UInt64 = 0
+    /// When a book that mixes takes the output for itself, unless another app is heard then.
+    var claimDeadline: TimeInterval?
     var isInBackground = false
     /// The app went quiet in the background: the next event is the first after a suspension.
     var mayHaveBeenSuspended = false
@@ -735,6 +746,21 @@ public final class PlaybackCoordinator {
             guard self.activationRetry == nil, self.playsGiven == 0 else { return }
             await self.deactivateSession()
         }
+    }
+
+    /// The session for a sample or a voice's preview, as the book's own Play would have it:
+    /// together with the other apps when Play with Other Apps says so (decision 151). The
+    /// caller has paused a book that is heard.
+    public func activateSessionForSample() async throws(PlaybackError) {
+        let activated: Result<Void, PlaybackError> = await shielded {
+            do throws(PlaybackError) {
+                try await self.activateSession()
+                return .success(())
+            } catch {
+                return .failure(error)
+            }
+        }
+        try activated.get()
     }
 
     /// The active listening progress as stored (decision 91), before the launch reopens it:
@@ -1315,11 +1341,11 @@ public final class PlaybackCoordinator {
 
     func record(
         _ event: LifecycleDiagnostic.Event, code: Int? = nil, seconds: Double? = nil, route: AudioRoute? = nil,
-        previousRoute: AudioRoute? = nil, source: Int? = nil, attempt: Int? = nil
+        previousRoute: AudioRoute? = nil, source: Int? = nil, attempt: Int? = nil, mixes: Bool = false
     ) {
         dependencies.diagnostics.record(.lifecycle(LifecycleDiagnostic(
             event, code: code, seconds: seconds, route: route?.ports, previousRoute: previousRoute?.ports, source: source,
-            attempt: attempt)))
+            attempt: attempt, mixes: mixes ? true : nil)))
     }
 
     func record(_ event: PlaybackDiagnostic.Event, value: Double? = nil) {

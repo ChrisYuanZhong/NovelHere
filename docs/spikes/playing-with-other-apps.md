@@ -1,7 +1,14 @@
 # Playing the book together with other apps
 
-Status: proposal, 2026-12-22. Nothing here is built.
-Owner: "research and design the option for the user to be able to listen to the audiobook while using other apps (music, video, games with audio)."
+Status: built 2026-12-22 (decision 151), with the automatic switching; not tried on a phone yet.
+Owner: "research and design the option for the user to be able to listen to the audiobook while using other apps (music, video, games with audio)." Then: "build all what you recommended, with the switching automatically, I'll test".
+
+The research and the proposal are below as they were written. **What was built differs** in this:
+
+- The switching is automatic from the start: the book claims the audio while it is alone and mixes beside another app (PLAN.md §7 has the rules). So the switch's text no longer says that the Lock Screen's buttons are lost, only that they belong to the other app while it plays.
+- The Live Activity shows from the play on, beside the system's player: iOS lets an app start one only while it is in the foreground.
+- In the background the book takes the buttons back only when iOS says that the interruption is over. Otherwise opening NovelHere does it, after 5 s without other audio.
+- Book Volume is under the switch, not next to the speed, and shows only while the switch is on.
 
 **[V]** verified in Apple's documentation or the SDK's headers; **[R]** reported by other apps or developers; **[U]** needs a real phone.
 
@@ -67,7 +74,7 @@ A widget extension with:
 
 iOS has one volume for everything, so a voice can get lost under music. A Book Volume slider next to the speed would lower or raise the book alone. Raising needs a limiter after the player node, so that loud voices don't distort. Every voice goes through that one node.
 
-### Later, only if a phone proves it: automatic
+### Later, only if a phone proves it: automatic (built with the rest)
 
 The same switch could keep the Lock Screen controls while nothing else plays: claim the audio at first and, when another app interrupts, rejoin with mixing. It depends on three **[U]** points: that iOS lets an interrupted app rejoin from the background, that the book never rejoins over a call, and that the app can tell when it is alone again.
 
@@ -77,13 +84,20 @@ The same switch could keep the Lock Screen controls while nothing else plays: cl
 - **Lowering other apps**: see point 4.
 - **Turning mixing off in the car**: CarPlay can be recognized, but a Bluetooth car looks like headphones, so the switch would behave differently from car to car.
 
-## To check on a phone with step 1
+## To check on a phone
 
 1. The book with Apple Music, a video app and a game, in the foreground and with the phone locked.
 2. What the Lock Screen and the headphone button control, with and without the other app playing.
 3. A phone call, an alarm, Siri, a WeChat call and a WeChat voice message.
 4. A navigation prompt.
 5. Turning the switch on and off while both play, and whether the Lock Screen controls come back.
+6. With the book playing alone and the phone locked: do the Lock Screen and headphone buttons control it as before?
+7. Starting music, then a video, then a game while the book plays: does the book go on within a few seconds? How long is the gap?
+8. Stopping the other app and opening NovelHere: do the buttons come back after about 5 s?
+9. The Live Activity's button and the Control Center control, with the phone locked and unlocked.
+10. Book Volume at both ends with a cloud voice and an on-device voice.
+
+Settings → Diagnostics Log exports the log that shows each decision (`otherAudioChecked`, `rejoinedOtherAudio`, `audioClaimed`).
 
 ## Sources
 

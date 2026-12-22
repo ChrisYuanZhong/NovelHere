@@ -1,0 +1,376 @@
+import Foundation
+import ListeningContracts
+import Testing
+@testable import ListeningCoordinator
+
+/// Play with Other Apps (decision 151): the book has the output to itself while it is alone,
+/// goes on beside another app's music, video or game, and takes the output back when it is
+/// alone in the foreground again. The simulator does not arbitrate audio between apps, so
+/// these rules run on the fake session, and a phone shows the rest.
+@MainActor @Suite struct OtherAppsTests {
+    private static let on = ListeningPreferences(playsWithOtherApps: true)
+
+    private func playing(_ preferences: ListeningPreferences = on) async throws -> Harness {
+        try await CoordinatorLifecycleTests.playing(preferences: preferences)
+    }
+
+    /// Playing in the background, then interrupted by an app that plays `other`.
+    private func interrupted(by other: OtherAudio, _ preferences: ListeningPreferences = on) async throws -> Harness {
+        let harness = try await playing(preferences)
+        await harness.coordinator.handle(.enteredBackground)
+        harness.session.setOtherAudio(other)
+        await harness.coordinator.handle(.interruptionBegan())
+        harness.renderer.clearCalls()
+        return harness
+    }
+
+    private func entries(_ harness: Harness, _ event: LifecycleDiagnostic.Event) -> [LifecycleDiagnostic] {
+        harness.diagnostics.events.compactMap { logged -> LifecycleDiagnostic? in
+            if case .lifecycle(let entry) = logged { entry } else { nil }
+        }.filter { $0.event == event }
+    }
+
+    // MARK: - The rule
+
+    @Test func theBookMixesOnlyWhenItHasTo() {
+        func mixes(
+            _ other: OtherAudio, allowed: Bool = true, background: Bool = false, mixing: Bool = false,
+            interrupted: Bool = false, rejoins: Bool = false
+        ) -> Bool {
+            SessionSharing(
+                isAllowed: allowed, other: other, isInBackground: background, isMixing: mixing,
+                isInterrupted: interrupted, rejoins: rejoins).mixes
+        }
+        #expect(!mixes(.none))
+        #expect(!mixes(.mixable))
+        #expect(mixes(.primary))
+        #expect(mixes(.none, rejoins: true))
+        // In the background it never takes the output from an app that is silent for now.
+        #expect(!mixes(.none, background: true))
+        #expect(mixes(.none, background: true, mixing: true))
+        #expect(mixes(.none, background: true, interrupted: true))
+        #expect(!mixes(.none, mixing: true, interrupted: true))
+        // Off, never.
+        for other in [OtherAudio.none, .mixable, .primary] {
+            #expect(!mixes(other, allowed: false, background: true, mixing: true, interrupted: true, rejoins: true))
+        }
+    }
+
+    // MARK: - Play
+
+    @Test func alonePlaybackDoesNotMix() async throws {
+        #expect(ListeningPreferences().playsWithOtherApps == false)
+        let harness = try await playing()
+        #expect(harness.session.modes == [false])
+        #expect(!harness.coordinator.isMixing)
+    }
+
+    @Test func aPlayJoinsMusicThatPlaysAlready() async throws {
+        let harness = Harness(preferences: Self.on)
+        harness.session.setOtherAudio(.primary)
+        await harness.store(chapter: 0, [0..<3, 3..<6])
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        #expect(harness.session.modes == [true])
+        #expect(entries(harness, .sessionActivated).last?.mixes == true)
+        #expect(harness.coordinator.snapshot.state != .paused)
+    }
+
+    @Test func offAPlayStopsTheMusic() async throws {
+        let harness = Harness()
+        harness.session.setOtherAudio(.primary)
+        await harness.store(chapter: 0, [0..<3, 3..<6])
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        #expect(harness.session.modes == [false])
+        #expect(entries(harness, .sessionActivated).last?.mixes == nil)
+    }
+
+    /// From the background the system refuses a session that would stop another app's: beside
+    /// it then, in the same play.
+    @Test func aPlayThatMayNotInterruptJoins() async throws {
+        let harness = try await playing()
+        await harness.coordinator.handle(.enteredBackground)
+        await harness.coordinator.pause()
+        harness.session.refuse(
+            mixing: false, with: .activationFailed(code: PlaybackCoordinator.cannotInterruptOthersCode))
+        _ = try await harness.coordinator.play()
+        #expect(harness.session.modes == [false, false, true])
+        #expect(harness.coordinator.isMixing)
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(harness.coordinator.snapshot.lastError == nil)
+    }
+
+    @Test func offARefusalIsReported() async throws {
+        let harness = try await playing(ListeningPreferences())
+        await harness.coordinator.pause()
+        harness.session.refuse(
+            mixing: false, with: .activationFailed(code: PlaybackCoordinator.cannotInterruptOthersCode))
+        await #expect(throws: PlaybackError.self) { try await harness.coordinator.play() }
+        #expect(harness.session.modes == [false, false])
+    }
+
+    // MARK: - Another app interrupts
+
+    @Test func theBookGoesOnBesideMusicThatInterrupts() async throws {
+        let harness = try await interrupted(by: .primary)
+        #expect(harness.tasks.held.count == 1)
+        await harness.advance(by: Rejoin.schedule[0])
+        #expect(harness.session.modes == [false, true])
+        #expect(harness.renderer.calls.contains(.play))
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(harness.coordinator.isMixing)
+        #expect(harness.coordinator.rejoin == nil)
+        #expect(harness.tasks.held.isEmpty)
+        #expect(entries(harness, .otherAudioChecked).map(\.code) == [2])
+        #expect(entries(harness, .rejoinedOtherAudio).map(\.attempt) == [1])
+        #expect(entries(harness, .rejoinEnded).isEmpty)
+    }
+
+    @Test func offMusicStopsTheBook() async throws {
+        let harness = try await interrupted(by: .primary, ListeningPreferences())
+        await harness.advance(by: Rejoin.window)
+        #expect(harness.session.modes == [false])
+        #expect(harness.coordinator.snapshot.state == .paused)
+        #expect(entries(harness, .otherAudioChecked).isEmpty)
+    }
+
+    /// A navigation prompt mixes with any app's audio: the book waits for its end as before,
+    /// and keeps the output to itself.
+    @Test func aNavigationPromptIsWaitedFor() async throws {
+        let harness = try await interrupted(by: .mixable)
+        for time in [100.3, 101, 102, 104] { await harness.advance(to: time) }
+        #expect(harness.session.modes == [false])
+        harness.session.setOtherAudio(.none)
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        await harness.settle()
+        #expect(harness.session.modes == [false, false])
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(!harness.coordinator.isMixing)
+        #expect(harness.tasks.held.isEmpty)
+    }
+
+    /// A game that loads in silence: at the last look the book joins it.
+    @Test func aSilentAppIsJoinedAtTheLastLook() async throws {
+        let harness = try await interrupted(by: .none)
+        for offset in Rejoin.schedule.dropLast() { await harness.advance(to: 100 + offset) }
+        #expect(harness.session.modes == [false])
+        await harness.advance(to: 100 + Rejoin.schedule.last!)
+        #expect(harness.session.modes == [false, true])
+        #expect(harness.coordinator.snapshot.state == .playing)
+    }
+
+    /// A phone call: the output is a conversation's at every look, the last one too.
+    @Test func theBookNeverJoinsACall() async throws {
+        for port in [AudioPort.receiver, .bluetoothHFP] {
+            let harness = try await interrupted(by: .primary)
+            harness.session.setRoute(AudioRoute(ports: [port]))
+            for offset in Rejoin.schedule { await harness.advance(to: 100 + offset) }
+            #expect(harness.session.modes == [false])
+            #expect(harness.coordinator.lifecycle.phase == .interrupted(userPaused: false))
+            #expect(harness.coordinator.rejoin == nil)
+            #expect(harness.tasks.held.isEmpty)
+            #expect(entries(harness, .rejoinEnded).map(\.code) == [Rejoin.schedule.count])
+            // The call's end resumes as before.
+            harness.session.setOtherAudio(.none)
+            await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+            await harness.settle()
+            #expect(harness.coordinator.snapshot.state == .playing)
+        }
+    }
+
+    /// A call on the speaker outranks the book: the refusal shows nothing and leaves the
+    /// interruption as it is.
+    @Test func aRefusedJoinLeavesTheInterruption() async throws {
+        let harness = try await interrupted(by: .primary)
+        harness.session.refuse(mixing: true, with: .activationFailed(code: 561_017_449))
+        for offset in Rejoin.schedule { await harness.advance(to: 100 + offset) }
+        #expect(harness.session.modes.filter { $0 }.count == Rejoin.schedule.count)
+        #expect(harness.coordinator.lifecycle.phase == .interrupted(userPaused: false))
+        #expect(harness.coordinator.snapshot.lastError == nil)
+        #expect(!harness.renderer.calls.contains(.play))
+        harness.session.setOtherAudio(.none)
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(!harness.coordinator.isMixing)
+    }
+
+    @Test func aPauseEndsTheLooks() async throws {
+        let harness = try await interrupted(by: .none)
+        await harness.advance(to: 100.3)
+        await harness.coordinator.pause()
+        #expect(harness.coordinator.rejoin == nil)
+        #expect(harness.tasks.held.isEmpty)
+        harness.session.setOtherAudio(.primary)
+        for offset in Rejoin.schedule.dropFirst() { await harness.advance(to: 100 + offset) }
+        #expect(harness.session.modes == [false])
+        #expect(harness.coordinator.snapshot.state == .paused)
+    }
+
+    /// Only a session that does not mix is interrupted by another app's audio: a call that
+    /// interrupts a mixing book is waited for by the usual rules.
+    @Test func aMixingBookDoesNotLook() async throws {
+        let harness = try await interrupted(by: .primary)
+        await harness.advance(by: Rejoin.schedule[0])
+        await harness.coordinator.handle(.interruptionBegan())
+        #expect(harness.coordinator.rejoin == nil)
+        await harness.advance(by: Rejoin.window)
+        #expect(harness.session.modes == [false, true])
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        await harness.settle()
+        #expect(harness.session.modes == [false, true, true])
+        #expect(harness.coordinator.snapshot.state == .playing)
+    }
+
+    /// The process was suspended between two looks: nothing starts late.
+    @Test func aLateLookIsNotMade() async throws {
+        let harness = try await interrupted(by: .none)
+        harness.session.setOtherAudio(.primary)
+        await harness.advance(to: 100 + Rejoin.window)
+        #expect(harness.session.modes == [false])
+        #expect(harness.coordinator.rejoin == nil)
+        #expect(harness.tasks.held.isEmpty)
+    }
+
+    @Test func theSystemEndsTheLooksTask() async throws {
+        let harness = try await interrupted(by: .none)
+        harness.tasks.expireLast()
+        await harness.waitUntil { harness.coordinator.rejoin == nil }
+        #expect(harness.coordinator.rejoin == nil)
+        #expect(harness.tasks.held.isEmpty)
+    }
+
+    // MARK: - The output for the book alone
+
+    /// Playing beside music in the background.
+    private func beside() async throws -> Harness {
+        let harness = try await interrupted(by: .primary)
+        await harness.advance(by: Rejoin.schedule[0])
+        try #require(harness.coordinator.isMixing)
+        return harness
+    }
+
+    @Test func inTheForegroundTheBookTakesTheOutputOnceItIsAlone() async throws {
+        let harness = try await beside()
+        harness.session.setOtherAudio(.none)
+        await harness.coordinator.handle(.enteredForeground)
+        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds - 0.1)
+        #expect(harness.coordinator.isMixing)
+        let published = harness.nowPlaying.infos.count
+        await harness.advance(by: 0.1)
+        #expect(harness.session.modes == [false, true, false])
+        #expect(!harness.coordinator.isMixing)
+        #expect(harness.coordinator.snapshot.state == .playing)
+        // The Lock Screen shows the book again.
+        #expect(harness.nowPlaying.infos.count > published)
+        #expect(entries(harness, .audioClaimed).count == 1)
+    }
+
+    /// Between two songs a player is silent for a moment.
+    @Test func aGapBetweenTwoSongsKeepsTheMusic() async throws {
+        let harness = try await beside()
+        await harness.coordinator.handle(.enteredForeground)
+        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
+        #expect(harness.coordinator.isMixing)
+        harness.session.setOtherAudio(.none)
+        await harness.coordinator.handle(.otherAudioStopped)
+        await harness.advance(by: 1)
+        harness.session.setOtherAudio(.primary)
+        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
+        #expect(harness.session.modes == [false, true])
+        // The music stops for good.
+        harness.session.setOtherAudio(.none)
+        await harness.coordinator.handle(.otherAudioStopped)
+        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
+        #expect(harness.session.modes == [false, true, false])
+    }
+
+    @Test func inTheBackgroundTheBookStaysBesideASilentApp() async throws {
+        let harness = try await beside()
+        harness.session.setOtherAudio(.none)
+        await harness.coordinator.handle(.otherAudioStopped)
+        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
+        #expect(harness.session.modes == [false, true])
+        await harness.coordinator.pause()
+        _ = try await harness.coordinator.play()
+        #expect(harness.session.modes == [false, true, true])
+    }
+
+    /// The system says that the other app is done with the output: then in the background too.
+    @Test func theInterruptionsEndGivesTheOutputBack() async throws {
+        let harness = try await beside()
+        harness.session.setOtherAudio(.none)
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        await harness.settle()
+        #expect(harness.session.modes == [false, true, false])
+        #expect(harness.coordinator.snapshot.state == .playing)
+    }
+
+    @Test func aRefusedClaimPlaysOn() async throws {
+        let harness = try await beside()
+        harness.session.setOtherAudio(.none)
+        harness.session.refuse(mixing: false, with: .activationFailed(code: 1))
+        await harness.coordinator.handle(.enteredForeground)
+        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
+        #expect(harness.session.modes == [false, true, false, true])
+        #expect(harness.coordinator.isMixing)
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(harness.coordinator.snapshot.lastError == nil)
+    }
+
+    // MARK: - The switch
+
+    @Test func turnedOffWhilePlayingTheBookTakesTheOutputAtOnce() async throws {
+        let harness = try await beside()
+        await harness.coordinator.handle(.enteredForeground)
+        await harness.coordinator.apply(ListeningPreferences())
+        await harness.settle()
+        #expect(harness.session.modes == [false, true, false])
+        #expect(!harness.coordinator.isMixing)
+    }
+
+    @Test func turnedOffWhilePausedNothingStopsUntilPlay() async throws {
+        let harness = try await beside()
+        await harness.coordinator.handle(.enteredForeground)
+        await harness.coordinator.pause()
+        await harness.coordinator.apply(ListeningPreferences())
+        await harness.settle()
+        #expect(harness.session.modes == [false, true])
+        _ = try await harness.coordinator.play()
+        #expect(harness.session.modes == [false, true, false])
+    }
+
+    // MARK: - Book Volume
+
+    @Test func bookVolumeCountsOnlyWithTheSwitch() async throws {
+        let harness = Harness(preferences: ListeningPreferences(bookVolume: 6))
+        await harness.start()
+        #expect(!harness.renderer.calls.contains(.setBoost(6)))
+        await harness.coordinator.apply(ListeningPreferences(playsWithOtherApps: true, bookVolume: 6))
+        #expect(harness.renderer.calls.contains(.setBoost(6)))
+        await harness.coordinator.apply(ListeningPreferences(playsWithOtherApps: true, bookVolume: -3))
+        #expect(harness.renderer.calls.contains(.setBoost(-3)))
+        await harness.coordinator.apply(ListeningPreferences(bookVolume: -3))
+        #expect(harness.renderer.calls.contains(.setBoost(nil)))
+
+        let next = Harness(preferences: ListeningPreferences(playsWithOtherApps: true, bookVolume: 6))
+        await next.start()
+        #expect(next.renderer.calls.contains(.setBoost(6)))
+    }
+
+    // MARK: - Samples
+
+    @Test func aSampleFollowsTheSwitch() async throws {
+        for (preferences, mixes) in [(Self.on, true), (ListeningPreferences(), false)] {
+            let harness = Harness(preferences: preferences)
+            harness.session.setOtherAudio(.primary)
+            await harness.start()
+            try await harness.coordinator.activateSessionForSample()
+            #expect(harness.session.modes == [mixes])
+            await harness.coordinator.releaseSessionAfterSample()
+            #expect(harness.session.deactivations == 1)
+            #expect(!harness.coordinator.isMixing)
+        }
+    }
+}

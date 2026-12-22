@@ -5,11 +5,11 @@ import Testing
 /// the keyboard's straight apostrophe; what a reader sees comes from the English value.
 struct StringCatalogTests {
     /// Every text of `language` under each key: the plain one, or each of its variations.
-    private static func texts(_ language: String) throws -> [(key: String, text: String)] {
+    private static func texts(_ language: String, target: String = "NovelHere") throws -> [(key: String, text: String)] {
         // The source catalog, beside the tests in the repository (the simulator reads the
         // Mac's files).
         let catalog = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("NovelHere/Localizable.xcstrings")
+            .appendingPathComponent("\(target)/Localizable.xcstrings")
         let root = try JSONSerialization.jsonObject(with: Data(contentsOf: catalog)) as? [String: Any]
         let strings = try #require(root?["strings"] as? [String: [String: Any]])
         return strings.flatMap { key, entry in
@@ -30,7 +30,7 @@ struct StringCatalogTests {
     @Test func englishHasTypographicApostrophes() throws {
         let texts = try Self.texts("en")
         #expect(texts.count > 1_000)
-        for (key, text) in texts {
+        for (key, text) in try texts + Self.texts("en", target: "NovelHereWidgets") {
             #expect(!text.contains("'"), "\(key)")
         }
     }

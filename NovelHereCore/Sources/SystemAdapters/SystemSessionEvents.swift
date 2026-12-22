@@ -6,7 +6,8 @@ import UIKit
 
 /// The system's notifications the coordinator's lifecycle runs on (PLAN 7), as `SystemEvent`
 /// values: the audio session going inactive and the resumption recommendation (iOS 27's
-/// replacement for the interruption notification), route changes, a media-services reset,
+/// replacement for the interruption notification), route changes, another app's audio
+/// stopping, a media-services reset,
 /// and protected data becoming available (the Keychain is readable again).
 ///
 /// Foreground and background are not here: the app forwards its scene phase.
@@ -14,6 +15,9 @@ enum SystemSessionEvents {
     static let mappings: [NotificationMapping] = sessionStateMappings + [
         NotificationMapping(name: AVAudioSession.routeChangeNotification) { notification in
             notice(routeChange: notification).event
+        },
+        NotificationMapping(name: AVAudioSession.silenceSecondaryAudioHintNotification) { notification in
+            notice(otherAudio: notification)?.event
         },
         NotificationMapping(name: AVAudioSession.mediaServicesWereResetNotification) { _ in
             AudioSessionNotice.mediaServicesReset.event
@@ -75,6 +79,14 @@ enum SystemSessionEvents {
     static func notice(resumption notification: Notification) -> AudioSessionNotice {
         let context = notification.userInfo?[AVAudioSession.resumptionContextKey] as? AVAudioSession.ResumptionContext
         return .resumption(shouldResume: context?.recommendation == .shouldResume)
+    }
+
+    /// Nil without a readable type.
+    static func notice(otherAudio notification: Notification) -> AudioSessionNotice? {
+        guard let raw = notification.userInfo?[AVAudioSessionSilenceSecondaryAudioHintTypeKey] as? UInt,
+              let type = AVAudioSession.SilenceSecondaryAudioHintType(rawValue: raw)
+        else { return nil }
+        return .otherAudio(hasStopped: type == .end)
     }
 
     static func notice(routeChange notification: Notification) -> AudioSessionNotice {

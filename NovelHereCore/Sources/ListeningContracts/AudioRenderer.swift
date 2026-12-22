@@ -173,6 +173,11 @@ public enum RendererEvent: Sendable, Equatable {
 ///   across items, `stop`, `pause` and a rebuilt graph until it is set again. A fade-out
 ///   (sleep timer, end of book: PLAN 6.9, 6.11) is `setOutputGain(0, rampSeconds:)`, then
 ///   `pause` or `stop` when the ramp is over, then `setOutputGain(1, rampSeconds: 0)`.
+/// - `setBoost` makes everything the renderer plays louder or quieter by `decibels`, on top
+///   of the output gain, and limits the peaks so that a louder voice does not distort (Book
+///   Volume, decision 151); nil, the start, leaves the audio as it is. It takes effect at
+///   once and is kept like the output gain. Changing between nil and a value may rebuild
+///   the graph, with its `engineReset`.
 /// - `position` is nil when nothing is queued, and may be nil while the item at the head
 ///   of the queue has not delivered its first chunk: the renderer learns from that chunk
 ///   which sample the source is positioned at. (`engineReset.lastPosition` likewise.)
@@ -202,6 +207,7 @@ public protocol AudioRenderer: Sendable {
     func pause() async
     func stop() async
     func setOutputGain(_ gain: Float, rampSeconds: TimeInterval) async
+    func setBoost(_ decibels: Double?) async
     func position() async -> RenderPosition?
     var isEngineRunning: Bool { get async }
 }

@@ -56,6 +56,8 @@ extension ListeningSettingsValues {
         Field(ListeningSettings.downloadNotifications, \.downloadNotifications),
         Field(ListeningSettings.resumesAfterBriefInterruptions, \.resumesAfterBriefInterruptions),
         Field(ListeningSettings.sleepTimerCountsListeningOnly, \.sleepTimerCountsListeningOnly),
+        Field(ListeningSettings.playsWithOtherApps, \.playsWithOtherApps),
+        Field(ListeningSettings.bookVolume, \.bookVolume),
         Field(ListeningSettings.stepButtonStyle, \.stepButtonStyle),
         Field(ListeningSettings.shortUnitSeconds, \.shortUnitSeconds),
         Field(ListeningSettings.shortUnitLimitSeconds, \.shortUnitLimitSeconds),
@@ -98,7 +100,8 @@ extension ListeningSettingsValues {
             shortUnits: ShortUnitSkipping(shorterThan: shortUnitSeconds, limit: shortUnitLimitSeconds),
             playFirstOrder: playFirstOrder,
             resumesAfterBriefInterruptions: resumesAfterBriefInterruptions, showsSentenceLyrics: showsSentenceLyrics,
-            lyricLineWidth: lyricLineWidth, sleepTimerCountsListeningOnly: sleepTimerCountsListeningOnly)
+            lyricLineWidth: lyricLineWidth, sleepTimerCountsListeningOnly: sleepTimerCountsListeningOnly,
+            playsWithOtherApps: playsWithOtherApps, bookVolume: bookVolume)
     }
 
     /// One `CombinedStream` source per stored setting, each observed through `storage`; the

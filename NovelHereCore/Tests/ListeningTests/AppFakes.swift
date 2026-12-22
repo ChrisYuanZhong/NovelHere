@@ -13,7 +13,7 @@ import TTSControl
 final class RecordingSession: AudioSessionControlling {
     private let counts = Mutex((activations: 0, deactivations: 0))
 
-    func activate() async throws(AudioSessionError) {
+    func activate(mixesWithOthers: Bool) async throws(AudioSessionError) {
         counts.withLock { $0.activations += 1 }
     }
 
@@ -22,6 +22,8 @@ final class RecordingSession: AudioSessionControlling {
     }
 
     func route() async -> AudioRoute { AudioRoute(ports: [.speaker]) }
+
+    func otherAudio() async -> OtherAudio { .none }
 
     var activations: Int { counts.withLock { $0.activations } }
 }
@@ -300,7 +302,7 @@ final class GatedSession: AudioSessionControlling {
     func open() { state.withLock { $0.isClosed = false } }
     var waiting: Int { state.withLock { $0.waiting } }
 
-    func activate() async throws(AudioSessionError) {
+    func activate(mixesWithOthers: Bool) async throws(AudioSessionError) {
         state.withLock { $0.waiting += 1 }
         defer { state.withLock { $0.waiting -= 1 } }
         for _ in 0..<5_000 where state.withLock({ $0.isClosed }) {
@@ -311,6 +313,8 @@ final class GatedSession: AudioSessionControlling {
     func deactivate() async {}
 
     func route() async -> AudioRoute { AudioRoute(ports: [.speaker]) }
+
+    func otherAudio() async -> OtherAudio { .none }
 }
 
 /// The one-off calls of the setup and the editor (design-2 §7.4) on a scripted network: it

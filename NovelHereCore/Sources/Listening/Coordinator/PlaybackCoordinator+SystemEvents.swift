@@ -13,7 +13,7 @@ extension PlaybackCoordinator {
         case .interruptionBegan(let deactivation):
             record(
                 .sessionInterrupted, code: deactivation.reason, route: await dependencies.session.route(),
-                source: deactivation.source)
+                source: deactivation.source, mixes: isMixing)
             let wasPlaying = lifecycle.phase == .playing
             // A refused resume or play still being retried: the listener meant to listen, so
             // this interrupts playback and its end resumes by the usual rules. A play waiting
@@ -29,6 +29,7 @@ extension PlaybackCoordinator {
                 interruptedSince = now
                 clearWaiting()
                 stayed.setAudible(false, now: now)
+                await beginRejoin()
             }
         case .interruptionEnded(let recommended):
             let lasted = interruptedSince.map { now - $0 }
@@ -38,6 +39,7 @@ extension PlaybackCoordinator {
             let route = await dependencies.session.route()
             let shouldResume = recommended || resumesAnyway(lasted: lasted, route: route)
             record(.sessionInterruptionEnded, code: recommended ? 1 : shouldResume ? 2 : 0, seconds: lasted, route: route)
+            if recommended { await claimAudioIfAlone(interruptionEnded: true) }
             let resumes = shouldResume && lifecycle.phase == .interrupted(userPaused: false)
             do throws(PlaybackError) {
                 try await perform(.system(.interruptionEnded(shouldResume: shouldResume)))
@@ -69,6 +71,8 @@ extension PlaybackCoordinator {
             } else {
                 retrySoonAfterRouteChange()
             }
+        case .otherAudioStopped:
+            claimAudioSoon()
         case .mediaServicesReset:
             record(.mediaServicesReset, route: await dependencies.session.route())
             do throws(PlaybackError) {
@@ -80,6 +84,7 @@ extension PlaybackCoordinator {
             }
         case .enteredBackground:
             isInBackground = true
+            claimDeadline = nil
             record(.enteredBackground)
             if lifecycle.phase.isQuiet { mayHaveBeenSuspended = true }
             // In the background a wait ends in the pause path after 60 s of silence.
@@ -87,6 +92,7 @@ extension PlaybackCoordinator {
         case .enteredForeground:
             isInBackground = false
             record(.enteredForeground)
+            claimAudioSoon()
             speech.isUnavailable = false
             // A voice may have been installed in Settings meanwhile, and one that failed
             // is tried again.

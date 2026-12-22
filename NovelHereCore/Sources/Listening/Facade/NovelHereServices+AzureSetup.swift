@@ -116,6 +116,13 @@ extension NovelHereServices {
         return decoded
     }
 
+    /// Call before a sample or an on-device voice's preview plays, with a book that is heard
+    /// paused: the audio session as the book's own Play would have it (Play with Other Apps,
+    /// decision 151).
+    public func activateAudioSessionForSample() async throws(PlaybackError) {
+        try await coordinator.activateSessionForSample()
+    }
+
     /// Call when a sample or an on-device voice's preview has ended or was stopped, unless
     /// another one starts: the audio of another app that it paused may go on. Nothing
     /// changes while a book holds the audio session.

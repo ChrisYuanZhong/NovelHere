@@ -166,13 +166,16 @@ import UIKit
         return nil
     }
 
-    /// PLAN 6.9: `.playback`, `.spokenAudio`; asking again while active changes nothing.
+    /// PLAN 6.9: `.playback`, `.spokenAudio`; asking again while active changes nothing, and
+    /// Play with Other Apps (decision 151) changes only the option.
     @Test func theSessionIsActivatedForSpokenAudio() async throws {
         let session = SystemAudioSession()
-        try await session.activate()
-        try await session.activate()
-        #expect(AVAudioSession.sharedInstance().category == .playback)
-        #expect(AVAudioSession.sharedInstance().mode == .spokenAudio)
+        for mixes in [false, false, true, false] {
+            try await session.activate(mixesWithOthers: mixes)
+            #expect(AVAudioSession.sharedInstance().category == .playback)
+            #expect(AVAudioSession.sharedInstance().mode == .spokenAudio)
+            #expect(AVAudioSession.sharedInstance().categoryOptions == (mixes ? .mixWithOthers : []))
+        }
         await session.deactivate()
     }
 }

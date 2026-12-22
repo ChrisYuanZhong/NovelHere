@@ -48,6 +48,9 @@ enum AudioSessionNotice: Sendable, Equatable {
     /// use (Apple's rule for spoken audio); the reason and the previous outputs go to the
     /// diagnostics log.
     case routeChanged(RouteChange)
+    /// `silenceSecondaryAudioHintNotification`: another app's primary audio stopped (true) or
+    /// started. Its start needs no event: it interrupts a session that does not mix.
+    case otherAudio(hasStopped: Bool)
     case mediaServicesReset
 
     /// `AVAudioSession.DeactivationContext.Source.app`'s raw value.
@@ -62,6 +65,7 @@ enum AudioSessionNotice: Sendable, Equatable {
             deactivation.source == Self.appDeactivationSource ? nil : .interruptionBegan(deactivation)
         case .resumption(let shouldResume): .interruptionEnded(shouldResume: shouldResume)
         case .routeChanged(let change): .routeChanged(change)
+        case .otherAudio(let hasStopped): hasStopped ? .otherAudioStopped : nil
         case .mediaServicesReset: .mediaServicesReset
         }
     }

@@ -34,6 +34,7 @@ extension PlaybackCoordinator {
         }
         await dependencies.remoteCommands.configure(RemoteCommandConfiguration())
         let renderer = dependencies.renderer
+        if let boost = preferences.boost { await renderer.setBoost(boost) }
         track { [weak self] in
             do {
                 try await renderer.prepare()

@@ -100,6 +100,51 @@ import Testing
         #expect(output[1_024...].allSatisfy { $0 == 0.5 })
     }
 
+    /// Book Volume (decision 151): the level follows the decibels, and a loud voice made
+    /// louder stays within full scale. Without it the audio passes untouched.
+    @Test func aBoostChangesTheLevelAndLimitsThePeaks() async throws {
+        func peak(of amplitude: Float, boost: Double?) async throws -> Float {
+            let rig = await OfflineRig()
+            await rig.renderer.setBoost(boost)
+            await rig.enqueue(Signal.sine(amplitude: amplitude, count: 48_000))
+            try await rig.renderer.play()
+            let output = await rig.render(36_000)
+            #expect(output.count == 36_000)
+            // Past the limiter's start.
+            return output[24_000...].map(abs).max() ?? 0
+        }
+        func decibels(_ level: Float, over reference: Float) -> Float { 20 * log10(level / reference) }
+
+        let plain = try await peak(of: 0.1, boost: nil)
+        #expect(abs(plain - 0.1) < 0.001)
+        #expect(abs(decibels(try await peak(of: 0.1, boost: 0), over: plain)) < 0.1)
+        #expect(abs(decibels(try await peak(of: 0.1, boost: 12), over: plain) - 12) < 0.2)
+        #expect(abs(decibels(try await peak(of: 0.1, boost: -12), over: plain) + 12) < 0.2)
+        // 12 dB is about 4 times the level: each of these would pass full scale.
+        for amplitude: Float in [0.3, 0.5, 0.8] {
+            #expect(try await peak(of: amplitude, boost: 12) <= 1)
+        }
+    }
+
+    @Test func aBoostSetWhilePlayingKeepsTheGraph() async throws {
+        let rig = await OfflineRig()
+        await rig.renderer.setBoost(0)
+        await rig.enqueue(Signal.sine(amplitude: 0.1, count: 96_000))
+        try await rig.renderer.play()
+        _ = await rig.render(24_000)
+        let graphs = await rig.renderer.snapshot().graphsBuilt
+        await rig.renderer.setBoost(6)
+        await rig.renderer.setBoost(.nan)
+        let output = await rig.render(48_000)
+        #expect(output.count == 48_000)
+        let level = output[24_000...].map(abs).max() ?? 0
+        #expect(abs(20 * log10(level / 0.1) - 6) < 0.2)
+        #expect(await rig.renderer.snapshot().graphsBuilt == graphs)
+        // Turned off: another graph, without the limiter.
+        await rig.renderer.setBoost(nil)
+        #expect(await rig.renderer.snapshot().graphsBuilt == graphs + 1)
+    }
+
     @Test func theOutputGainIsClampedAndOutlivesStopAndItems() async throws {
         let rig = await OfflineRig()
         await rig.renderer.setOutputGain(7, rampSeconds: 0)

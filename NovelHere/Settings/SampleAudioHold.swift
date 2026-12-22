@@ -1,7 +1,6 @@
 import Listening
 import ListeningCoordinator
 import SwiftUI
-import SystemAdapters
 
 /// The audio session as a sample or a voice's preview uses it: activated before it plays and
 /// given back when it ends, so that the music it stopped may go on. With another one begun
@@ -13,17 +12,21 @@ final class SampleAudioHold {
     /// The last giving back: the next activation waits for it, so it can't undo that one.
     private(set) static var releasing: Task<Void, Never>?
 
+    private let start: () async throws -> Void
     private let release: () async -> Void
     private var isActivating = false
     private var isEnded = false
 
-    init(release: @escaping () async -> Void) {
+    init(start: @escaping () async throws -> Void = {}, release: @escaping () async -> Void) {
+        self.start = start
         self.release = release
         Self.latest = self
     }
 
     convenience init(_ services: NovelHereServices) {
-        self.init { await services.releaseAudioSessionAfterSample() }
+        self.init(
+            start: { try await services.activateAudioSessionForSample() },
+            release: { await services.releaseAudioSessionAfterSample() })
     }
 
     func activate() async throws {
@@ -34,7 +37,7 @@ final class SampleAudioHold {
             isActivating = false
             if isEnded { giveBack() }
         }
-        try await SystemAudioSession().activate()
+        try await start()
     }
 
     /// The sample ended, was stopped or never played. During an activation the session is

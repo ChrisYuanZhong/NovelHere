@@ -34,6 +34,13 @@ final class ServicesProvider {
         }
     }
 
+    /// The book's Live Activity shows what an intent of its own just did; such an intent may
+    /// start one in the background too.
+    func showBookActivity() {
+        model.mirrorSnapshotNow()
+        model.updateBookActivity(canStart: true)
+    }
+
     /// Shows the book in the reader once launched (the reader needs the facade): PLAN 8
     /// `OpenBook`. Reading does not change what plays (PLAN 6.11). The full player closes
     /// first: the reader's cover cannot come up over the root's sheet, and would wait behind

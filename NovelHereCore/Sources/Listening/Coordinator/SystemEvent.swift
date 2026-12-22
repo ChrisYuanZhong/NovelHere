@@ -116,6 +116,10 @@ public enum SystemEvent: Sendable, Equatable {
     /// "Siri pause").
     case interruptionEnded(shouldResume: Bool)
     case routeChanged(RouteChange)
+    /// Another app's primary audio stopped while NovelHere is in the foreground
+    /// (`silenceSecondaryAudioHintNotification`): a book that plays together with other apps
+    /// may have the output to itself again (`claimAudioIfAlone`).
+    case otherAudioStopped
     /// `mediaServicesWereResetNotification`: the coordinator calls `AudioRenderer.rebuild()`
     /// and activates the session again if it was playing.
     case mediaServicesReset
@@ -150,7 +154,7 @@ extension SystemEvent {
     var overtakesChapterReads: Bool {
         switch self {
         case .remoteCommand, .interruptionBegan, .routeChanged, .mediaServicesReset: true
-        case .interruptionEnded, .enteredBackground, .enteredForeground, .protectedDataAvailable: false
+        case .interruptionEnded, .otherAudioStopped, .enteredBackground, .enteredForeground, .protectedDataAvailable: false
         }
     }
 }

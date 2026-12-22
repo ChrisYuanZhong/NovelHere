@@ -44,6 +44,13 @@ extension PlaybackCoordinator {
         let old = preferences
         let before = noticeContext()
         preferences = newPreferences
+        if old.boost != newPreferences.boost { await dependencies.renderer.setBoost(newPreferences.boost) }
+        if old.playsWithOtherApps, !newPreferences.playsWithOtherApps {
+            // Turned off: a book that plays together with another app has the output to itself
+            // from now on.
+            await endRejoin()
+            await claimAudioIfAlone()
+        }
         if old.localVoiceID != newPreferences.localVoiceID {
             await dropOnDeviceSentencesAhead()
             refreshExpectedVoice()

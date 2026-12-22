@@ -11,12 +11,14 @@ extension PlaybackCoordinator {
     func perform(_ input: LifecycleMachine.Input) async throws(PlaybackError) {
         let effects = lifecycle.handle(input, now: now, keepReadySeconds: preferences.keepReadySeconds)
         do throws(PlaybackError) {
-            try await execute(effects, givingWayToPause: input == .play)
+            try await execute(effects, givingWayToPause: input == .play || input == .rejoin, rejoins: input == .rejoin)
         } catch {
             switch input {
             case .play, .system(.interruptionEnded):
                 let recovery = lifecycle.handle(.playFailed, now: now, keepReadySeconds: preferences.keepReadySeconds)
                 try? await execute(recovery)
+            case .rejoin:
+                try? await execute(lifecycle.handle(.rejoinFailed, now: now, keepReadySeconds: preferences.keepReadySeconds))
             default:
                 break
             }
@@ -24,6 +26,8 @@ extension PlaybackCoordinator {
             throw error
         }
         if lifecycle.phase.isQuiet, isInBackground { mayHaveBeenSuspended = true }
+        if lifecycle.phase != .playing { claimDeadline = nil }
+        if lifecycle.phase != .interrupted(userPaused: false) { await endRejoin() }
         publishKeepAlive()
     }
 
@@ -50,25 +54,15 @@ extension PlaybackCoordinator {
         stayed.setAudible(false, now: now)
     }
 
-    /// `givingWayToPause`: for a play, whose activation can take a while.
+    /// `givingWayToPause`: for a play, whose activation can take a while. `rejoins`: the
+    /// session joins the app that interrupted the book (`Rejoin`).
     private func execute(
-        _ effects: [LifecycleMachine.Effect], givingWayToPause: Bool = false
+        _ effects: [LifecycleMachine.Effect], givingWayToPause: Bool = false, rejoins: Bool = false
     ) async throws(PlaybackError) {
         for effect in effects {
             switch effect {
             case .activateSession:
-                do throws(AudioSessionError) {
-                    try await dependencies.session.activate()
-                    record(.sessionActivated, route: await dependencies.session.route(), attempt: activationAttempt)
-                } catch {
-                    switch error {
-                    case .activationFailed(let code):
-                        record(
-                            .sessionActivationFailed, code: code, route: await dependencies.session.route(),
-                            attempt: activationAttempt)
-                        throw .sessionActivationFailed(code: code)
-                    }
-                }
+                try await activateSession(rejoins: rejoins)
             case .deactivateSession:
                 await deactivateSession()
             case .startRenderer:
@@ -111,6 +105,7 @@ extension PlaybackCoordinator {
     func deactivateSession() async {
         let route = await dependencies.session.route()
         await dependencies.session.deactivate()
+        isMixing = false
         record(.sessionDeactivated, route: route)
     }
 

@@ -228,6 +228,10 @@ public struct ListeningSettingsValues: Sendable, Equatable {
     /// Count Only Listening Time / 仅计算收听时长 (decision 119, default off): a minutes sleep
     /// timer counts down only while audio plays out.
     public var sleepTimerCountsListeningOnly: Bool
+    /// Play with Other Apps / 与其他 App 同时播放 (decision 151, default off).
+    public var playsWithOtherApps: Bool
+    /// Book Volume / 朗读音量 (decision 151), in decibels, 0 by default.
+    public var bookVolume: Double
     /// Button Style (requests-10 decision 66, arrows by default): read by the full player
     /// only.
     public var stepButtonStyle: StepButtonStyle
@@ -260,7 +264,9 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         shortUnitLimitSeconds: Double = ListeningSettings.shortUnitLimitSeconds.defaultValue,
         showsSentenceLyrics: Bool = ListeningSettings.showsSentenceLyrics.defaultValue,
         lyricLineWidth: Int = ListeningSettings.lyricLineWidth.defaultValue,
-        sleepTimerCountsListeningOnly: Bool = ListeningSettings.sleepTimerCountsListeningOnly.defaultValue
+        sleepTimerCountsListeningOnly: Bool = ListeningSettings.sleepTimerCountsListeningOnly.defaultValue,
+        playsWithOtherApps: Bool = ListeningSettings.playsWithOtherApps.defaultValue,
+        bookVolume: Double = ListeningSettings.bookVolume.defaultValue
     ) {
         self.buffer = buffer
         self.localVoiceGrace = localVoiceGrace
@@ -281,6 +287,8 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         self.showsSentenceLyrics = showsSentenceLyrics
         self.lyricLineWidth = lyricLineWidth
         self.sleepTimerCountsListeningOnly = sleepTimerCountsListeningOnly
+        self.playsWithOtherApps = playsWithOtherApps
+        self.bookVolume = bookVolume
     }
 }
 

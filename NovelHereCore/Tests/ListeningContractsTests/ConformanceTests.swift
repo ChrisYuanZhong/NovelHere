@@ -199,6 +199,7 @@ private actor SilentRenderer: AudioRenderer {
     }
 
     func setOutputGain(_ gain: Float, rampSeconds: TimeInterval) { outputGain = min(max(gain, 0), 1) }
+    func setBoost(_ decibels: Double?) {}
     func position() -> RenderPosition? { queue.first.map { RenderPosition(item: $0.id, sample: 0) } }
     var isEngineRunning: Bool { isPlaying }
 }

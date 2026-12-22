@@ -34,6 +34,7 @@ final class ScriptedRenderer: AudioRenderer {
         case enqueue(RenderItemID)
         case truncate(RenderItemID, Int)
         case setOutputGain(Float, TimeInterval)
+        case setBoost(Double?)
     }
 
     private struct State {
@@ -106,6 +107,7 @@ final class ScriptedRenderer: AudioRenderer {
     }
 
     func setOutputGain(_ gain: Float, rampSeconds: TimeInterval) async { record(.setOutputGain(gain, rampSeconds)) }
+    func setBoost(_ decibels: Double?) async { record(.setBoost(decibels)) }
 
     func position() async -> RenderPosition? { state.withLock { $0.position } }
 
@@ -146,6 +148,7 @@ final class ScriptedRenderer: AudioRenderer {
         case .enqueue: "enqueue"
         case .truncate: "truncate"
         case .setOutputGain: "setOutputGain"
+        case .setBoost: "setBoost"
         }
     }
 }
@@ -357,9 +360,10 @@ final class RecordingSession: AudioSessionControlling {
         self.log = log
     }
 
-    func activate() async throws(AudioSessionError) {
-        log.append("session.activate")
+    func activate(mixesWithOthers: Bool) async throws(AudioSessionError) {
+        log.append(mixesWithOthers ? "session.activate(mixing)" : "session.activate")
         counts.withLock { $0.activations += 1 }
+        if let error = refusals.withLock({ $0[mixesWithOthers] }) { throw error }
         if holding.withLock({ $0.holds }) {
             await withCheckedContinuation { continuation in holding.withLock { $0.held.append(continuation) } }
         }
@@ -385,6 +389,22 @@ final class RecordingSession: AudioSessionControlling {
     }
 
     func fail(with error: AudioSessionError?) { failure.withLock { $0 = error } }
+
+    /// Refuses only a session that mixes, or only one that does not, until told otherwise.
+    func refuse(mixing: Bool, with error: AudioSessionError?) { refusals.withLock { $0[mixing] = error } }
+    private let refusals = Mutex<[Bool: AudioSessionError]>([:])
+
+    private let others = Mutex(OtherAudio.none)
+
+    func otherAudio() async -> OtherAudio { others.withLock { $0 } }
+
+    /// What the other apps play from now on (nothing until set).
+    func setOtherAudio(_ other: OtherAudio) { others.withLock { $0 = other } }
+
+    /// Each activation so far: whether it mixed.
+    var modes: [Bool] {
+        log.all.compactMap { ["session.activate": false, "session.activate(mixing)": true][$0] }
+    }
 
     private let current = Mutex(AudioRoute(ports: [.speaker]))
 

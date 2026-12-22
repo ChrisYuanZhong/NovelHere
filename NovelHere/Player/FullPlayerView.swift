@@ -90,6 +90,8 @@ struct FullPlayerView: View {
     @State private var readerBookID: String?
     @Environment(\.systemColorScheme) private var systemColorScheme
     @State private var showsPlayFirst = false
+    /// Play with Other Apps and Book Volume, while they are saved.
+    @State private var pending = PendingChanges()
     /// How far the layout is from compact (0) to large (1): the sheet's travel between its
     /// heights, followed as a finger drags it and as it settles (`PlayerCollapse`,
     /// `PlayerSheetFollow`).
@@ -964,11 +966,13 @@ struct FullPlayerView: View {
             if let voice = playing.voice {
                 voiceLink(voice)
             }
+            OtherAppsControls(pending: pending)
             PlayerCloudStatus()
             if PlayerBufferBar.isShown(in: model) {
                 PlayerBufferBar()
             }
         }
+        .saveFailureAlert($pending.failure)
     }
 
     /// The voice heard, as the way into 服务器语音 (the list 听书's row and 设置

@@ -15,6 +15,8 @@ import Foundation
 /// - Interruption began while playing: remember "was playing"; a pause command during the
 ///   interruption sets "user paused"; on the end with `shouldResume`, resume only if it was
 ///   playing and not user-paused.
+/// - A rejoin (Play with Other Apps, decision 151): playback interrupted by another app's
+///   audio goes on beside it; refused, it stays interrupted.
 /// - Media-services reset: rebuild the graph; an engine reset while paused never plays.
 /// - Explicit stop, Stop Listening (the app's Stop, decision 68) and closing the book are
 ///   the only ways to deactivate the session and clear Now Playing.
@@ -74,6 +76,11 @@ struct LifecycleMachine: Sendable, Equatable {
         /// interruption of playback, and its end resumes by the usual rules. A play is
         /// retried from a stop too.
         case retryInterrupted
+        /// Playback the system interrupted goes on together with the app that interrupted it
+        /// (`Rejoin`).
+        case rejoin
+        /// The session or the renderer refused `rejoin`.
+        case rejoinFailed
     }
 
     enum Effect: Sendable, Equatable {
@@ -155,6 +162,15 @@ struct LifecycleMachine: Sendable, Equatable {
             case .idle, .playing, .interrupted:
                 return []
             }
+        case .rejoin:
+            guard phase == .interrupted(userPaused: false) else { return [] }
+            phase = .playing
+            return [.activateSession, .startRenderer, .publishNowPlaying]
+        case .rejoinFailed:
+            // The interruption goes on, and its end resumes by the usual rules.
+            guard phase == .playing else { return [] }
+            phase = .interrupted(userPaused: false)
+            return []
         }
     }
 
@@ -223,7 +239,7 @@ struct LifecycleMachine: Sendable, Equatable {
             case .playing: return [.rebuildRenderer, .activateSession]
             case .stopped, .pausedReady, .pausedCold, .interrupted: return [.rebuildRenderer]
             }
-        case .enteredBackground, .enteredForeground, .protectedDataAvailable, .remoteCommand:
+        case .otherAudioStopped, .enteredBackground, .enteredForeground, .protectedDataAvailable, .remoteCommand:
             return []
         }
     }

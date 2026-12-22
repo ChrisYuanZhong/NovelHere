@@ -79,6 +79,17 @@ public enum ListeningSettings {
     /// (getting out of the car) resumes anyway, unless the audio would play from the phone.
     public static let resumesAfterBriefInterruptions = SettingKey("listening.resumesAfterBriefInterruptions", default: false)
 
+    /// Play with Other Apps / 与其他 App 同时播放 (decision 151), default off: the book goes on
+    /// beside another app's music, video or game instead of one stopping the other.
+    public static let playsWithOtherApps = SettingKey("listening.playsWithOtherApps", default: false)
+
+    /// Book Volume / 朗读音量 (decision 151): decibels on top of the book's own level, within
+    /// `bookVolumeRange`; heard only while Play with Other Apps is on.
+    public static let bookVolume = SettingKey("listening.bookVolume", default: 0.0)
+    /// 10 dB is about twice as loud: from under half to over double. A choice of ours, no
+    /// property of a device.
+    public static let bookVolumeRange = -12.0...12.0
+
     /// Count Only Listening Time / 仅计算收听时长 (decision 119), default off: a minutes sleep
     /// timer counts down only while audio plays out, and holds its time left while nothing
     /// is heard (paused, interrupted, stopped, ended, waiting for audio). Off, the minutes

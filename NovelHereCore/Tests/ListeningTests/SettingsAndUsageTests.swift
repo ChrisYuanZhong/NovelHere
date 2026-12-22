@@ -378,6 +378,27 @@ import TTSPlanning
         #expect(next.services.coordinator.preferences.resumesAfterBriefInterruptions)
     }
 
+    /// Play with Other Apps and Book Volume (decision 151): off and unchanged by default, and
+    /// both reach the coordinator and the next launch.
+    @Test func playWithOtherAppsIsSavedAndPushed() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        #expect(rig.services.coordinator.preferences.playsWithOtherApps == false)
+        #expect(rig.services.coordinator.preferences.bookVolume == 0)
+
+        try await rig.services.update(ListeningSettings.playsWithOtherApps, to: true)
+        try await rig.services.update(ListeningSettings.bookVolume, to: 4.5)
+        #expect(rig.services.coordinator.preferences.playsWithOtherApps)
+        #expect(rig.services.coordinator.preferences.bookVolume == 4.5)
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch()
+        #expect(next.services.coordinator.preferences.playsWithOtherApps)
+        #expect(next.services.coordinator.preferences.bookVolume == 4.5)
+    }
+
     /// Count Only Listening Time (decision 119): off by default, reaches the coordinator when
     /// turned on, is mirrored to the screens and kept for the next launch.
     @Test func countOnlyListeningTimeIsSavedAndReachesTheCoordinator() async throws {

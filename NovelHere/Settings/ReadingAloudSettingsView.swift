@@ -7,7 +7,8 @@ import TTSControl
 /// 朗读: chapter titles and front matter (PLAN 6.11), whether the on-device voice stands in
 /// for the server voice at all (Fall Back to On-Device Voice, decision 97) and how long to
 /// wait for the server voice before it does, after the listener's command and when the
-/// buffer runs out ("播放或跳转时", "缓冲用尽时", PLAN 6.7, decision 84), Resume After Short
+/// buffer runs out ("播放或跳转时", "缓冲用尽时", PLAN 6.7, decision 84), Play with Other Apps
+/// and Book Volume (decision 151, in the full player too), Resume After Short
 /// Interruptions (requests-8 decision 60), how a minutes sleep timer counts (Sleep Timer →
 /// Count Only Listening Time, decision 119; its length is on the Siri Shortcuts page, the
 /// app's one length), Show Sentence as Lyrics and its Line Length (decision 75), and the way
@@ -47,6 +48,11 @@ struct ReadingAloudSettingsView: View {
                 } else {
                     Text("NovelHere waits for the server voice however long it takes, even when the network or the voice's server can't be reached. An on-device voice reads only when no server voice can be used, for a sentence where stored audio can't be joined cleanly, or for one the voice's server twice answered with something that isn't audio. Playback in the background pauses after a minute of silence until you press play.")
                 }
+            }
+            Section {
+                OtherAppsControls(pending: pending)
+            } footer: {
+                Text("The book keeps playing while you listen to music, watch videos, or play games. While the other app plays, the Lock Screen and headphone buttons control that app. Use the book's Live Activity, its button in Control Center, or Siri instead. When the other app stops, open NovelHere to get the buttons back.", comment: "Settings → Reading Aloud: footer under Play with Other Apps and Book Volume (decision 151).")
             }
             Section {
                 Toggle(

@@ -24,6 +24,20 @@ public struct AudioRoute: Sendable, Equatable {
     /// Audio would be heard from the phone itself (its speaker or receiver), or there is no
     /// output at all.
     public var isPhoneSpeaker: Bool { ports.allSatisfy(\.isPhone) }
+
+    /// The outputs of a conversation (the earpiece, a headset's call profile).
+    public var isTwoWay: Bool { ports.contains { $0 == .receiver || $0 == .bluetoothHFP } }
+}
+
+/// What the other apps play now, as `AVAudioSession` tells it.
+public enum OtherAudio: Int, Sendable, Equatable {
+    case none = 0
+    /// Only audio that mixes with any app's (a game's ambient sound, a navigation prompt):
+    /// a session of the book's own plays beside it.
+    case mixable = 1
+    /// Audio that wants the output for itself (music, a video): a session of the book's own
+    /// stops it, and it stops the book.
+    case primary = 2
 }
 
 /// The shared audio session.
@@ -31,17 +45,22 @@ public struct AudioRoute: Sendable, Equatable {
 /// Invariants:
 /// - `activate` sets category `.playback`, mode `.spokenAudio` and route sharing policy
 ///   `.default` (the output the listener chose; decision 61's `.longFormAudio` was tried in
-///   test build 9 and reverted), and makes the session active; calling it while active does
-///   nothing.
+///   test build 9 and reverted), and makes the session active; calling it while active with
+///   the same `mixesWithOthers` does nothing. `mixesWithOthers` (Play with Other Apps,
+///   decision 151): the book plays together with the other apps' audio; the system then
+///   gives the Lock Screen and the headphones' buttons to the other app. Without it the
+///   other apps' primary audio stops.
 /// - `deactivate` is called only on an explicit stop, on closing the book (PLAN 7: never
 ///   on a pause) and after a sample played while no book holds the session, and lets other
 ///   apps resume.
 /// - Neither traps; `activate` throws instead.
 public protocol AudioSessionControlling: Sendable {
-    func activate() async throws(AudioSessionError)
+    func activate(mixesWithOthers: Bool) async throws(AudioSessionError)
     func deactivate() async
     /// The current output route.
     func route() async -> AudioRoute
+    /// What the other apps play now.
+    func otherAudio() async -> OtherAudio
 }
 
 /// What the lock screen, Control Center, AirPods and CarPlay show (PLAN 6.9 Now Playing).

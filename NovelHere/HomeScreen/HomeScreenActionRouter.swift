@@ -27,6 +27,11 @@ final class NovelHereAppDelegate: NSObject, UIApplicationDelegate {
         configuration.delegateClass = HomeScreenSceneDelegate.self
         return configuration
     }
+
+    /// The listener closed the app while the book played (a suspended app is not told).
+    func applicationWillTerminate(_ application: UIApplication) {
+        BookLiveActivity.endAllNow()
+    }
 }
 
 final class HomeScreenSceneDelegate: NSObject, UIWindowSceneDelegate {

@@ -174,6 +174,12 @@ public struct ListeningPreferences: Sendable, Equatable {
     /// time left otherwise; off, it runs on the clock whether audio plays or not. Turning it
     /// while a timer runs keeps the time left.
     public var sleepTimerCountsListeningOnly: Bool
+    /// Play with Other Apps (decision 151, default off): while another app plays music or a
+    /// video the book plays together with it; alone, it has the output to itself.
+    public var playsWithOtherApps: Bool
+    /// Book Volume (decision 151), in decibels: how loud the book is beside the other app.
+    /// It counts only with `playsWithOtherApps`.
+    public var bookVolume: Double
 
     public init(
         localVoiceGrace: LocalVoiceGrace = .default, playStartGrace: LocalVoiceGrace = .playStartDefault,
@@ -183,7 +189,8 @@ public struct ListeningPreferences: Sendable, Equatable {
         keepReadySeconds: TimeInterval = 20,
         playFirstOrder: PlayFirstOrder = .default, resumesAfterBriefInterruptions: Bool = false,
         showsSentenceLyrics: Bool = true, lyricLineWidth: Int = LyricLines.defaultWidth,
-        sleepTimerCountsListeningOnly: Bool = false
+        sleepTimerCountsListeningOnly: Bool = false,
+        playsWithOtherApps: Bool = false, bookVolume: Double = 0
     ) {
         self.localVoiceGrace = localVoiceGrace
         self.playStartGrace = playStartGrace
@@ -200,5 +207,10 @@ public struct ListeningPreferences: Sendable, Equatable {
         self.showsSentenceLyrics = showsSentenceLyrics
         self.lyricLineWidth = lyricLineWidth
         self.sleepTimerCountsListeningOnly = sleepTimerCountsListeningOnly
+        self.playsWithOtherApps = playsWithOtherApps
+        self.bookVolume = bookVolume
     }
+
+    /// What the renderer adds to the book's level (`AudioRenderer.setBoost`).
+    var boost: Double? { playsWithOtherApps ? bookVolume : nil }
 }

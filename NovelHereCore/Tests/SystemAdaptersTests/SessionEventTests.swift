@@ -52,6 +52,8 @@ import UIKit
         #expect(AudioSessionNotice.becameInactive(SessionDeactivation(source: 1)).event == nil)
         #expect(AudioSessionNotice.resumption(shouldResume: true).event == .interruptionEnded(shouldResume: true))
         #expect(AudioSessionNotice.resumption(shouldResume: false).event == .interruptionEnded(shouldResume: false))
+        #expect(AudioSessionNotice.otherAudio(hasStopped: true).event == .otherAudioStopped)
+        #expect(AudioSessionNotice.otherAudio(hasStopped: false).event == nil)
         #expect(AudioSessionNotice.mediaServicesReset.event == .mediaServicesReset)
         let lost = RouteChange(code: 2, previousRoute: AudioRoute(ports: [.carAudio]))
         #expect(AudioSessionNotice.routeChanged(lost).event == .routeChanged(lost))

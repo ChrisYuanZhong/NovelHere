@@ -75,6 +75,7 @@ extension AppModel {
         case .active where isInBackground:
             isInBackground = false
             send(.enteredForeground)
+            updateBookActivity()
         default:
             break
         }

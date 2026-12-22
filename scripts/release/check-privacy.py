@@ -7,13 +7,13 @@ PrivacyInfo.xcprivacy; App Store Connect answers an upload that uses one undecla
 ITMS-91053. Builds 219 and 220 read ProcessInfo.systemUptime (system boot time) and
 declared only disk space, user defaults and file timestamps.
 
-This finds the APIs in the app's executable, the one Mach-O file (the packages are linked
-in statically): the C functions and Foundation constants it imports (nm -u), and the
-Objective-C selectors it names. It compares their categories with the app's own manifest,
-which has to cover all of them. A category is reported once, with what was found. Every
-reason in the manifest must be one Apple lists for its category (else ITMS-91055). The app
-has no extensions or frameworks, which would need their own manifests; it stops if one
-appears.
+This finds the APIs in the app's executable (the packages are linked in statically) and in
+the widget extension's: the C functions and Foundation constants each imports (nm -u), and
+the Objective-C selectors it names. It compares their categories with the bundle's own
+manifest, which has to cover all of them; the extension needs a manifest only once it uses
+one. A category is reported once, with what was found. Every reason in a manifest must be
+one Apple lists for its category (else ITMS-91055). Any other extension or a framework
+would need its own manifest too; it stops if one appears.
 
     python3 scripts/release/check-privacy.py path/to/NovelHere.app
 
@@ -24,6 +24,9 @@ import pathlib
 import plistlib
 import subprocess
 import sys
+
+# The app's one extension: its Live Activity and Control Center control (decision 151).
+WIDGETS = "NovelHereWidgets.appex"
 
 # From Apple's NSPrivacyAccessedAPIType reference, as they appear in a binary.
 CATEGORIES = {
@@ -69,25 +72,15 @@ REASONS = {
 }
 
 
-def main(argv):
-    if len(argv) != 2:
-        print("usage: check-privacy.py path/to/NovelHere.app", file=sys.stderr)
-        return 2
-    app = pathlib.Path(argv[1])
-    for extra in ("Frameworks", "PlugIns", "Extensions"):
-        if (app / extra).exists():
-            print(f"check-privacy: {app / extra} exists; this check reads only the app's own "
-                  "executable and manifest: extend it first", file=sys.stderr)
-            return 1
-    with (app / "Info.plist").open("rb") as file:
-        executable = app / plistlib.load(file)["CFBundleExecutable"]
-    manifest_path = app / "PrivacyInfo.xcprivacy"
-    if not manifest_path.is_file():
-        print(f"check-privacy: {manifest_path} is missing", file=sys.stderr)
-        return 1
-    with manifest_path.open("rb") as file:
-        manifest = plistlib.load(file)
-    entries = manifest.get("NSPrivacyAccessedAPITypes", [])
+def required_reasons(bundle):
+    """The categories a bundle's executable needs, each with what was found, and its problems."""
+    with (bundle / "Info.plist").open("rb") as file:
+        executable = bundle / plistlib.load(file)["CFBundleExecutable"]
+    manifest_path = bundle / "PrivacyInfo.xcprivacy"
+    entries = []
+    if manifest_path.is_file():
+        with manifest_path.open("rb") as file:
+            entries = plistlib.load(file).get("NSPrivacyAccessedAPITypes", [])
     declared = {entry.get("NSPrivacyAccessedAPIType") for entry in entries
                 if entry.get("NSPrivacyAccessedAPITypeReasons")}
     invalid = [(entry.get("NSPrivacyAccessedAPIType"), reason) for entry in entries
@@ -108,17 +101,44 @@ def main(argv):
         if found:
             used[category] = found
 
-    undeclared = {category: found for category, found in used.items() if category not in declared}
-    for category, found in undeclared.items():
-        print(f"check-privacy: the binary uses {', '.join(found)}, which needs "
-              f"{category} with a reason in PrivacyInfo.xcprivacy (ITMS-91053)", file=sys.stderr)
-    for category, reason in invalid:
-        print(f"check-privacy: PrivacyInfo.xcprivacy gives {category} the reason {reason}, "
-              f"which is not one Apple lists for it (ITMS-91055)", file=sys.stderr)
-    if undeclared or invalid:
+    problems = [f"{bundle.name} uses {', '.join(found)}, which needs {category} with a reason "
+                "in its PrivacyInfo.xcprivacy (ITMS-91053)"
+                for category, found in used.items() if category not in declared]
+    problems += [f"{bundle.name}'s PrivacyInfo.xcprivacy gives {category} the reason {reason}, "
+                 "which is not one Apple lists for it (ITMS-91055)"
+                 for category, reason in invalid]
+    return used, problems
+
+
+def main(argv):
+    if len(argv) != 2:
+        print("usage: check-privacy.py path/to/NovelHere.app", file=sys.stderr)
+        return 2
+    app = pathlib.Path(argv[1])
+    plug_ins = app / "PlugIns"
+    extensions = sorted(plug_ins.iterdir()) if plug_ins.is_dir() else []
+    unknown = [app / extra for extra in ("Frameworks", "Extensions") if (app / extra).exists()]
+    unknown += [item for item in extensions if item.name != WIDGETS]
+    if unknown:
+        print(f"check-privacy: {unknown[0]} exists; this check reads only the app and {WIDGETS}: "
+              "extend it first", file=sys.stderr)
         return 1
-    names = ", ".join(category.removeprefix("NSPrivacyAccessedAPICategory") for category in used)
-    print(f"check-privacy: clean (required-reason APIs used: {names}; all declared)")
+    if not (app / "PrivacyInfo.xcprivacy").is_file():
+        print(f"check-privacy: {app / 'PrivacyInfo.xcprivacy'} is missing", file=sys.stderr)
+        return 1
+
+    summaries, problems = [], []
+    for bundle in [app, *extensions]:
+        used, found = required_reasons(bundle)
+        problems += found
+        names = ", ".join(name.removeprefix("NSPrivacyAccessedAPICategory") for name in used)
+        summaries.append(f"{bundle.name}: {names or 'none'}")
+    if problems:
+        for problem in problems:
+            print(f"check-privacy: {problem}", file=sys.stderr)
+        return 1
+    print(f"check-privacy: clean (required-reason APIs used by {'; '.join(summaries)}; "
+          "all declared)")
     return 0
 
 

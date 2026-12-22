@@ -93,6 +93,8 @@ public actor EngineAudioRenderer: AudioRenderer {
     /// The mode: playing or paused, whatever is queued.
     private var isPlaying = false
     private var gain = OutputGainRamp()
+    /// Book Volume in decibels (`setBoost`); nil: the graph has no limiter.
+    private var boost: Double?
 
     private var queue: [QueuedItem] = []
     private var nextSerial: UInt64 = 0
@@ -277,6 +279,18 @@ public actor EngineAudioRenderer: AudioRenderer {
         graph?.outputVolume = self.gain.current
     }
 
+    public func setBoost(_ decibels: Double?) {
+        // A value that is not a number changes nothing, as for the output gain.
+        guard decibels != boost, decibels?.isFinite != false else { return }
+        let needsAnotherGraph = (decibels == nil) != (boost == nil)
+        boost = decibels
+        if needsAnotherGraph {
+            if graph != nil { rebuild() }
+        } else if let decibels {
+            graph?.setBoost(decibels)
+        }
+    }
+
     public func position() -> RenderPosition? {
         service()
         guard let head = queue.first, head.firstSample != nil else { return nil }
@@ -344,7 +358,7 @@ public actor EngineAudioRenderer: AudioRenderer {
         if let graph { return graph }
         graphSerial += 1
         let serial = graphSerial
-        let graph = try AudioGraph(output: output) { [weak self] in
+        let graph = try AudioGraph(output: output, boost: boost) { [weak self] in
             Task { await self?.configurationChanged(ofGraph: serial) }
         }
         graph.outputVolume = gain.current

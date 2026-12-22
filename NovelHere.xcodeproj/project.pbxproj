@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		4842000000000000000000A3 /* NovelHereCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4842000000000000000000A2 /* NovelHereCore */; };
+		4842000000000000000000CD /* NovelHereWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4842000000000000000000C1 /* NovelHereWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -18,11 +19,33 @@
 			remoteGlobalIDString = 484200000000000000000007;
 			remoteInfo = NovelHere;
 		};
+		4842000000000000000000CE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 484200000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4842000000000000000000C8;
+			remoteInfo = NovelHereWidgets;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4842000000000000000000CC /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4842000000000000000000CD /* NovelHereWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		484200000000000000000004 /* NovelHere.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NovelHere.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4842000000000000000000B1 /* NovelHereTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NovelHereTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		4842000000000000000000C1 /* NovelHereWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NovelHereWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -32,6 +55,13 @@
 				Info.plist,
 			);
 			target = 484200000000000000000007 /* NovelHere */;
+		};
+		4842000000000000000000C4 /* Exceptions for "NovelHereWidgets" folder in "NovelHereWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 4842000000000000000000C8 /* NovelHereWidgets */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -47,6 +77,19 @@
 		4842000000000000000000B2 /* NovelHereTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = NovelHereTests;
+			sourceTree = "<group>";
+		};
+		4842000000000000000000C2 /* NovelHereShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = NovelHereShared;
+			sourceTree = "<group>";
+		};
+		4842000000000000000000C3 /* NovelHereWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				4842000000000000000000C4 /* Exceptions for "NovelHereWidgets" folder in "NovelHereWidgets" target */,
+			);
+			path = NovelHereWidgets;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -67,6 +110,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4842000000000000000000C6 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -74,6 +124,8 @@
 			isa = PBXGroup;
 			children = (
 				484200000000000000000005 /* NovelHere */,
+				4842000000000000000000C2 /* NovelHereShared */,
+				4842000000000000000000C3 /* NovelHereWidgets */,
 				4842000000000000000000B2 /* NovelHereTests */,
 				484200000000000000000003 /* Products */,
 			);
@@ -84,6 +136,7 @@
 			children = (
 				484200000000000000000004 /* NovelHere.app */,
 				4842000000000000000000B1 /* NovelHereTests.xctest */,
+				4842000000000000000000C1 /* NovelHereWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -98,13 +151,16 @@
 				484200000000000000000008 /* Sources */,
 				484200000000000000000009 /* Frameworks */,
 				48420000000000000000000A /* Resources */,
+				4842000000000000000000CC /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4842000000000000000000CF /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				484200000000000000000005 /* NovelHere */,
+				4842000000000000000000C2 /* NovelHereShared */,
 			);
 			name = NovelHere;
 			packageProductDependencies = (
@@ -137,6 +193,29 @@
 			productReference = 4842000000000000000000B1 /* NovelHereTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		4842000000000000000000C8 /* NovelHereWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4842000000000000000000C9 /* Build configuration list for PBXNativeTarget "NovelHereWidgets" */;
+			buildPhases = (
+				4842000000000000000000C5 /* Sources */,
+				4842000000000000000000C6 /* Frameworks */,
+				4842000000000000000000C7 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4842000000000000000000C2 /* NovelHereShared */,
+				4842000000000000000000C3 /* NovelHereWidgets */,
+			);
+			name = NovelHereWidgets;
+			packageProductDependencies = (
+			);
+			productName = NovelHereWidgets;
+			productReference = 4842000000000000000000C1 /* NovelHereWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -153,6 +232,9 @@
 					4842000000000000000000B6 = {
 						CreatedOnToolsVersion = 27.1;
 						TestTargetID = 484200000000000000000007;
+					};
+					4842000000000000000000C8 = {
+						CreatedOnToolsVersion = 27.1;
 					};
 				};
 			};
@@ -176,6 +258,7 @@
 			targets = (
 				484200000000000000000007 /* NovelHere */,
 				4842000000000000000000B6 /* NovelHereTests */,
+				4842000000000000000000C8 /* NovelHereWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -189,6 +272,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		4842000000000000000000B5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4842000000000000000000C7 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -212,6 +302,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4842000000000000000000C5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -219,6 +316,11 @@
 			isa = PBXTargetDependency;
 			target = 484200000000000000000007 /* NovelHere */;
 			targetProxy = 4842000000000000000000B7 /* PBXContainerItemProxy */;
+		};
+		4842000000000000000000CF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4842000000000000000000C8 /* NovelHereWidgets */;
+			targetProxy = 4842000000000000000000CE /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -446,6 +548,60 @@
 			};
 			name = Release;
 		};
+		4842000000000000000000CA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = NovelHereWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.6;
+				PRODUCT_BUNDLE_IDENTIFIER = com.chriszhong.NovelHere.Widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NOVELHERE_WIDGETS";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4842000000000000000000CB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = NovelHereWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.6;
+				PRODUCT_BUNDLE_IDENTIFIER = com.chriszhong.NovelHere.Widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NOVELHERE_WIDGETS";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -472,6 +628,15 @@
 			buildConfigurations = (
 				4842000000000000000000B9 /* Debug */,
 				4842000000000000000000BA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4842000000000000000000C9 /* Build configuration list for PBXNativeTarget "NovelHereWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4842000000000000000000CA /* Debug */,
+				4842000000000000000000CB /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

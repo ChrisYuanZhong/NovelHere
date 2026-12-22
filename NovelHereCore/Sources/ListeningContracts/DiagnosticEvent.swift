@@ -439,6 +439,20 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         /// refused during a resume's retries does not end them: they go on for it, logged
         /// as `activationRetryScheduled`.)
         case activationRetryCanceled
+        /// Play with Other Apps (decision 151), playback interrupted: what the other apps
+        /// play, looked at before the book joins them. `code` 0 nothing, 1 only audio that
+        /// mixes with any app's, 2 primary audio (music, a video); `seconds` since the
+        /// interruption began; `attempt` the look's number.
+        case otherAudioChecked
+        /// The book goes on together with the app that interrupted it: `seconds` since the
+        /// interruption began, `attempt` the look's number.
+        case rejoinedOtherAudio
+        /// No more looks: the interruption goes on by the usual rules; `code` the looks made,
+        /// `seconds` since it began.
+        case rejoinEnded
+        /// The book has the output to itself again, and with it the Lock Screen and the
+        /// headphones' buttons.
+        case audioClaimed
     }
 
     public var event: Event
@@ -462,10 +476,14 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
     /// `sessionActivated`, `sessionActivationFailed`: 0 for the first activation of a play or
     /// a resume, n for its n-th retry (`activationRetryScheduled`).
     public var attempt: Int?
+    /// `sessionActivated`, `sessionActivationFailed`, `sessionInterrupted`: the session plays
+    /// together with other apps' (Play with Other Apps, decision 151). Nil when it does not,
+    /// and in entries written before.
+    public var mixes: Bool?
 
     public init(
         _ event: Event, code: Int? = nil, seconds: Double? = nil, route: [AudioPort]? = nil,
-        previousRoute: [AudioPort]? = nil, source: Int? = nil, attempt: Int? = nil
+        previousRoute: [AudioPort]? = nil, source: Int? = nil, attempt: Int? = nil, mixes: Bool? = nil
     ) {
         self.event = event
         self.code = code
@@ -474,6 +492,7 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         self.previousRoute = previousRoute
         self.source = source
         self.attempt = attempt
+        self.mixes = mixes
     }
 }
 
