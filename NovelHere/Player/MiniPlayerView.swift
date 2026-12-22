@@ -5,9 +5,10 @@ import SwiftUI
 /// listened to (it has a listening position, or audio is on its way: decision 68).
 /// Expanded above the tab bar it shows the cover, the book and, under it, the chapter (with
 /// "On-device voice" or another state worth saying), or why a play failed; inline beside
-/// the minimized tab bar, only the book. Tapping it opens the full player, grown out of the accessory where
-/// `MiniPlayerExpansion` can (decision 82); the buttons play and pause, and stop (Stop
-/// Listening, decision 68: the accessory goes with the listening position).
+/// the minimized tab bar, only the book. Tapping it opens the full player, grown out of the
+/// accessory where `MiniPlayerExpansion` can (decision 82), and a swipe up on it pulls the
+/// player up under the finger, as one on the reader's bar does; the buttons play and pause,
+/// and stop (Stop Listening, decision 68: the accessory goes with the listening position).
 struct MiniPlayerView: View {
     /// A picture of the accessory's content for the player's panel to fade out where the
     /// accessory stood, `isInline` as the accessory was: no measuring, nothing hidden.
@@ -22,6 +23,11 @@ struct MiniPlayerView: View {
     /// The accessory is inline beside the minimized tab bar (`AccessoryMiniPlayer`); never
     /// before iOS 26.1, where the mini player is a bar above the tab bar.
     var isInlinePlacement = false
+    @GestureState private var isTouching = false
+    @State private var drag = PullDrag()
+    /// The touch pulled the player, or asked for it where nothing can be pulled; until a
+    /// moment after its lift.
+    @State private var hasPulled = false
 
     /// The player's panel over the accessory's own content (not over the panel's picture).
     private var underPanel: PlayerPull? {
@@ -34,6 +40,8 @@ struct MiniPlayerView: View {
         let isInline = picture?.isInline ?? isInlinePlacement
         HStack(spacing: 12) {
             Button {
+                // The lift that ended a pull back over the button is no tap.
+                guard !hasPulled else { return }
                 if let expansion {
                     expansion.requests += 1
                 } else {
@@ -76,6 +84,12 @@ struct MiniPlayerView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .simultaneousGesture(pullUp, isEnabled: picture == nil && expansion != nil)
+            // A touch the system took back ends no drag: the pull is let go where it is.
+            .onChange(of: isTouching) { _, touching in
+                if !touching { pullEnded(velocity: 0) }
+            }
+            .onDisappear { pullEnded(velocity: 0) }
             .accessibilityHint(Text("Shows the player"))
             // The text stops growing at xxLarge (below): at the accessibility sizes a touch
             // and hold shows it large, as the full player's header does.
@@ -107,6 +121,55 @@ struct MiniPlayerView: View {
             if picture == nil { expansion?.isInline = isInlinePlacement }
         }
     }
+
+    // MARK: - The swipe up
+
+    /// A drag that leaves mainly up, past the reader's bar's slop, pulls the player up out of
+    /// the accessory (`MiniPlayerExpansion.pullBegan`); any other is left alone.
+    private var pullUp: some Gesture {
+        DragGesture(minimumDistance: ScrubGesture.slop, coordinateSpace: .global)
+            .updating($isTouching) { _, touching, _ in touching = true }
+            .onChanged { value in
+                drag.velocity.add(y: value.location.y, at: value.time.timeIntervalSinceReferenceDate)
+                let dy = value.translation.height
+                if let origin = drag.origin {
+                    expansion?.pull.move(to: origin + dy)
+                } else if !drag.isDecided {
+                    drag.isDecided = true
+                    guard dy < 0, abs(dy) > abs(value.translation.width), let expansion, let top = expansion.frame?.minY
+                    else { return }
+                    hasPulled = true
+                    if expansion.pullBegan?(top + dy) == true { drag.origin = top }
+                }
+            }
+            .onEnded { value in
+                pullEnded(velocity: drag.velocity.velocity(
+                    liftedAt: value.location.y, time: value.time.timeIntervalSinceReferenceDate))
+            }
+    }
+
+    /// The touch is over: lifted (`onEnded`, first), or taken back by the system.
+    private func pullEnded(velocity: CGFloat) {
+        let pulled = drag.origin != nil
+        drag = PullDrag()
+        if pulled { expansion?.pullLetGo?(velocity) }
+        guard hasPulled else { return }
+        // The button's own answer to the lift comes first.
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            hasPulled = false
+        }
+    }
+}
+
+/// One touch's drag on the mini player.
+private struct PullDrag {
+    /// The way it left has been read: a drag that did not leave up pulls nothing later.
+    var isDecided = false
+    /// The accessory's top, the panel's place while the finger is where it touched down; nil
+    /// while nothing is pulled.
+    var origin: CGFloat?
+    var velocity = PullVelocity()
 }
 
 /// The mini player in the tab view's bottom accessory, told how the accessory is placed.
@@ -135,6 +198,11 @@ final class MiniPlayerExpansion {
     /// the root's hand-off (`PlayerSheetHandOff.playerAsked`), so one made while the panel
     /// shows never slides a sheet over it.
     var cardRequests = 0
+    /// A swipe up began on the mini player: the root pulls the panel out, its top at the given
+    /// place. False where it cannot be pulled (the root then shows the player its other way).
+    @ObservationIgnored var pullBegan: ((_ top: CGFloat) -> Bool)?
+    /// The finger let the pull go, moving this many points a second (positive down).
+    @ObservationIgnored var pullLetGo: ((_ velocity: CGFloat) -> Void)?
     /// The player's panel, over the accessory: its content fades under the panel's glass as
     /// the panel's picture of it fades above (`UnderPanelOpacity`).
     let pull = PlayerPull()

@@ -24,6 +24,9 @@ struct MainTabView: View {
     /// The hand-offs between the panel and the sheet (`PlayerSheetHandOff`), the panel's pull
     /// the mini player's.
     @State private var handOff: PlayerSheetHandOff
+    /// The height the player's sheet opens at: large, but where a swipe up on the mini player
+    /// was let go at compact.
+    @State private var playerOpening = PlayerDetent.large
     private var pull: PlayerPull { handOff.pull }
     private var playerReveal: PlayerSheetReveal { handOff.reveal }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -39,6 +42,9 @@ struct MainTabView: View {
 
     var body: some View {
         @Bindable var model = model
+        // Read here, not first in the sheet's content, which would then open at the value of
+        // the update before.
+        let playerOpening = playerOpening
         TabView(selection: $model.selectedTab) {
             Tab("Library", systemImage: "books.vertical", value: AppTab.library) {
                 LibraryView()
@@ -108,13 +114,21 @@ struct MainTabView: View {
                 miniPlayer.hidesContent = isDismissing
             }
             playerReveal.onDragBegan = { frame, rest in sheetDragBegan(frame, rest: rest) }
+            miniPlayer.pullBegan = { top in pullBegan(top: top) }
+            miniPlayer.pullLetGo = { velocity in handOff.release(velocity: velocity) }
             playerReveal.onDimmingSeen = { dimming, appearance in dimming.remember(for: appearance, in: model.defaults) }
             handOff.host = PlayerSheetHandOff.Host(
                 // One sheet at a time: with the first-run or consent screen up the player
                 // waits, as the system's presentation would.
                 canPresent: { !model.isFullPlayerPresented && model.onboarding == nil && model.playing.book != nil },
-                present: { _ in withoutAnimation { model.showFullPlayer() } },
-                presentSliding: { _ in model.showFullPlayer() },
+                present: { height in
+                    self.playerOpening = height
+                    withoutAnimation { model.showFullPlayer() }
+                },
+                presentSliding: { height in
+                    self.playerOpening = height
+                    model.showFullPlayer()
+                },
                 isPresented: { model.isFullPlayerPresented },
                 dismiss: { model.isFullPlayerPresented = false },
                 ended: { miniPlayer.hidesContent = false })
@@ -132,7 +146,7 @@ struct MainTabView: View {
         }
         .sheet(isPresented: $model.isFullPlayerPresented, onDismiss: playerDismissed) {
             FullPlayerView(
-                opening: .large, screenHeight: screenHeight,
+                opening: playerOpening, screenHeight: screenHeight,
                 onSheetFrame: { frame in
                     handOff.sheetFrame(frame)
                     // Under a drag the panel took over, its end shows the sheet (after the
@@ -187,6 +201,22 @@ struct MainTabView: View {
         handOff.expand(geometry(miniPlayer: frame), to: .large)
     }
 
+    /// A swipe up began on the mini player: the panel comes out of the accessory with its top
+    /// at `top`, under the finger. Where the tap grows no panel, the swipe shows the player as
+    /// the tap does, and there is nothing to pull (false); nor while a pull let go is still
+    /// settling.
+    private func pullBegan(top: CGFloat) -> Bool {
+        guard model.playing.isListened, !pull.isActive else { return false }
+        guard canExpandPlayer, let frame = miniPlayer.frame, model.playing.book != nil,
+              !model.isFullPlayerPresented, model.onboarding == nil
+        else {
+            model.showFullPlayer()
+            return false
+        }
+        handOff.begin(geometry(miniPlayer: frame), top: top)
+        return true
+    }
+
     /// The panel's shapes out of the mini player at `frame`, dimming the tab view as the
     /// system does under the sheet, at both heights, with this device's dimming for the
     /// appearance (`SheetDimming`).
@@ -238,6 +268,7 @@ struct MainTabView: View {
     }
 
     private func playerDismissed() {
+        playerOpening = .large
         handOff.sheetGone()
     }
 }
