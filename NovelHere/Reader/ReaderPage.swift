@@ -84,6 +84,8 @@ struct ReaderPage: View {
     @State private var titleRoom = TopBarTitleRoom()
     /// The bottom bar's top edge on screen, for the text kept clear of it with VoiceOver on.
     @State private var bottomBarTop: CGFloat?
+    /// The bottom bar's width, 0 until it is laid out.
+    @State private var bottomBarWidth: CGFloat = 0
     /// Where the reader was when the contents opened (its current entry).
     @State private var contentsPosition: TextPosition?
     /// The contents' segment it opens at: the search for ⌘F.
@@ -365,7 +367,7 @@ struct ReaderPage: View {
         .sheet(isPresented: $isShowingAppearance) {
             let language = reader.surface?.shownChapter(reader.chapterIndex)?.text.language
                 ?? reader.book?.metadata.language
-            ReaderAppearanceSheet(reader: reader, secondsPerPage: $secondsPerPage, bookLanguage: language)
+            ReaderAppearanceSheet(reader: reader, secondsPerPage: $secondsPerPage, bookLanguage: language, barWidth: bottomBarWidth)
                 .withAppEnvironment(reader.app)
         }
         // The player reports the frame it covers, so the text the voice reads stays above it,
@@ -517,7 +519,10 @@ struct ReaderPage: View {
                 } didNavigate: {
                     if tutorialActive && tutorial == .navigate { tutorial = tutorial.next }
                 }
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bottomBarTop = $0 }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                        bottomBarTop = frame.minY
+                        bottomBarWidth = frame.width
+                    }
                     .padding(.bottom, barBottomPadding)
                     .opacity(showsBar ? 1 : 0)
                     // A swipe up keeps its touch to the lift even if the bars hide meanwhile.

@@ -44,6 +44,76 @@ struct AutoPageTurnTests {
             == (6 * 44 - 5 * CapsuleLayout.itemWidth(barWidth: 440, items: 5)) / 2)
     }
 
+    // MARK: - Previous / Next Chapter's switch (decision 145)
+
+    /// The narrowest bar that holds six buttons at 44 points and the chapter buttons, 12 points
+    /// clear of them.
+    private var roomForAll: CGFloat {
+        6 * CapsuleLayout.minimumWidth + 2 * (ReaderBottomBar.circleSize + CapsuleLayout.gapToCircles)
+    }
+
+    @Test func chapterButtonsStayWhereEverythingFits() {
+        var bar = ReaderBarButtons(options: [])
+        for option in ReaderBarButtons.allOptions { bar.set(option, enabled: true, barWidth: roomForAll) }
+        #expect(bar.options == ReaderBarButtons.allOptions)
+        #expect(bar.showsChapterButtons(barWidth: roomForAll))
+    }
+
+    @Test(arguments: [[ReaderBarPreference.Controls.headphones, .autoTurn, .skipButtons],
+                      [.skipButtons, .headphones, .autoTurn], [.autoTurn, .skipButtons, .headphones]])
+    func theLastButtonAndTheChapterButtonsTurnEachOtherOff(order: [ReaderBarPreference.Controls]) {
+        let narrow = roomForAll - 1
+        var bar = ReaderBarButtons(options: [])
+        for option in order.dropLast() { bar.set(option, enabled: true, barWidth: narrow) }
+        #expect(bar.chapterButtons)
+        bar.set(order[2], enabled: true, barWidth: narrow)
+        #expect(!bar.chapterButtons)
+        #expect(bar.options == order)
+        bar.setChapterButtons(enabled: true, barWidth: narrow)
+        #expect(bar.chapterButtons)
+        #expect(bar.options == Array(order.dropLast()))
+        // And again, the other way around.
+        bar.set(order[2], enabled: true, barWidth: narrow)
+        #expect(!bar.chapterButtons)
+    }
+
+    /// Once off they stay off until turned back on, as any switch.
+    @Test func turningAButtonOffLeavesTheChapterButtonsOff() {
+        var bar = ReaderBarButtons(options: [.headphones, .autoTurn])
+        bar.set(.skipButtons, enabled: true, barWidth: roomForAll - 1)
+        bar.set(.headphones, enabled: false, barWidth: roomForAll - 1)
+        #expect(!bar.chapterButtons)
+        #expect(bar.options == [.autoTurn, .skipButtons])
+    }
+
+    /// On a bar where five buttons don't fit either, as many go as it takes, the last first.
+    @Test func chapterButtonsTurnOffAsManyAsTheyNeed() {
+        let room = roomForAll - 2 * CapsuleLayout.minimumWidth
+        var bar = ReaderBarButtons(options: [.headphones, .skipButtons, .autoTurn], chapterButtons: false)
+        bar.setChapterButtons(enabled: true, barWidth: room)
+        #expect(bar.options == [.headphones])
+        #expect(bar.showsChapterButtons(barWidth: room))
+    }
+
+    /// A bar made narrower (the device turned) hides them and keeps the choice.
+    @Test func aNarrowerBarHidesTheChapterButtonsWithoutTurningThemOff() {
+        let bar = ReaderBarButtons(options: ReaderBarButtons.allOptions)
+        #expect(!bar.showsChapterButtons(barWidth: roomForAll - 1))
+        #expect(bar.showsChapterButtons(barWidth: 2 * roomForAll))
+        // Not laid out yet.
+        #expect(bar.showsChapterButtons(barWidth: 0))
+    }
+
+    /// Without them the capsule has their room, inside the bar's margin.
+    @Test func theCapsuleTakesTheChapterButtonsRoom() {
+        let bar = roomForAll - 1
+        let width = CapsuleLayout.itemWidth(barWidth: bar, items: 6, showsChapterButtons: false)
+        #expect(width > CapsuleLayout.itemWidth(barWidth: bar, items: 6))
+        #expect(6 * width <= bar - 2 * ReaderBottomBar.sideMargin)
+        #expect(CapsuleLayout.sideMargin(barWidth: bar, items: 6, showsChapterButtons: false) == ReaderBottomBar.sideMargin)
+        #expect(CapsuleLayout.sideMargin(barWidth: roomForAll, items: 6, showsChapterButtons: true) == 0)
+    }
+
     @Test func speedChangesApplyWithoutCatchingUp() {
         var motion = AutoScrollMotion()
         motion.seconds = 10

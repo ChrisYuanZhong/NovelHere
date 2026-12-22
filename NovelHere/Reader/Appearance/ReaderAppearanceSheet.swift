@@ -25,6 +25,8 @@ struct ReaderAppearanceSheet: View {
     let reader: ReaderModel
     @Binding var secondsPerPage: Double
     let bookLanguage: String?
+    /// The bottom bar's width now: which of its buttons fit together (decision 145).
+    let barWidth: CGFloat
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.systemColorScheme) private var systemColorScheme
@@ -121,13 +123,21 @@ struct ReaderAppearanceSheet: View {
                     }
                 }
                 Section {
-                    Toggle("Show Auto Page Turn Button", isOn: barPreference.toggle(.autoTurn))
-                    Toggle("Show Go Back / Go Forward Buttons", isOn: barPreference.toggle(.skipButtons))
-                    Toggle("Show Headphone (Control Panel) Button", isOn: barPreference.toggle(.headphones))
+                    Toggle("Show Previous / Next Chapter Buttons", isOn: barPreference.chapterToggle(barWidth: barWidth))
+                    Toggle("Show Auto Page Turn Button", isOn: barPreference.toggle(.autoTurn, barWidth: barWidth))
+                    Toggle("Show Go Back / Go Forward Buttons", isOn: barPreference.toggle(.skipButtons, barWidth: barWidth))
+                    Toggle("Show Headphone (Control Panel) Button", isOn: barPreference.toggle(.headphones, barWidth: barWidth))
                 } header: {
                     Text("Bottom Bar")
                 } footer: {
-                    Text("You can always swipe up on the playback controls at the bottom of the reader to open the player.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        if !ReaderBarButtons(options: ReaderBarButtons.allOptions).showsChapterButtons(barWidth: barWidth) {
+                            Text(
+                                "If there isn't enough room, the Previous / Next Chapter buttons turn off.",
+                                comment: "Appearance sheet: footer under the bottom bar's switches, on a screen too narrow for all of its buttons (decision 145).")
+                        }
+                        Text("You can always swipe up on the playback controls at the bottom of the reader to open the player.")
+                    }
                 }
             }
             .navigationTitle("Appearance")

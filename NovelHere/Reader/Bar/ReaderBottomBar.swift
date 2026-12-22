@@ -12,6 +12,9 @@ import TTSPlanning
 /// give users the freedom to choose" (2026-12-21). With the rule lifted the skip buttons are their
 /// own switch (`skipButtonsAlongside`) beside the headphones and Auto Page Turn's `Controls`; with
 /// it back, that switch is ignored and the choice reads as before.
+///
+/// Previous / Next Chapter has its own switch, on unless turned off, and gives way where the bar
+/// has no room for everything (`ReaderBarButtons`, decision 145).
 struct ReaderBarPreference: DynamicProperty {
     /// Whether Go Back / Go Forward excludes the other two buttons. False on every device
     /// (decision 132); the rule is kept so it can come back, for an iPhone only with
@@ -39,6 +42,9 @@ struct ReaderBarPreference: DynamicProperty {
     @AppStorage("readerShowsSkipButtons") private var legacySkipButtons = false
     /// Go Back / Go Forward shown beside the other two, while the rule is lifted.
     @AppStorage("readerBarSkipButtonsAlongside") private var skipButtonsAlongside = false
+    @AppStorage("readerBarChapterButtons") private var chapterButtons = true
+    /// The optional buttons in the order they were turned on, their names joined by commas.
+    @AppStorage("readerBarTurnedOnOrder") private var turnedOnOrder = ""
 
     var controls: Controls {
         selection ?? (legacySkipButtons ? .skipButtons : (legacyHeadphones ? .headphones : .neither))
@@ -52,25 +58,90 @@ struct ReaderBarPreference: DynamicProperty {
         return controls.includes(option)
     }
 
-    func toggle(_ option: Controls) -> Binding<Bool> {
+    /// The buttons that are on. One turned on before the order was kept counts as earlier than
+    /// any in it.
+    var buttons: ReaderBarButtons {
+        let order = turnedOnOrder.split(separator: ",").compactMap { Controls(rawValue: String($0)) }
+        let on = ReaderBarButtons.allOptions.filter(shows)
+        return ReaderBarButtons(
+            options: on.filter { !order.contains($0) } + order.filter(on.contains), chapterButtons: chapterButtons)
+    }
+
+    /// `option`'s switch, for a bar `barWidth` points wide.
+    func toggle(_ option: Controls, barWidth: CGFloat) -> Binding<Bool> {
         Binding(get: { shows(option) }, set: { enabled in
             guard !Self.limitsCombinations else {
                 selection = controls.setting(option, enabled: enabled)
                 return
             }
-            // A choice of the skip buttons alone, made under the rule, moves to their own switch.
-            var current = controls
-            if current == .skipButtons {
-                current = .neither
-                skipButtonsAlongside = true
-            }
-            if option == .skipButtons {
-                skipButtonsAlongside = enabled
-                selection = current
-            } else {
-                selection = current.setting(option, enabled: enabled)
-            }
+            var next = buttons
+            next.set(option, enabled: enabled, barWidth: barWidth)
+            store(next)
         })
+    }
+
+    /// Previous / Next Chapter's switch: on while a bar `barWidth` points wide shows them.
+    func chapterToggle(barWidth: CGFloat) -> Binding<Bool> {
+        Binding(get: { buttons.showsChapterButtons(barWidth: barWidth) }, set: { enabled in
+            var next = buttons
+            next.setChapterButtons(enabled: enabled, barWidth: barWidth)
+            store(next)
+        })
+    }
+
+    /// Another switch may move with the one tapped: it slides as that one does.
+    private func store(_ next: ReaderBarButtons) {
+        withAnimation {
+            // A choice of the skip buttons alone, made under the rule, moves to their own switch.
+            selection = next.options.filter { $0 != .skipButtons }
+                .reduce(Controls.neither) { $0.setting($1, enabled: true) }
+            skipButtonsAlongside = next.options.contains(.skipButtons)
+            turnedOnOrder = next.options.map(\.rawValue).joined(separator: ",")
+            chapterButtons = next.chapterButtons
+        }
+    }
+}
+
+/// The bar's buttons as its switches leave them (decision 145, pure). Where the bar has no room
+/// for all of them, the one turned on last wins: another button turned on turns Previous / Next
+/// Chapter off, and Previous / Next Chapter turned back on turns off the buttons turned on last,
+/// as many as it takes. Room is counted with Stop, which comes and goes with listening, so the
+/// chapter buttons never do.
+struct ReaderBarButtons: Equatable {
+    typealias Option = ReaderBarPreference.Controls
+
+    static let allOptions: [Option] = [.headphones, .autoTurn, .skipButtons]
+
+    /// The optional buttons that are on, the one turned on last at the end.
+    private(set) var options: [Option]
+    /// Previous / Next Chapter's own choice. A bar too narrow for it (the device turned, an iPad
+    /// window made smaller) hides them without changing it (`showsChapterButtons`).
+    private(set) var chapterButtons: Bool
+
+    init(options: [Option], chapterButtons: Bool = true) {
+        self.options = options
+        self.chapterButtons = chapterButtons
+    }
+
+    /// The most items the capsule holds: these, Play/Pause and Stop.
+    var mostCapsuleItems: Int {
+        2 + options.reduce(0) { $0 + ($1 == .skipButtons ? 2 : 1) }
+    }
+
+    func showsChapterButtons(barWidth: CGFloat) -> Bool {
+        chapterButtons && CapsuleLayout.fitsChapterButtons(barWidth: barWidth, items: mostCapsuleItems)
+    }
+
+    mutating func set(_ option: Option, enabled: Bool, barWidth: CGFloat) {
+        options.removeAll { $0 == option }
+        guard enabled else { return }
+        options.append(option)
+        chapterButtons = showsChapterButtons(barWidth: barWidth)
+    }
+
+    mutating func setChapterButtons(enabled: Bool, barWidth: CGFloat) {
+        chapterButtons = enabled
+        while enabled, !showsChapterButtons(barWidth: barWidth), !options.isEmpty { options.removeLast() }
     }
 }
 
@@ -78,7 +149,8 @@ struct ReaderBarPreference: DynamicProperty {
 /// ▶︎ ■ 🎧 in a glass capsule | next chapter ›, Stop (■, decision 68) only while a book's
 /// listening is the active listening progress, this book's or another's (decision 91), which
 /// Play/Pause and Stop then act on: the optional skip buttons flank these controls in place of headphones, with items
-/// shrinking on narrow widths so the glass shapes never merge (`CapsuleLayout`). Stop's coming
+/// shrinking on narrow widths so the glass shapes never merge (`CapsuleLayout`). The chapter
+/// buttons have a switch of their own and go where there is no room (decision 145). Stop's coming
 /// and going animates the capsule's width; Play/Pause's own symbol changes at once. After a
 /// Stop, VoiceOver's focus moves to Play. A custom glass bar, not the system's bottom
 /// toolbar, because its center turns into the chapter scrubber: holding the capsule for
@@ -134,10 +206,7 @@ struct ReaderBottomBar: View {
     private var showsAutoTurn: Bool { barPreference.shows(.autoTurn) }
     private var wideControls: Bool { showsSkipButtons || (showsHeadphones && showsAutoTurn) }
     private var showsSkipButtons: Bool { barPreference.shows(.skipButtons) }
-    /// The capsule's items with Stop showing: four at most under the rule, six without it.
-    private var mostCapsuleItems: Int {
-        2 + (showsSkipButtons ? 2 : 0) + (showsHeadphones ? 1 : 0) + (showsAutoTurn ? 1 : 0)
-    }
+    private var showsChapterButtons: Bool { barPreference.buttons.showsChapterButtons(barWidth: barFrame.width) }
 
     @Namespace private var glass
     /// A finger is on the capsule (from touch-down; reset on lift and on cancellation).
@@ -191,10 +260,14 @@ struct ReaderBottomBar: View {
         let scrubbing = reader.isScrubbing
         GlassContainer(spacing: 8) {
             ZStack {
-                previousChapter
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                nextChapter
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                Group {
+                    previousChapter
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    nextChapter
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                // Only as a switch changes: a bar found too narrow at its first layout has none.
+                .animation(.smooth(duration: 0.3), value: barPreference.buttons)
                 center
             }
         }
@@ -216,26 +289,27 @@ struct ReaderBottomBar: View {
 
     /// The margin the bar is drawn with.
     private var sideMargin: CGFloat {
-        guard wideControls, barFrame.width > 0 else { return Self.sideMargin }
-        // Keep the capsule's 44-point targets (four, or up to six without the rule) clear of
-        // the chapter buttons on compact screens.
-        return min(Self.sideMargin, max(0, (barFrame.width - CGFloat(mostCapsuleItems) * CapsuleLayout.minimumWidth) / 2
-            - Self.circleSize - CapsuleLayout.gapToCircles))
+        guard wideControls else { return Self.sideMargin }
+        return CapsuleLayout.sideMargin(
+            barWidth: barFrame.width, items: barPreference.buttons.mostCapsuleItems, showsChapterButtons: showsChapterButtons)
     }
 
     private var previousChapter: some View {
         chapterButton("Previous Chapter", systemImage: "chevron.backward", towardLeading: true) {
             reader.goToChapter(reader.chapterIndex - 1)
         }
-        .disabled(!isReading || reader.chapterIndex == 0)
+        .disabled(!hasPreviousChapter)
     }
 
     private var nextChapter: some View {
         chapterButton("Next Chapter", systemImage: "chevron.forward", towardLeading: false) {
             reader.goToChapter(reader.chapterIndex + 1)
         }
-        .disabled(!isReading || reader.chapterIndex + 1 >= reader.chapterCount)
+        .disabled(!hasNextChapter)
     }
+
+    private var hasPreviousChapter: Bool { isReading && reader.chapterIndex > 0 }
+    private var hasNextChapter: Bool { isReading && reader.chapterIndex + 1 < reader.chapterCount }
 
     /// A glass circle pushed out past its edge of the screen while scrubbing, on the same
     /// spring as the morph; under Reduce Motion it dissolves in place instead.
@@ -244,7 +318,7 @@ struct ReaderBottomBar: View {
         _ title: LocalizedStringKey, systemImage: String, towardLeading: Bool, action: @escaping () -> Void
     ) -> some View {
         let scrubbing = reader.isScrubbing
-        if !(scrubbing && reduceMotion) {
+        if showsChapterButtons && !(scrubbing && reduceMotion) {
             let push = sideMargin + Self.circleSize + Self.pushGap
             Button(title, systemImage: systemImage, action: action)
                 .labelStyle(.iconOnly)
@@ -438,6 +512,10 @@ struct ReaderBottomBar: View {
             if !showsHeadphones && isVoiceOverOn {
                 Button("Now Playing") { showsPlayer(nil) }
             }
+            if !showsChapterButtons {
+                if hasPreviousChapter { Button("Previous Chapter") { reader.goToChapter(reader.chapterIndex - 1) } }
+                if hasNextChapter { Button("Next Chapter") { reader.goToChapter(reader.chapterIndex + 1) } }
+            }
         }
 
         // Share Play's target with the adjustable position when all four buttons are needed.
@@ -476,7 +554,8 @@ struct ReaderBottomBar: View {
         let extra = isVoiceOverOn && !wideControls && reader.chapterSpan != nil ? positionWidth : 0
         let count = 1 + (showsStop ? 1 : 0)
             + (showsSkipButtons ? 2 : 0) + (showsHeadphones ? 1 : 0) + (showsAutoTurn ? 1 : 0)
-        return CapsuleLayout.itemWidth(barWidth: barFrame.width, items: count, extra: extra)
+        return CapsuleLayout.itemWidth(
+            barWidth: barFrame.width, items: count, extra: extra, showsChapterButtons: showsChapterButtons)
     }
 
     /// Stop fades in (and scales, unless Reduce Motion is on) in its own place, between Play
@@ -486,7 +565,7 @@ struct ReaderBottomBar: View {
     private var stopTransition: AnyTransition {
         let shift = barFrame.width > 0
             ? CapsuleLayout.edgeShift(barWidth: barFrame.width, showsHeadphones: showsHeadphones, showsSkipButtons: showsSkipButtons,
-                                      showsAutoTurn: showsAutoTurn)
+                                      showsAutoTurn: showsAutoTurn, showsChapterButtons: showsChapterButtons)
             : Self.capsuleItem.width / 2
         let appearance: AnyTransition = reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.6))
         return appearance.combined(with: .offset(x: -shift))
@@ -793,27 +872,53 @@ private struct PlayPauseSymbol: View {
 
 /// The capsule's items' width (decision 68, C21): 53 points each, narrowed on narrow bars so
 /// 12 points stay between the capsule and each chapter circle (the glass container merges
-/// shapes closer than 8), never under 44. `extra`: the room another item takes in the
-/// capsule (Position in Chapter, with VoiceOver). Pure.
+/// shapes closer than 8), never under 44. Without the chapter buttons their room is the
+/// capsule's. `extra`: the room another item takes in the capsule (Position in Chapter, with
+/// VoiceOver). Pure.
 enum CapsuleLayout {
     static let gapToCircles: CGFloat = 12
     static let minimumWidth: CGFloat = 44
 
-    static func itemWidth(barWidth: CGFloat, items: Int, extra: CGFloat = 0) -> CGFloat {
+    /// What a chapter button takes at each side of the capsule.
+    private static func circleRoom(_ showsChapterButtons: Bool) -> CGFloat {
+        showsChapterButtons ? ReaderBottomBar.circleSize + gapToCircles : 0
+    }
+
+    /// What is left at each side of the bar with `items` at their narrowest; negative where they
+    /// don't fit.
+    private static func leastMargin(barWidth: CGFloat, items: Int, showsChapterButtons: Bool) -> CGFloat {
+        (barWidth - CGFloat(items) * minimumWidth) / 2 - circleRoom(showsChapterButtons)
+    }
+
+    /// Whether the chapter buttons fit beside a capsule of `items`, clear of it and on the screen
+    /// (true until the bar is laid out).
+    static func fitsChapterButtons(barWidth: CGFloat, items: Int) -> Bool {
+        barWidth <= 0 || leastMargin(barWidth: barWidth, items: items, showsChapterButtons: true) >= 0
+    }
+
+    /// The bar's side margin: narrowed where `items` at 44 points need the room.
+    static func sideMargin(barWidth: CGFloat, items: Int, showsChapterButtons: Bool) -> CGFloat {
+        guard barWidth > 0 else { return ReaderBottomBar.sideMargin }
+        return min(
+            ReaderBottomBar.sideMargin,
+            max(0, leastMargin(barWidth: barWidth, items: items, showsChapterButtons: showsChapterButtons)))
+    }
+
+    static func itemWidth(barWidth: CGFloat, items: Int, extra: CGFloat = 0, showsChapterButtons: Bool = true) -> CGFloat {
         // A lone Play button uses the same diameter as the bar's height, including
         // during the first layout and in the player pull's source frame.
         if items == 1 { return ReaderBottomBar.capsuleItem.height }
         guard barWidth > 0 else { return ReaderBottomBar.capsuleItem.width }
-        let room = barWidth - 2 * ReaderBottomBar.sideMargin - 2 * ReaderBottomBar.circleSize - 2 * gapToCircles - extra
+        let room = barWidth - 2 * ReaderBottomBar.sideMargin - 2 * circleRoom(showsChapterButtons) - extra
         return min(ReaderBottomBar.capsuleItem.width, max(minimumWidth, room / CGFloat(max(items, 1))))
     }
 
     /// How far each end of the centered capsule moves when Stop comes or goes: half the width
     /// it adds (Stop, and the other items narrowing on a narrow bar).
     static func edgeShift(barWidth: CGFloat, showsHeadphones: Bool = true, showsSkipButtons: Bool = false,
-                          showsAutoTurn: Bool = false) -> CGFloat {
+                          showsAutoTurn: Bool = false, showsChapterButtons: Bool = true) -> CGFloat {
         func width(_ count: Int) -> CGFloat {
-            CGFloat(count) * itemWidth(barWidth: barWidth, items: count)
+            CGFloat(count) * itemWidth(barWidth: barWidth, items: count, showsChapterButtons: showsChapterButtons)
         }
         let count = 1 + (showsSkipButtons ? 2 : 0) + (showsHeadphones ? 1 : 0) + (showsAutoTurn ? 1 : 0)
         return (width(count + 1) - width(count)) / 2

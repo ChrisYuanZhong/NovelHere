@@ -5616,6 +5616,17 @@
         }
       }
     },
+    "If there isn't enough room, the Previous / Next Chapter buttons turn off." : {
+      "comment" : "Appearance sheet: footer under the bottom bar's switches, on a screen too narrow for all of its buttons (decision 145).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空间不足时，上一章／下一章按钮会自动关闭。"
+          }
+        }
+      }
+    },
     "Later Requests in Advanced sets the characters per request (up to 4,096); keep it within the service's own limit. A server on your own computer usually makes one answer at a time, so keep Requests at Once at 1." : {
       "comment" : "Server guide: costs, Later Requests and Requests at Once.",
       "localizations" : {
@@ -10064,6 +10075,16 @@
     "STFangsong" : {
       "comment" : "Font list: Apple's downloadable Chinese font family, shown until it is on the device; then the font's own localized name shows (design-2 §5.3; check against CTFontCopyLocalizedName after a download).",
       "localizations" : {
+    "Show Previous / Next Chapter Buttons" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示上一章／下一章按钮"
+          }
+        }
+      }
+    },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
