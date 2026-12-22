@@ -45,7 +45,7 @@ nonisolated struct ReaderTextStyle: Sendable, Hashable {
     var palette: ReaderPalette
     /// BCP 47 (`BookMetadata.language`); nil leaves it to the system.
     var language: String?
-    /// The reader's longer side in pixels: the pictures' sizes the text is laid out with
+    /// The screen's longer side in pixels: the pictures' sizes the text is laid out with
     /// are read no larger (so turning the device does not set the text again), and no
     /// picture is decoded larger; each is decoded at the size it is drawn
     /// (`ChapterTextLoader.decodedPixels`).

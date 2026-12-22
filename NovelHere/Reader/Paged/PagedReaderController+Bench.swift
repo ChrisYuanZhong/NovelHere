@@ -9,8 +9,8 @@
     /// 45), once per process, two seconds after the paged reader first comes to rest. It drives
     /// the reader's model as the bottom bar does (`beginScrub(atX:bar:)`, one `scrubMoved(toX:)`
     /// per display frame, `endScrub()`), in the page turn the reader has, after twelve plain
-    /// turns forward, one every 0.6 s, as a reader taps through pages (each one's longest
-    /// main-thread stretch is logged). The scrub's two cases:
+    /// turns forward from the middle chapter's start, one every 0.6 s, as a reader taps
+    /// through pages (each one's longest main-thread stretch is logged). The scrub's two cases:
     /// 1. Fast: from the capsule's place to the bar's trailing end in 0.4 s, to its leading end
     ///    in 0.4 s, to 70% of the bar in 0.15 s, then still until the text reaches the
     ///    slider's page, 0.3 s more, and the lift.
@@ -77,7 +77,11 @@
             Self.logger.info("Paged bench start: \(String(describing: controller.turn), privacy: .public), width \(Int(width))")
             observeRunLoop()
             self.link = FrameRate.displayLink(target: self, selector: #selector(tick), in: nil)
-            step = .turns(start: CACurrentMediaTime(), asked: 0)
+            // Always the same pages, whatever place the last run left; a moment to come to rest.
+            controller.go(
+                to: .containing(chapter: controller.reader.chapterCount / 2, offset: 0), direction: .forward, animated: false,
+                keepsAnchor: false)
+            step = .turns(start: CACurrentMediaTime() + 1, asked: 0)
         }
 
         // MARK: - Hooks from the controller
