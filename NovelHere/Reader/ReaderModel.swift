@@ -281,16 +281,9 @@ final class ReaderModel {
         if first { Task { await open() } }
     }
 
-    /// A bundled book never read or heard: only then does it open where the lessons have a
-    /// page to turn. After that it opens where the reader left it, as any other book, and the
-    /// lessons are shown there.
-    private func isUnreadPracticeBook() async -> Bool {
-        guard isPracticeBook else { return false }
-        // Unreadable counts as read: `open` then says so, and nothing is written over the place.
-        guard let saved = try? await app.services.savedPositions(bookID: bookID) else { return false }
-        return saved.reading == nil && saved.listening == nil
-    }
-
+    /// Where a bundled book opens, every time: at its first chapter with a page to turn, so that
+    /// the gesture lessons can be practiced there. The owner's choice, not a lost place
+    /// (decision 147).
     private func practiceStart() async -> TextPosition {
         // The bundled TOCs list every body chapter, excluding the title page.
         let chapters = book?.toc.map(\.chapterIndex) ?? []
@@ -335,14 +328,10 @@ final class ReaderModel {
         let isOpenHere = app.playing.book?.bookID == bookID
         let mark = ListeningMark.shown(in: app.playing, bookID: bookID, stored: nil)
         let start: TextPosition
-        if mark == nil, await isUnreadPracticeBook() {
+        if isPracticeBook {
             let jumps = jumpCount
             start = await practiceStart()
-            // Sent elsewhere meanwhile: the book's own start is not needed any more.
-            guard jumps == jumpCount else {
-                await deriveListening()
-                return
-            }
+            guard jumps == jumpCount else { return }
             progress = ReadingProgressKeeper(opened: start, keeping: nil)
         } else if let mark, mark.isActive {
             revealNext = true
