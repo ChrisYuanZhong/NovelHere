@@ -89,8 +89,7 @@ struct ReaderBarPreference: DynamicProperty {
 /// grows into the panel and pushes the chapter buttons off the screen as the track does
 /// (decision 82, `PlayerPull`, `PlayerPullPanel`).
 /// This is the one exception to PLAN §10's "glass comes only from standard components"; it
-/// uses `Glass.regular` only. Its metrics match the system bar it replaced (measured on the
-/// iPhone 18 Pro simulator: 48-point circles 28 points from the sides, a 106 × 48 capsule).
+/// uses `Glass.regular` only. Its sizes are its own design, the same on every device.
 ///
 /// Its whole band takes touches, from 8 points above the bar to the screen's bottom edge,
 /// so a slightly missed tap never turns a page or toggles the bars. The icons keep their
@@ -164,21 +163,27 @@ struct ReaderBottomBar: View {
     /// VoiceOver's focus goes to Play after a Stop.
     @AccessibilityFocusState private var isPlayFocused: Bool
 
-    /// The system bar's metrics (measured on the iPhone 18 Pro simulator, iOS 27.2).
+    /// The bar's design sizes: every touch target at least 44 points, the chapter buttons'
+    /// circles and the capsule equally tall. The margin is the most there is at the sides
+    /// (many buttons narrow it, `sideMargin`) and below (`bottomPadding`).
     static let sideMargin: CGFloat = 28
     static let circleSize: CGFloat = 48
-    /// How far the bar reaches into the home indicator's band: 28 points from the screen's
-    /// bottom over its 34, as the system's bar.
-    static let homeIndicatorOverlap: CGFloat = 6
     /// Between the bar and what stands on the line just above it: the playback notice's
     /// card, and 回到朗读位置's band (its capsule drawn 5 points past it).
     static let gapAbove: CGFloat = 8
     /// Each of the capsule's buttons at full width (`CapsuleLayout` narrows them).
-    static let capsuleItem = CGSize(width: 53, height: 48)
+    static let capsuleItem = CGSize(width: 53, height: circleSize)
     /// The line inside the stretched track starts this far from its ends.
     static let lineInset: CGFloat = 20
     /// The chapter buttons go this far beyond the screen's edge while scrubbing.
     static let pushGap: CGFloat = 8
+
+    /// From the screen's bottom edge to the bar's: as far as from its sides where the bottom
+    /// safe area is at least that deep, else the safe area, and never less than the page's
+    /// own least space there.
+    static func bottomPadding(safeArea: CGFloat) -> CGFloat {
+        max(min(safeArea, sideMargin), PageGeometry.minimumBottomPadding)
+    }
 
     private static let hapticsLogger = Logger(subsystem: "com.chriszhong.NovelHere", category: "Haptics")
 
@@ -209,6 +214,7 @@ struct ReaderBottomBar: View {
 
     // MARK: - Chapter buttons
 
+    /// The margin the bar is drawn with.
     private var sideMargin: CGFloat {
         guard wideControls, barFrame.width > 0 else { return Self.sideMargin }
         // Keep the capsule's 44-point targets (four, or up to six without the rule) clear of
@@ -239,7 +245,7 @@ struct ReaderBottomBar: View {
     ) -> some View {
         let scrubbing = reader.isScrubbing
         if !(scrubbing && reduceMotion) {
-            let push = Self.sideMargin + Self.circleSize + Self.pushGap
+            let push = sideMargin + Self.circleSize + Self.pushGap
             Button(title, systemImage: systemImage, action: action)
                 .labelStyle(.iconOnly)
                 .font(Self.iconFont)
@@ -616,7 +622,7 @@ struct ReaderBottomBar: View {
         holdRelease?.cancel()
         let bar = ScrubBar(
             minX: barFrame.minX, maxX: barFrame.maxX,
-            track: max(barFrame.width - 2 * (Self.sideMargin + Self.lineInset), 1),
+            track: max(barFrame.width - 2 * (sideMargin + Self.lineInset), 1),
             rightToLeft: layoutDirection == .rightToLeft)
         _ = reader.beginScrub(atX: x, bar: bar)
     }

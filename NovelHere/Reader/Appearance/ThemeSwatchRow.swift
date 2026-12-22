@@ -214,7 +214,7 @@ private struct ThemeSwatch: View {
                 picture = nil
                 return
             }
-            picture = await ThemePicturePicker.thumbnail(at: url, maxPixels: Int((diameter * displayScale).rounded(.up)))
+            picture = await ThemePicturePicker.thumbnail(at: url, filling: Int((diameter * displayScale).rounded(.up)))
         }
     }
 }

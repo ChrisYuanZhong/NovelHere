@@ -49,7 +49,7 @@ struct ThemePicturePicker: View {
                 thumbnail = nil
                 return
             }
-            thumbnail = await Self.thumbnail(at: url, maxPixels: Int((thumbnailSide * displayScale).rounded(.up)))
+            thumbnail = await Self.thumbnail(at: url, filling: Int((thumbnailSide * displayScale).rounded(.up)))
         }
         .alert(
             "Couldn't Use the Picture",
@@ -93,17 +93,31 @@ struct ThemePicturePicker: View {
         }
     }
 
-    /// A small copy of a stored picture (this row's thumbnail, a swatch), decoded off the
-    /// main actor.
+    /// A small copy of a stored picture (this row's thumbnail, a swatch) that fills a square
+    /// of `side` pixels, decoded off the main actor.
     @concurrent
-    nonisolated static func thumbnail(at url: URL, maxPixels: Int) async -> UIImage? {
+    nonisolated static func thumbnail(at url: URL, filling side: Int) async -> UIImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let longSide = thumbnailLongSide(
+            filling: side, width: properties?[kCGImagePropertyPixelWidth] as? Int ?? 0,
+            height: properties?[kCGImagePropertyPixelHeight] as? Int ?? 0)
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            kCGImageSourceThumbnailMaxPixelSize: longSide,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
+    }
+
+    /// The long side to decode a picture at so that its short side fills `side` pixels:
+    /// ImageIO limits the long side alone, which left a tall picture's width blurry. At most
+    /// four times `side`, so a panorama's thumbnail stays small.
+    nonisolated static func thumbnailLongSide(filling side: Int, width: Int, height: Int) -> Int {
+        let short = min(width, height)
+        guard short > 0 else { return side }
+        let ratio = min(Double(max(width, height)) / Double(short), 4)
+        return Int((Double(side) * ratio).rounded(.up))
     }
 }
 

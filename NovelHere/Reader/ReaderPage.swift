@@ -56,12 +56,14 @@ struct ReaderPage: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var longerSide: CGFloat = 0
+    /// The longer side of the screen the reader is on, in pixels; 0 until the first layout.
+    /// The screen's, not the window's: an iPad window being resized sets no text again.
+    @State private var screenPixels: CGFloat = 0
     /// The screen's height and the bottom of its safe area (the home indicator's band),
     /// where the bottom bar and 回到朗读位置 go.
     @State private var screenHeight: CGFloat = 0
     @State private var bottomSafeArea: CGFloat = 0
-    /// The screen's width inside its side safe areas, for the title's room.
+    /// The screen's width inside its side safe areas.
     @State private var usableWidth: CGFloat = 0
     @AppStorage("readerTutorialStep") private var personalTutorial = ReaderTutorialStep.first
     @State private var practiceTutorial = ReaderTutorialStep.first
@@ -78,6 +80,8 @@ struct ReaderPage: View {
     @State private var playbackFrame = CGRect.zero
     /// The chapter title's width on one line, untruncated.
     @State private var titleWidth: CGFloat = 0
+    /// Where the top bar's side buttons are, for the room between them.
+    @State private var titleRoom = TopBarTitleRoom()
     /// The bottom bar's top edge on screen, for the text kept clear of it with VoiceOver on.
     @State private var bottomBarTop: CGFloat?
     /// Where the reader was when the contents opened (its current entry).
@@ -123,7 +127,7 @@ struct ReaderPage: View {
     /// that shows them, the status bar did not come with them (iOS 27 simulator), and the
     /// Dynamic Island tap had nothing to tap; shown a frame, 100 ms or 1 s after they were
     /// made, without an animation, it did not come either. A tap before the bars are made
-    /// makes them, and they fade in 50 ms later with the status bar.
+    /// makes them, and they fade in two frames later with the status bar.
     @State private var areBarsMade = false
     /// The reader let go of memory when the app went to the background.
     @State private var isMemoryReleased = false
@@ -147,12 +151,15 @@ struct ReaderPage: View {
                         return ScreenMetrics(
                             width: proxy.size.width + insets.leading + insets.trailing,
                             height: proxy.size.height + insets.top + insets.bottom, bottomSafeArea: insets.bottom,
-                            usableWidth: proxy.size.width)
+                            usableWidth: proxy.size.width,
+                            usable: TopBarTitleRoom.Span(proxy.frame(in: .global)))
                     } action: { metrics in
-                        longerSide = max(metrics.width, metrics.height)
+                        screenPixels = Self.currentScreenPixels ?? max(metrics.width, metrics.height) * displayScale
                         screenHeight = metrics.height
                         usableWidth = metrics.usableWidth
                         bottomSafeArea = metrics.bottomSafeArea
+                        titleRoom.screenWidth = metrics.width
+                        titleRoom.usable = metrics.usable
                     }
                 status
             }
@@ -216,7 +223,7 @@ struct ReaderPage: View {
         .persistentSystemOverlays(showsControls ? .automatic : .hidden)
         .onChange(of: textStyle, initial: true) { _, style in
             // The screen's size is known after the first layout.
-            guard longerSide > 0 else { return }
+            guard screenPixels > 0 else { return }
             reader.setStyle(style)
         }
         .onChange(of: theme, initial: true) { _, theme in
@@ -262,7 +269,8 @@ struct ReaderPage: View {
         // as a tap's (`surfaceTapped`): the status bar comes only so.
         .task(id: hasShownControls) {
             guard hasShownControls, !areBarsMade else { return }
-            try? await Task.sleep(for: .milliseconds(50))
+            await DisplayFrame.next()
+            await DisplayFrame.next()
             withAnimation(.readerBars) { areBarsMade = true }
         }
         // The bars are made a second after the text first shows, while they are hidden, so
@@ -484,8 +492,8 @@ struct ReaderPage: View {
     /// 120 Hz frame, measured), and likewise while the player is up at any height (at compact
     /// its glass would show through the sheet's, and VoiceOver would reach its buttons under
     /// it; a pull's large sheet comes over it), in place, so the band the text follows in does
-    /// not change. It sits where the system's
-    /// bottom bar sat, its bottom 6 points into the home indicator's band; with the bars
+    /// not change. It stands as far from the
+    /// screen's bottom as from its sides, into the home indicator's band; with the bars
     /// hidden the button sits in the page's footer band.
     private var bottomControls: some View {
         ZStack(alignment: .bottom) {
@@ -560,10 +568,9 @@ struct ReaderPage: View {
             : max(bottomSafeArea, PageGeometry.minimumBottomPadding)
     }
 
-    /// From the screen's bottom edge to the bottom bar's: into the home indicator's band as
-    /// the system's bar (`ReaderBottomBar.homeIndicatorOverlap`).
+    /// From the screen's bottom edge to the bottom bar's.
     private var barBottomPadding: CGFloat {
-        max(bottomSafeArea - ReaderBottomBar.homeIndicatorOverlap, PageGeometry.minimumBottomPadding)
+        ReaderBottomBar.bottomPadding(safeArea: bottomSafeArea)
     }
 
     /// Opaque, not glass: it sits on the page while reading. Centered on the page's footer
@@ -622,6 +629,9 @@ struct ReaderPage: View {
         ToolbarItem(placement: .topBarLeading) {
             Button("Close", systemImage: "xmark") { present(.close) }
                 .allowsHitTesting(!reader.isBarHeld)
+                .onGeometryChange(for: TopBarTitleRoom.Span.self) { TopBarTitleRoom.Span($0.frame(in: .global)) } action: {
+                    titleRoom.close = $0
+                }
         }
         // The chapter's title in a glass capsule (as Photos shows its date): with no bar
         // background, a bare title would sit on the text. The bar's own shared background
@@ -630,7 +640,8 @@ struct ReaderPage: View {
         // semibold) and tightens before it truncates. There is no fixed width: it is as wide
         // as its title, up to the room the side buttons leave. The bar alone gave it that room
         // in portrait but only about 180 points in landscape (seen on iOS 27), so it asks for
-        // its title's width, capped at the room between the side groups. Tapping it opens the
+        // its title's width, capped at the room between the side groups as they stand
+        // (`TopBarTitleRoom`), and for no width until that is known. Tapping it opens the
         // contents at the current chapter (there is no separate Contents button), so it is
         // always there: an untitled chapter (front matter) shows the book's title, and a book
         // with no title either shows "Contents". A control, not a heading: VoiceOver reads
@@ -645,7 +656,7 @@ struct ReaderPage: View {
                     .lineLimit(1)
                     .allowsTightening(true)
                     .minimumScaleFactor(0.85)
-                    .frame(minWidth: min(titleWidth, titleRoom))
+                    .frame(minWidth: minimumTitleWidth)
                     .padding(.horizontal, Self.titlePadding)
                     .frame(minHeight: 44)
                     .contentShape(.capsule)
@@ -671,30 +682,25 @@ struct ReaderPage: View {
         ToolbarItemGroup(placement: .topBarTrailing) {
             bookmarkButton
                 .allowsHitTesting(!reader.isBarHeld)
+                .onGeometryChange(for: TopBarTitleRoom.Span.self) { TopBarTitleRoom.Span($0.frame(in: .global)) } action: {
+                    titleRoom.bookmark = $0
+                }
             Button("Appearance", systemImage: "textformat.size") { present(.appearance) }
                 .allowsHitTesting(!reader.isBarHeld)
+                .onGeometryChange(for: TopBarTitleRoom.Span.self) { TopBarTitleRoom.Span($0.frame(in: .global)) } action: {
+                    titleRoom.appearance = $0
+                }
         }
     }
 
     static let titleFont = Font.subheadline.weight(.semibold)
 
-    /// The most the title may ask for: the width the top bar leaves it, from the leading
-    /// group (Close) to the trailing one (two buttons in a glass group), less the gaps beside
-    /// it and the capsule's own padding. The system bar places the title just after the
-    /// leading group, not centered (iOS 27.2).
-    private var titleRoom: CGFloat {
-        max(
-            usableWidth - Self.topBarLeadingExtent - Self.topBarTrailingExtent - 2 * Self.topBarItemGap
-                - 2 * Self.titlePadding, 0)
+    /// The least width the title asks for: its own, up to the room between the side buttons
+    /// less the capsule's padding; none until that room is known.
+    private var minimumTitleWidth: CGFloat? {
+        titleRoom.width.map { min(titleWidth, max($0 - 2 * Self.titlePadding, 0)) }
     }
 
-    /// The top bar's side groups from the screen's edges, margins included, and the gap
-    /// between groups (measured, iPhone 18 Pro simulator, iOS 27.2: Close 16 to 60 points,
-    /// the trailing group 121 points in, the title 12 points after Close). Bar items keep
-    /// their size whatever the text size.
-    private static let topBarLeadingExtent: CGFloat = 60
-    private static let topBarTrailingExtent: CGFloat = 121
-    private static let topBarItemGap: CGFloat = 12
     /// The title capsule's padding on each side.
     private static let titlePadding: CGFloat = 12
 
@@ -1008,6 +1014,11 @@ struct ReaderPage: View {
             pinnedBottomInset: isVoiceOverOn ? barInset : 0, bottomBarInset: barInset, sheetShown: isCoveringSheetUp)
     }
 
+    /// The longer side, in pixels, of the screen the app's window is on now.
+    private static var currentScreenPixels: CGFloat? {
+        (AppWindow.current?.windowScene?.screen.nativeBounds.size).map { max($0.width, $0.height) }
+    }
+
     /// What the chapters' text is set from: a change sets them again.
     private var textStyle: ReaderTextStyle {
         let app = reader.app
@@ -1015,7 +1026,7 @@ struct ReaderPage: View {
             reader.appearance.font, imported: app.importedFonts, isUsable: { app.fontDownloads.isUsable($0) })
         return ReaderTextStyle(
             appearance: reader.appearance, palette: theme.palette, language: reader.book?.metadata.language,
-            displayScale: displayScale, longerSide: longerSide, font: font, boldText: legibilityWeight == .bold,
+            displayScale: displayScale, longerSide: screenPixels / displayScale, font: font, boldText: legibilityWeight == .bold,
             increasedContrast: colorSchemeContrast == .increased)
     }
 
@@ -1073,6 +1084,55 @@ nonisolated private struct ScreenMetrics: Equatable, Sendable {
     var bottomSafeArea: CGFloat
     /// The width inside the side safe areas.
     var usableWidth: CGFloat
+    /// Where that width is in the window.
+    var usable: TopBarTitleRoom.Span
+}
+
+/// The room the top bar's side buttons leave its title, from where they are on screen. Pure.
+/// The side buttons keep to the bar's ends whatever the title's width, as long as it fits
+/// between them, so a title no wider than this moves nothing it is worked out from.
+nonisolated struct TopBarTitleRoom: Equatable, Sendable {
+    /// From left to right in the window, in either layout direction.
+    nonisolated struct Span: Equatable, Sendable {
+        var minX: CGFloat
+        var maxX: CGFloat
+
+        init(minX: CGFloat, maxX: CGFloat) {
+            self.minX = minX
+            self.maxX = maxX
+        }
+
+        init(_ frame: CGRect) {
+            self.init(minX: frame.minX, maxX: frame.maxX)
+        }
+    }
+
+    var screenWidth: CGFloat = 0
+    /// The width inside the side safe areas.
+    var usable: Span?
+    var close: Span?
+    var bookmark: Span?
+    var appearance: Span?
+
+    /// Nil until every button's place is known, and while the places are not those of the
+    /// screen as it is now (it has turned, or the window was resized, and the bar has not
+    /// been laid out again).
+    ///
+    /// A button's frame may be smaller than the glass around it. The glass keeps inside the
+    /// bar's margin, so it reaches past the frame by less than the frame stands from the
+    /// edge; as much is left free on the side toward the title, which covers the glass there
+    /// and a gap.
+    var width: CGFloat? {
+        guard let usable, let close, let bookmark, let appearance else { return nil }
+        let group = Span(minX: min(bookmark.minX, appearance.minX), maxX: max(bookmark.maxX, appearance.maxX))
+        let (left, right) = close.minX < group.minX ? (close, group) : (group, close)
+        guard left.minX >= 0, left.minX < left.maxX, left.maxX < right.minX, right.minX < right.maxX,
+              right.maxX <= screenWidth
+        else { return nil }
+        let start = left.maxX + max(left.minX - usable.minX, 0)
+        let end = right.minX - max(usable.maxX - right.maxX, 0)
+        return max(end - start, 0)
+    }
 }
 
 /// The dimming the reader draws under the player sheet: the panel's at the same top

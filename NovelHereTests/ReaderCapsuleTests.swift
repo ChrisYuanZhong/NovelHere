@@ -86,4 +86,53 @@ struct ReaderCapsuleTests {
         // 320 points: 2 × 53 becomes 3 × 48.
         #expect(CapsuleLayout.edgeShift(barWidth: 320) == 19)
     }
+
+    /// As far from the screen's bottom as from its sides, inside a shallower safe area, and
+    /// never at the very edge.
+    @Test func theBarStandsInTheBottomSafeArea() {
+        #expect(ReaderBottomBar.bottomPadding(safeArea: 34) == ReaderBottomBar.sideMargin)
+        #expect(ReaderBottomBar.bottomPadding(safeArea: 20) == 20)
+        #expect(ReaderBottomBar.bottomPadding(safeArea: 0) == PageGeometry.minimumBottomPadding)
+    }
+}
+
+/// The room between the top bar's side buttons (`TopBarTitleRoom`).
+struct TopBarTitleRoomTests {
+    private typealias Span = TopBarTitleRoom.Span
+
+    private func room(
+        screen: CGFloat = 402, usable: Span = Span(minX: 0, maxX: 402), close: Span?, bookmark: Span?, appearance: Span?
+    ) -> CGFloat? {
+        TopBarTitleRoom(screenWidth: screen, usable: usable, close: close, bookmark: bookmark, appearance: appearance).width
+    }
+
+    @Test func isBetweenTheSideButtonsInEitherDirection() {
+        #expect(room(close: Span(minX: 16, maxX: 60), bookmark: Span(minX: 281, maxX: 333),
+                     appearance: Span(minX: 333, maxX: 386)) == 189)
+        #expect(room(close: Span(minX: 342, maxX: 386), bookmark: Span(minX: 69, maxX: 121),
+                     appearance: Span(minX: 16, maxX: 69)) == 189)
+    }
+
+    /// Frames 10 points inside the glass on every side leave the same room.
+    @Test func allowsForGlassAroundSmallerFrames() {
+        #expect(room(close: Span(minX: 26, maxX: 50), bookmark: Span(minX: 291, maxX: 323),
+                     appearance: Span(minX: 343, maxX: 376)) == 189)
+    }
+
+    @Test func leavesTheSideSafeAreasOut() {
+        #expect(room(screen: 874, usable: Span(minX: 62, maxX: 812), close: Span(minX: 78, maxX: 122),
+                     bookmark: Span(minX: 691, maxX: 743), appearance: Span(minX: 743, maxX: 796)) == 537)
+    }
+
+    @Test func isUnknownUntilTheButtonsArePlacedOnThisScreen() {
+        let close = Span(minX: 16, maxX: 60)
+        let bookmark = Span(minX: 281, maxX: 333)
+        #expect(room(close: close, bookmark: bookmark, appearance: nil) == nil)
+        #expect(room(close: nil, bookmark: bookmark, appearance: Span(minX: 333, maxX: 386)) == nil)
+        // The buttons where they were before the screen turned to portrait.
+        #expect(room(close: close, bookmark: Span(minX: 691, maxX: 743), appearance: Span(minX: 743, maxX: 796)) == nil)
+        // Not placed yet: on top of one another.
+        #expect(room(close: Span(minX: 0, maxX: 44), bookmark: Span(minX: 0, maxX: 44),
+                     appearance: Span(minX: 0, maxX: 44)) == nil)
+    }
 }

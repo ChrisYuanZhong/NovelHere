@@ -26,44 +26,34 @@ struct ContentsTOCList: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var chapterList: [TOCEntry] = []
-    @State private var outline: TOCOutline
-    /// The open parents: set from where the reader is each time the sheet opens, not kept
+    /// The contents as worked out from the entries, once for as long as they stay the same.
+    @State private var trees = ContentsTreeCache()
+    /// The open parents once one was opened or closed by hand; nil until then: those where
+    /// the reader is (`ContentsTree.initialExpansion`), each time the sheet opens, not kept
     /// across openings (the owner: collapsed by default).
-    @State private var expanded: Set<Int>
+    @State private var chosenExpansion: Set<Int>?
     @ScaledMetric(relativeTo: .body) private var indentStep = 16.0
 
-    init(book: BookRecord, current: TextPosition, onChoose: @escaping (TextPosition, Range<Int>?) -> Void) {
-        self.book = book
-        self.current = current
-        self.onChoose = onChoose
-        let outline = TOCOutline(book.toc)
-        _outline = State(initialValue: outline)
-        _expanded = State(initialValue: outline.initialExpansion(current: Self.currentIndex(in: book.toc, at: current)))
-    }
-
     var body: some View {
-        let entries = entries
-        let currentIndex = Self.currentIndex(in: entries, at: current)
-        let marked = outline.shownCurrent(currentIndex, expanded: expanded)
-        let partNumbers = UntitledParts.numbers(of: entries)
+        let tree = trees.tree(entries: entries, current: current)
+        let expanded = chosenExpansion ?? tree.initialExpansion
+        let marked = tree.outline.shownCurrent(tree.currentIndex, expanded: expanded)
         ScrollViewReader { proxy in
             // An open top-level parent heads its section (requests-5 decision 37): its row
             // stays pinned at the top as its chapters scroll under it, with its chevron to
             // close it; every other row is a plain row, as before.
+            // Each row is one view whatever it holds, with no condition around it: then the
+            // list makes only the rows on screen, not a long book's thousands. The rows and
+            // the entries they name come from the same tree, so every index is one it has.
             List {
-                ForEach(outline.sections(expanded: expanded)) { section in
+                ForEach(tree.outline.sections(expanded: expanded)) { section in
                     Section {
                         ForEach(section.rows, id: \.entry) { row in
-                            if entries.indices.contains(row.entry) {
-                                rowView(row, entry: entries[row.entry], entries: entries, partNumber: partNumbers[row.entry],
-                                        isMarked: row.entry == marked, isCurrent: row.entry == currentIndex, proxy: proxy)
-                            }
+                            rowView(row, in: tree, isMarked: row.entry == marked, proxy: proxy)
                         }
                     } header: {
-                        if let header = section.header, entries.indices.contains(header.entry) {
-                            rowView(header, entry: entries[header.entry], entries: entries,
-                                    partNumber: partNumbers[header.entry], isMarked: header.entry == marked,
-                                    isCurrent: header.entry == currentIndex, proxy: proxy)
+                        if let header = section.header {
+                            rowView(header, in: tree, isMarked: header.entry == marked, proxy: proxy)
                                 .id(header.entry)
                                 .textCase(nil)
                                 .font(.body)
@@ -79,10 +69,9 @@ struct ContentsTOCList: View {
             .onAppear {
                 if let marked { proxy.scrollTo(marked, anchor: .center) }
             }
-            .onChange(of: entries.count) {
-                outline = TOCOutline(entries)
-                expanded = outline.initialExpansion(current: currentIndex)
-                let shown = outline.shownCurrent(currentIndex, expanded: expanded)
+            .onChange(of: tree.entries) {
+                chosenExpansion = nil
+                let shown = tree.outline.shownCurrent(tree.currentIndex, expanded: tree.initialExpansion)
                 if let shown { proxy.scrollTo(shown, anchor: .center) }
             }
         }
@@ -96,19 +85,19 @@ struct ContentsTOCList: View {
 
     /// The title button (go there, or for a parent that is only a label, show or hide its
     /// entries) and, for a parent with a page of its own, the chevron button beside it.
-    @ViewBuilder
     private func rowView(
-        _ row: TOCOutline.Row, entry: TOCEntry, entries: [TOCEntry], partNumber: Int?, isMarked: Bool, isCurrent: Bool,
-        proxy: ScrollViewProxy
+        _ row: TOCOutline.Row, in tree: ContentsTree, isMarked: Bool, proxy: ScrollViewProxy
     ) -> some View {
-        let hasTarget = outline.hasOwnTarget(row.entry, entries: entries)
+        let entry = tree.entries[row.entry]
+        let isCurrent = row.entry == tree.currentIndex
+        let hasTarget = tree.outline.hasOwnTarget(row.entry, entries: tree.entries)
         let togglesOnTap = row.isParent && !hasTarget
-        HStack(spacing: 0) {
+        return HStack(spacing: 0) {
             Button {
-                if togglesOnTap { toggle(row.entry, proxy: proxy) } else { onChoose(entry.position, nil) }
+                if togglesOnTap { toggle(row.entry, in: tree, proxy: proxy) } else { onChoose(entry.position, nil) }
             } label: {
                 HStack(spacing: 8) {
-                    title(entry, partNumber: partNumber)
+                    title(entry, partNumber: tree.partNumbers[row.entry])
                         .fontWeight(isMarked ? .semibold : .regular)
                         .padding(.leading, CGFloat(min(row.depth, 4)) * indentStep)
                     Spacer(minLength: 0)
@@ -120,8 +109,9 @@ struct ContentsTOCList: View {
                     }
                     if togglesOnTap { chevron(isExpanded: row.isExpanded) }
                 }
-                .contentShape(Rectangle())
+                // The whole height takes the tap, not only the title's line.
                 .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             // Its own style per button: two default buttons in a list row would both fire.
             .buttonStyle(.plain)
@@ -131,11 +121,11 @@ struct ContentsTOCList: View {
                     togglesOnTap: togglesOnTap, isExpanded: row.isExpanded, containsCurrent: isMarked && !isCurrent))
             .accessibilityActions {
                 if row.isParent {
-                    Button(row.isExpanded ? "Collapse" : "Expand") { toggle(row.entry, proxy: proxy) }
+                    Button(row.isExpanded ? "Collapse" : "Expand") { toggle(row.entry, in: tree, proxy: proxy) }
                 }
             }
             if row.isParent && hasTarget {
-                Button { toggle(row.entry, proxy: proxy) } label: {
+                Button { toggle(row.entry, in: tree, proxy: proxy) } label: {
                     chevron(isExpanded: row.isExpanded)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
@@ -197,15 +187,16 @@ struct ContentsTOCList: View {
     /// (requests-5 decision 37); one closed where it is shown stays where it is. That close
     /// is not animated: animated, the pinned header's removal left the system's scroll edge
     /// blur stuck over half the list (seen on iOS 27.1).
-    private func toggle(_ entry: Int, proxy: ScrollViewProxy) {
-        let closesVolume = expanded.contains(entry) && outline.ancestors(of: entry).isEmpty
+    private func toggle(_ entry: Int, in tree: ContentsTree, proxy: ScrollViewProxy) {
+        var expanded = chosenExpansion ?? tree.initialExpansion
+        let wasOpen = expanded.remove(entry) != nil
+        if !wasOpen { expanded.insert(entry) }
+        let closesVolume = wasOpen && tree.outline.ancestors(of: entry).isEmpty
         guard closesVolume else {
-            withAnimation(reduceMotion ? nil : .snappy) {
-                if expanded.contains(entry) { expanded.remove(entry) } else { expanded.insert(entry) }
-            }
+            withAnimation(reduceMotion ? nil : .snappy) { chosenExpansion = expanded }
             return
         }
-        expanded.remove(entry)
+        chosenExpansion = expanded
         // Once the list has the row again.
         Task { proxy.scrollTo(entry) }
     }
@@ -215,9 +206,42 @@ struct ContentsTOCList: View {
     private var entries: [TOCEntry] {
         book.toc.isEmpty ? chapterList : book.toc
     }
+}
 
+/// What the contents list shows, worked out from its entries: a web novel has thousands, so
+/// this is done once, not at every draw. The outline's indices are always `entries`' own.
+final class ContentsTree {
+    let entries: [TOCEntry]
+    let current: TextPosition
+    let outline: TOCOutline
     /// The last entry at or before the reader's place.
-    private static func currentIndex(in entries: [TOCEntry], at current: TextPosition) -> Int? {
-        entries.lastIndex { $0.position <= current }
+    let currentIndex: Int?
+    /// Each entry's "Part N" number; nil for a titled one.
+    let partNumbers: [Int?]
+    /// The parents open when the sheet opens: the path to the current entry.
+    let initialExpansion: Set<Int>
+
+    init(entries: [TOCEntry], current: TextPosition) {
+        self.entries = entries
+        self.current = current
+        outline = TOCOutline(entries)
+        currentIndex = entries.lastIndex { $0.position <= current }
+        partNumbers = UntitledParts.numbers(of: entries)
+        initialExpansion = outline.initialExpansion(current: currentIndex)
+    }
+}
+
+/// Keeps the list's tree while its entries and the reader's place stay the same. Made empty,
+/// so making the view again costs nothing, and filled as the list is first drawn, so the
+/// list has its rows when it first appears and can scroll to the current one. Not observed.
+final class ContentsTreeCache {
+    private var kept: ContentsTree?
+
+    func tree(entries: [TOCEntry], current: TextPosition) -> ContentsTree {
+        // The same array compares at once, without its entries being read.
+        if let kept, kept.current == current, kept.entries == entries { return kept }
+        let tree = ContentsTree(entries: entries, current: current)
+        kept = tree
+        return tree
     }
 }

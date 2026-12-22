@@ -98,17 +98,29 @@ struct ReaderTutorial: View {
                 .transition(.opacity)
             HStack {
                 Button("Skip tutorial") { advance(.finished) }
+                    .background { touchArea { advance(.finished) } }
                 Spacer()
                 Button(step.next == .finished ? LocalizedStringKey("Done") : LocalizedStringKey("Next")) {
                     advance(step.next)
                 }
                 .buttonStyle(.borderedProminent)
                 .contentTransition(.opacity)
+                .background { touchArea { advance(step.next) } }
             }
             .font(.subheadline)
         }
         .padding()
         .frame(maxWidth: 320)
         .background(.background, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    /// Behind a button drawn less than 44 points tall: a tap that far around it takes it all
+    /// the same, with the card laid out as before.
+    private func touchArea(_ action: @escaping () -> Void) -> some View {
+        Color.clear
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(.rect)
+            .onTapGesture(perform: action)
+            .accessibilityHidden(true)
     }
 }
