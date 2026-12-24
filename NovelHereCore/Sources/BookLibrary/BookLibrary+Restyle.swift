@@ -138,7 +138,7 @@ extension BookLibrary {
         } catch {
             return .failed(.storage(StorageDiagnostic(.readFailed)))
         }
-        guard book.format != .txt else {
+        guard book.format != .txt, !usedRecognition(for: book) else {
             return await commitRestyle(of: book, chapters: [], kept: 0)
         }
         guard BookFiles.isPlainName(book.id), BookFiles.isPlainName(book.sourceFileName) else {
@@ -259,7 +259,7 @@ extension BookLibrary {
     /// format), EIO when it could not be read, the code itself for a file-system error.
     static func diagnosticCode(for failure: BookImportFailure) -> Int {
         switch failure {
-        case .unsupportedFormat, .drmProtected, .passwordProtected, .corrupt, .encodingUndetermined, .noText, .scannedPDF,
+        case .unsupportedFormat, .drmProtected, .passwordProtected, .corrupt, .encodingUndetermined, .noText, .scannedPDF, .recognitionFailed,
             .tooLarge, .tooLong:
             Int(EFTYPE)
         case .fileSystem(let code): code

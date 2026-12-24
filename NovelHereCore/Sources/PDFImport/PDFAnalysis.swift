@@ -34,6 +34,7 @@ struct PDFContents: Sendable {
     /// Heading size (to the half point) -> level 1...6, largest first.
     var headingLevels: [Double: Int]
     /// Pages with no text once running heads, footers and page numbers are gone.
+    var textlessPages = IndexSet()
     var textlessPageRatio: Double
 
     func chapter(at index: Int) throws -> ChapterContent {
@@ -128,6 +129,7 @@ enum PDFAnalysis {
                 contents = fromHeadings
             }
         }
+        contents.textlessPages = IndexSet(pages.lazy.filter(\.lines.isEmpty).map(\.index))
         contents.textlessPageRatio = textlessRatio
         let sizes = Set(contents.paragraphs.compactMap(\.headingSize)).sorted(by: >)
         contents.headingLevels = Dictionary(uniqueKeysWithValues: sizes.enumerated().map { ($1, min($0 + 1, 6)) })

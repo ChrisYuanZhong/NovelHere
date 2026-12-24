@@ -235,6 +235,18 @@ import Testing
         #expect(PageFurniture.mask("XII  The Title 34") == "# the title #")
     }
 
+    @Test func repeatedScannedProseWithShorterGlyphBoundsSurvives() {
+        let pages = (0..<8).map { index in
+            PDFPageText(index: index, width: 400, height: 600, lines: [
+                Self.line("On the morning of day \(index) the harbor", y: 535, width: Self.full, style: PDFTextStyle(size: 8)),
+                Self.line("was still and the water was clear.", y: 523, width: Self.full),
+                Self.line("Page \(index + 1) of 8", y: 16, width: 60)
+            ], recognized: true)
+        }
+        let dropped = PageFurniture.furniture(in: pages, bodySize: 10)
+        for lines in dropped { #expect(lines == [2]) }
+    }
+
     @Test func runningHeadsRepeatChapterHeadingsDoNot() throws {
         func page(_ index: Int, head: String?, foot: String?, first: String = "Body text of the page set full to the right edge.") -> PDFPageText {
             var lines: [PDFTextLine] = []

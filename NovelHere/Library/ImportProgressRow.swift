@@ -43,6 +43,8 @@ struct ImportProgressRow: View {
     private static func detail(_ status: BookImporter.Status) -> String {
         let progress = status.progress
         switch progress.stage {
+        case .recognizing(let done, let count):
+            return String(localized: "\(done) of \(count) pages recognized")
         case .reading:
             return String(localized: "Reading the file…")
         case .converting:
@@ -60,6 +62,7 @@ struct ImportProgressRow: View {
         let progress = status.progress
         guard let count = progress.chapterCount, count > 0 else { return nil }
         switch progress.stage {
+        case .recognizing(let done, let total): return Double(done) / Double(max(1, total))
         case .reading: return nil
         case .converting: return Double(progress.convertedChapters) / Double(count)
         case .writing, .finished: return 1

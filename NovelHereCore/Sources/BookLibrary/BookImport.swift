@@ -7,6 +7,8 @@ import TXTImport
 
 /// How to import one file.
 public struct BookImportOptions: Sendable {
+    var scan: ScanImport?
+
     /// The largest source file accepted, of any format. An EPUB is read entry by entry from
     /// the file (`EPUBBook`), so its size does not decide the memory an import takes.
     public static let defaultMaxSourceBytes: Int64 = 256 << 20
@@ -65,6 +67,7 @@ public struct ImportProgress: Sendable, Equatable {
     public enum Stage: Sendable, Equatable {
         /// Copying the source and hashing it (for the duplicate check).
         case reading
+        case recognizing(completed: Int, total: Int)
         /// Converting chapters into the internal model.
         case converting
         /// Writing the text file and the rows.
@@ -149,9 +152,9 @@ public enum BookImportFailure: Error, Equatable, Sendable {
     case encodingUndetermined
     /// The book has no text at all.
     case noText
-    /// A PDF whose pages are pictures (a scan) with no text: NovelHere does not recognize
-    /// text in pictures (decision 71).
-    case scannedPDF
+    /// A scan requires explicit confirmation before recognition.
+    case scannedPDF(pages: IndexSet)
+    case recognitionFailed(page: Int)
     /// The importing task was canceled.
     case canceled
     /// The catalog refused the rows or could not be written.

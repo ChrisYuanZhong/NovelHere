@@ -165,6 +165,9 @@ enum PageFurniture {
                 if !isText { dropped[candidate.page].insert(candidate.line) }
                 continue
             }
+            // OCR estimates size from glyph bounds. Even adjacent lines of the same font
+            // can differ enough to classify a repeated opening sentence as a small header.
+            if pages[candidate.page].recognized && !candidate.standsApart { continue }
             // Smaller than the body, or standing apart in the margin, as running heads are. A
             // line in the body's size that stands apart where no page nearby shows the text
             // block's edge may as well be a heading opening each page: it stays.

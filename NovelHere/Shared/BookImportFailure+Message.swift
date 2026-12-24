@@ -31,7 +31,9 @@ extension BookImportFailure {
         case .noText:
             String(localized: "The book has no text.")
         case .scannedPDF:
-            String(localized: "This PDF is pictures of pages, like a scan, with no text to read. NovelHere can't recognize text in pictures.")
+            String(localized: "Import this scanned PDF with text recognition.")
+        case .recognitionFailed(let page):
+            String(localized: "Couldn't recognize page \(page). Try again to continue from this page.")
         case .canceled:
             String(localized: "The import was canceled.")
         case .storage:

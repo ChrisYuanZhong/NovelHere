@@ -16,6 +16,7 @@ struct NovelHereApp: App {
     /// a background launch by a remote command has none), App Intents get the way to the
     /// launched facade (`ServicesProvider`, PLAN 8), and the notification delegate is set.
     init() {
+        OCRBackground.register()
         let model = AppModel()
         model.start()
         _model = State(initialValue: model)

@@ -4,7 +4,7 @@ import Foundation
 /// A rectangle in a page's display space: points from the bottom left corner of the page
 /// as it is shown (crop box, rotation applied), y up. Doubles rather than `CGRect`, so the
 /// reflow rules are plain values a test can write down.
-struct PDFBox: Sendable, Hashable {
+struct PDFBox: Sendable, Hashable, Codable {
     var minX: Double
     var minY: Double
     var maxX: Double
@@ -27,8 +27,8 @@ struct PDFBox: Sendable, Hashable {
 }
 
 /// How a stretch of a line is set, as the PDF sets it.
-struct PDFTextStyle: Sendable, Hashable {
-    enum Shift: Sendable, Hashable {
+struct PDFTextStyle: Sendable, Hashable, Codable {
+    enum Shift: Sendable, Hashable, Codable {
         case none, superscript, `subscript`
     }
 
@@ -51,14 +51,14 @@ struct PDFTextStyle: Sendable, Hashable {
 }
 
 /// A stretch of a line in one style.
-struct PDFTextSpan: Sendable, Hashable {
+struct PDFTextSpan: Sendable, Hashable, Codable {
     /// UTF-16 offsets into the line's text.
     var range: Range<Int>
     var style: PDFTextStyle
 }
 
 /// One line of a page as PDFKit groups the page's text.
-struct PDFTextLine: Sendable, Hashable {
+struct PDFTextLine: Sendable, Hashable, Codable {
     /// The line's characters, trimmed, with ligatures spelled out and no line breaks.
     var text: String
     var box: PDFBox
@@ -89,9 +89,10 @@ struct PDFTextLine: Sendable, Hashable {
 }
 
 /// The text of one page, its lines in PDFKit's reading order.
-struct PDFPageText: Sendable, Hashable {
+struct PDFPageText: Sendable, Hashable, Codable {
     var index: Int
     var width: Double
     var height: Double
     var lines: [PDFTextLine]
+    var recognized = false
 }

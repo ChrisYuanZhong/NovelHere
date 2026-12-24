@@ -13800,22 +13800,6 @@
         }
       }
     },
-    "This PDF is pictures of pages, like a scan, with no text to read. NovelHere can't recognize text in pictures." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This PDF is pictures of pages, like a scan, with no text to read. NovelHere can’t recognize text in pictures."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 PDF 由页面图片组成（如扫描件），没有可读的文字。“书在”无法识别图片中的文字。"
-          }
-        }
-      }
-    },
     "This Voice Was Removed" : {
       "localizations" : {
         "zh-Hans" : {
@@ -17385,6 +17369,208 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@，共 %2$@"
+          }
+        }
+      }
+    },
+    "This PDF needs text recognition before it can be read or played. Recognition happens on your device and may make mistakes. Check a page before importing." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 PDF 需要先识别文字才能阅读或播放。文字识别在设备上进行，结果可能有误。请在导入前检查页面。"
+          }
+        }
+      }
+    },
+    "Recognition Language" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "识别语言"
+          }
+        }
+      }
+    },
+    "English" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "英语"
+          }
+        }
+      }
+    },
+    "Simplified Chinese" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "简体中文"
+          }
+        }
+      }
+    },
+    "Traditional Chinese" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "繁体中文"
+          }
+        }
+      }
+    },
+    "Recognizing this page…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在识别此页…"
+          }
+        }
+      }
+    },
+    "Couldn't Preview This Page" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Preview This Page"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法预览此页"
+          }
+        }
+      }
+    },
+    "Recognize Text" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "识别文字"
+          }
+        }
+      }
+    },
+    "Import with Text Recognition" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "识别文字并导入"
+          }
+        }
+      }
+    },
+    "Original scanned page" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原始扫描页面"
+          }
+        }
+      }
+    },
+    "Page Image Unavailable" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "页面图像不可用"
+          }
+        }
+      }
+    },
+    "Recognized Text" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "识别出的文字"
+          }
+        }
+      }
+    },
+    "No text was recognized on this page. Try another page or language." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能在此页识别出文字。请尝试其他页面或语言。"
+          }
+        }
+      }
+    },
+    "Recognizing Text in “%@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在识别“%@”中的文字"
+          }
+        }
+      }
+    },
+    "%lld of %lld pages recognized" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已识别 %1$lld 页，共 %2$lld 页"
+          }
+        }
+      }
+    },
+    "Import this scanned PDF with text recognition." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请使用文字识别导入此扫描版 PDF。"
+          }
+        }
+      }
+    },
+    "Couldn't recognize page %lld. Try again to continue from this page." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t recognize page %lld. Try again to continue from this page."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法识别第 %lld 页。重试以从此页继续。"
+          }
+        }
+      }
+    },
+    "Resume" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续"
+          }
+        }
+      }
+    },
+    "This page could not be recognized. Try a different language or check the PDF." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能识别此页。请尝试其他语言或检查 PDF 文件。"
           }
         }
       }

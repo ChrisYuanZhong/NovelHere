@@ -275,7 +275,7 @@ public actor BookLibrary: BookTextSource {
         try Self.checkCancellation()
         let source = try OpenedSource.open(
             url, as: facts.format, title: options.title, txtEncoding: options.txtEncoding,
-            chapterRules: options.chapterRules)
+            chapterRules: options.chapterRules, ocr: try options.scan?.validatedSettings(hash: facts.sha256, progress: progress))
         let bookID = UUID().uuidString
         let staged = try BookStaging(layout: layout, progress: progress)
             .stage(source, bookID: bookID, copying: url, sourceHash: facts.sha256)

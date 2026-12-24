@@ -23,6 +23,7 @@ extension AppModel {
     /// before the book's own formatting was kept, files handed over meanwhile, and in debug
     /// builds the automation of the launch arguments.
     func launched() async {
+        scans.resumeIfNeeded(into: self)
         await services.setDownloadWording(AppDownloadWording())
         downloads.start(services)
         // The reader's font, made usable in this process without delaying the rest (the Apple
@@ -67,6 +68,7 @@ extension AppModel {
         switch scenePhase {
         case .background where !isInBackground:
             isInBackground = true
+            scans.enteredBackground()
             // A theme's in-place edit still waiting for its write (design-2 §4.4).
             themeWrites.flush()
             // The sleep timer's length may have changed on Settings → Siri Shortcuts.
@@ -75,6 +77,7 @@ extension AppModel {
         case .active where isInBackground:
             isInBackground = false
             send(.enteredForeground)
+            scans.becameActive(into: self)
         default:
             break
         }

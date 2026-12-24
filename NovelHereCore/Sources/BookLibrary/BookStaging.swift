@@ -36,6 +36,9 @@ struct BookStaging {
             progress(ImportProgress(stage: .writing, convertedChapters: chapters.count, chapterCount: chapters.count))
             try storeCover(of: source, in: directory)
             try LibraryFiles.write(Data(sourceHash.utf8), to: BookFiles.sourceHashFile(in: directory))
+            if source.recognized {
+                try LibraryFiles.write(Data("Vision OCR".utf8), to: BookFiles.recognitionMarker(in: directory))
+            }
             try LibraryFiles.sync(sourceCopy)
             return Staged(directory: directory, chapters: chapters, toc: toc, languageSample: languageSample)
         } catch {

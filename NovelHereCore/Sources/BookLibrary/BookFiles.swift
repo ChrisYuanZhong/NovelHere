@@ -7,6 +7,7 @@ import Foundation
 ///     source.<ext>    the imported file as it was (`BookRecord.sourceFileName`)
 ///     text.utf8       every chapter's display text, back to back, written once
 ///     cover.<ext>     the cover image as stored in the book, when it has one
+///     recognized.txt   present for scanned PDFs imported using Vision
 ///     source.sha256   hex SHA-256 of the source file: the duplicate check
 ///
 /// A book's files are written into a directory of their own under `importing/` and moved to
@@ -32,6 +33,8 @@ enum BookFiles {
     static func textFile(in directory: URL) -> URL {
         directory.appendingPathComponent(textFileName)
     }
+
+    static func recognitionMarker(in directory: URL) -> URL { directory.appendingPathComponent("recognized.txt") }
 
     static func sourceHashFile(in directory: URL) -> URL {
         directory.appendingPathComponent(sourceHashFileName)

@@ -7,6 +7,11 @@ import ImageIO
 /// on both platforms.
 enum CoverRenderer {
     static func png(of page: CGPDFPage, maxPixels: Int) -> Data? {
+        guard let image = image(of: page, maxPixels: maxPixels) else { return nil }
+        return png(image)
+    }
+
+    static func image(of page: CGPDFPage, maxPixels: Int) -> CGImage? {
         let box = page.getBoxRect(.cropBox)
         guard box.isFiniteRect, box.width >= 1, box.height >= 1, maxPixels >= 1 else { return nil }
         let rotation = ((Int(page.rotationAngle) % 360) + 360) % 360
@@ -27,7 +32,10 @@ enum CoverRenderer {
         context.concatenate(page.getDrawingTransform(.cropBox, rect: CGRect(origin: .zero, size: size), rotate: 0, preserveAspectRatio: true))
         context.clip(to: box)
         context.drawPDFPage(page)
-        guard let image = context.makeImage() else { return nil }
+        return context.makeImage()
+    }
+
+    static func png(_ image: CGImage) -> Data? {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.png" as CFString, 1, nil) else {
             return nil

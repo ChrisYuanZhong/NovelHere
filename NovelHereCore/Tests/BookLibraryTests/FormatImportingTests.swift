@@ -154,7 +154,7 @@ import Testing
     @Test func aScannedPDFIsRefused() async throws {
         let fixture = try LibraryFixture()
         let url = try fixture.write(try SimplePDF.pictures(pageCount: 3), named: "scan.pdf")
-        await #expect(throws: BookImportFailure.scannedPDF) {
+        await #expect(throws: BookImportFailure.scannedPDF(pages: IndexSet(integersIn: 0..<3))) {
             try await fixture.library.importBook(from: url)
         }
         try fixture.expectEmpty()

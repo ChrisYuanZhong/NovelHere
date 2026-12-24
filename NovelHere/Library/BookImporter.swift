@@ -211,6 +211,13 @@ final class BookImporter {
             default:
                 break
             }
+        } catch .scannedPDF(let pages) {
+            do {
+                let canPresent = encodingQuestion == nil && replacementQuestion == nil && failures.isEmpty && duplicates.isEmpty
+                try await model.scans.offer(job.url, pages: pages, present: canPresent)
+            } catch {
+                batchFailures.append(Failure(fileName: fileName, message: BookImportFailure.storage.message))
+            }
         } catch .encodingUndetermined where job.encoding == nil && encodingQuestion == nil {
             encodingQuestion = EncodingQuestion(url: job.url, fileName: fileName, removesFile: job.removesFile)
             isHeld = true

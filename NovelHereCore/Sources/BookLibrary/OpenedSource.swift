@@ -22,6 +22,7 @@ struct OpenedSource: Sendable {
     var sourceEncoding: String?
     /// TXT: how the encoding was decided and whether bytes were replaced.
     let txtDecoding: TXTDecoding?
+    var recognized = false
 
     /// - Parameters:
     ///   - title: replaces the book's own title (the book's metadata, the file name); nil
@@ -31,7 +32,8 @@ struct OpenedSource: Sendable {
     ///   - chapterRules: the heading rules for text that marks no chapters itself: TXT,
     ///     RTF, HTML and Markdown.
     static func open(
-        _ url: URL, as format: BookFormat, title: String?, txtEncoding: String.Encoding?, chapterRules: [ChapterRule]
+        _ url: URL, as format: BookFormat, title: String?, txtEncoding: String.Encoding?, chapterRules: [ChapterRule],
+        ocr: PDFOCRSettings? = nil
     ) throws(BookImportFailure) -> OpenedSource {
         switch format {
         case .epub:
@@ -54,16 +56,27 @@ struct OpenedSource: Sendable {
         case .pdf:
             let book: PDFBook
             do {
+                if let ocr {
+                    book = try PDFBook(url: url, ocr: ocr)
+                    try Task.checkCancellation()
+                    var source = OpenedSource(book: book, format: .pdf, title: title)
+                    source.recognized = true
+                    return source
+                }
                 book = try PDFBook(url: url)
+            } catch PDFOCRError.page(let index) {
+                throw .recognitionFailed(page: index + 1)
+            } catch PDFOCRError.storage {
+                throw .storage
             } catch {
                 throw refusal(error, of: url, as: .pdf)
             }
-            // Decision 71: no text recognition. Reading every page happens here, once; the
+            // Initial pass before offering recognition. Reading every page happens here, once; the
             // book keeps what it found for the chapters. A canceled task stops the pass,
             // which then finds no page without text: canceled, not a PDF of text.
             let textlessPageRatio = book.textlessPageRatio
             try BookLibrary.checkCancellation()
-            if textlessPageRatio >= scannedPDFRatio { throw .scannedPDF }
+            if textlessPageRatio >= scannedPDFRatio { throw .scannedPDF(pages: book.textlessPages) }
             return OpenedSource(book: book, format: .pdf, title: title)
         case .fb2:
             let book: FB2Book
@@ -126,7 +139,7 @@ struct OpenedSource: Sendable {
     }
 
     /// A PDF with at least this share of pages without text is pictures of pages (a scan),
-    /// which NovelHere does not read (decision 71).
+    /// which needs recognition (§4.8.1).
     static let scannedPDFRatio = 0.9
 
     /// The failure an importer's refusal of `url` stands for (`failure(for:)`): a document

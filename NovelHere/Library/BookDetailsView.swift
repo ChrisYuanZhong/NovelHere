@@ -14,6 +14,7 @@ struct BookDetailsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var fileSize: Int64?
+    @State private var recognized = false
     /// The book is being decoded again in another encoding.
     @State private var isChangingEncoding = false
     @State private var encodingFailure: BookImportFailure?
@@ -52,6 +53,7 @@ struct BookDetailsView: View {
         }
         .sheetDetents([.medium, .large])
         .task(id: book.id) {
+            recognized = model.services.library.usedRecognition(for: book)
             fileSize = await BookFileSize.ofSource(of: book, in: model.services.library)
         }
         .alert("Couldn't Change the Encoding", isPresented: isShowingEncodingFailure, presenting: encodingFailure) { _ in
@@ -154,7 +156,7 @@ struct BookDetailsView: View {
         case .epub: "EPUB"
         case .mobi: "MOBI"
         case .azw3: "AZW3"
-        case .pdf: "PDF"
+        case .pdf: recognized ? "PDF (OCR)" : "PDF"
         case .fb2: "FB2"
         case .docx: "DOCX"
         case .rtf: "RTF"

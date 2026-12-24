@@ -7,8 +7,8 @@ import Synchronization
 /// paragraphs, running heads, footers and page numbers dropped, hyphenation undone,
 /// headings, emphasis, colors and sizes kept as formatting runs (decision 70), chapters
 /// from the outline (bookmarks) or, without one, from TXT's chapter rules. Tables, figures
-/// and page layout are lost; there is no OCR, so a scanned PDF has no text
-/// (`textlessPageRatio`).
+/// and page layout are lost. The optional OCR initializer recognizes scanned pages;
+/// ordinary imports leave them empty (`textlessPageRatio`).
 ///
 /// Opening reads the header, the document information and the outline only. The pages are
 /// read once, in order, the first time the chapters are asked for (`chapterCount`, `toc`,
@@ -54,6 +54,7 @@ public final class PDFBook: BookSource {
         var lines = PDFBook.maxLines
     }
 
+    private let ocr: PDFOCRSettings?
     private let limits: Limits
 
     /// The file's bytes, mapped.
@@ -80,7 +81,15 @@ public final class PDFBook: BookSource {
         try self.init(url: url, limits: Limits())
     }
 
-    init(url: URL, limits: Limits) throws {
+    /// Recognizes textless pages once, checkpointing each page before continuing.
+    /// The caller owns the private directory and removes it after publication or cancellation.
+    public convenience init(url: URL, ocr: PDFOCRSettings) throws {
+        try self.init(url: url, limits: Limits(), ocr: ocr)
+        _ = try analyzed()
+    }
+
+    init(url: URL, limits: Limits, ocr: PDFOCRSettings? = nil) throws {
+        self.ocr = ocr
         self.limits = limits
         let data: Data
         do {
@@ -132,6 +141,30 @@ public final class PDFBook: BookSource {
         PDFFileFacts.looksLikePDF(head)
     }
 
+    /// Recognizes a representative interior page and persists it for the eventual import.
+    public static func preview(url: URL, ocr: PDFOCRSettings, pageIndex: Int? = nil) throws -> PDFOCRPreview {
+        let book = try PDFBook(url: url, limits: Limits())
+        let index = pageIndex ?? min(book.pageCount - 1, max(0, book.pageCount / 3))
+        guard (0..<book.pageCount).contains(index) else { throw PDFOCRError.page(index) }
+        let checkpoint = try PDFOCRCheckpoint(settings: ocr, pageCount: book.pageCount)
+        return try book.document.withLock { document in
+            try Task.checkCancellation()
+            guard let page = document.page(at: index) else { throw PDFOCRError.page(index) }
+            let image = try PDFOCRReader.image(of: page, index: index)
+            let text: PDFPageText
+            if let saved = try checkpoint.page(at: index) {
+                text = saved
+            } else {
+                let native = PDFPageReader.read(page, index: index)
+                text = ocr.needsRecognition(native) ? try PDFOCRReader.read(page, index: index, settings: ocr, image: image) : native
+                try Task.checkCancellation()
+                try checkpoint.save(text)
+            }
+            try Task.checkCancellation()
+            return PDFOCRPreview(image: image, text: text.lines.map(\.text).joined(separator: "\n"), pageIndex: index, pageCount: book.pageCount)
+        }
+    }
+
     // MARK: BookSource
 
     /// At least 1: a PDF without text has one empty chapter, and the library reports that it
@@ -147,6 +180,9 @@ public final class PDFBook: BookSource {
     public var toc: [TOCEntry] {
         (try? analyzed())?.toc ?? []
     }
+
+    /// Reuse the exact scan decision after stripping recurring headers, footers and numbers.
+    public var textlessPages: IndexSet { (try? analyzed())?.textlessPages ?? [] }
 
     /// The share of the pages read (0...1) with no text once running heads, footers and
     /// page numbers are dropped: near 1 for a scanned book, which has pictures of pages and
@@ -190,6 +226,7 @@ public final class PDFBook: BookSource {
             do {
                 let pages = try readPages()
                 let analyzed = try PDFAnalysis.analyze(pages: pages, outline: outline)
+                try Task.checkCancellation()
                 state = .done(analyzed)
                 return analyzed
             } catch let error as BookImportError {
@@ -205,6 +242,7 @@ public final class PDFBook: BookSource {
     ///   is not returned.
     private func readPages() throws -> [PDFPageText] {
         let count = pageCount
+        let checkpoint = try ocr.map { try PDFOCRCheckpoint(settings: $0, pageCount: count) }
         var pages: [PDFPageText] = []
         pages.reserveCapacity(count)
         var characters = 0
@@ -216,19 +254,31 @@ public final class PDFBook: BookSource {
             // A document that no longer opens, or a page it does not return, would lose text:
             // the import fails with the reason instead of going on with pages left blank.
             let read = try autoreleasepool { () throws -> [PDFPageText] in
-                guard let document = Self.openDocument(data), !document.isLocked else {
-                    throw BookImportError.malformed("PDF could not be opened again at page \(start + 1)")
-                }
+                var opened: PDFDocument?
                 var batch: [PDFPageText] = []
                 var batchCharacters = 0
-                for index in start..<min(start + Self.pagesPerDocument, count) {
+                // Scans can cache large decoded source images in their PDFDocument.
+                // Reopen per page during OCR so those caches die with each bitmap.
+                let batchSize = ocr == nil ? Self.pagesPerDocument : 1
+                for index in start..<min(start + batchSize, count) {
                     try Task.checkCancellation()
                     // PDFKit's text objects are autoreleased: drained page by page.
                     let page = try autoreleasepool { () throws -> PDFPageText in
+                        if let saved = try checkpoint?.page(at: index) { return saved }
+                        if opened == nil { opened = Self.openDocument(data) }
+                        guard let document = opened, !document.isLocked else {
+                            throw BookImportError.malformed("PDF could not be opened again at page \(index + 1)")
+                        }
                         guard let page = document.page(at: index) else {
                             throw BookImportError.malformed("page \(index + 1) unreadable")
                         }
-                        return PDFPageReader.read(page, index: index)
+                        var text = PDFPageReader.read(page, index: index)
+                        if let ocr, ocr.needsRecognition(text) {
+                            text = try PDFOCRReader.read(page, index: index, settings: ocr)
+                        }
+                        try Task.checkCancellation()
+                        try checkpoint?.save(text)
+                        return text
                     }
                     let pageCharacters = page.lines.reduce(0) { $0 + $1.text.utf16.count }
                     characters += pageCharacters
@@ -236,6 +286,7 @@ public final class PDFBook: BookSource {
                     guard characters <= limits.characters, lines <= limits.lines else {
                         throw BookImportError.tooLong
                     }
+                    ocr?.progress(index + 1, count)
                     batch.append(page)
                     batchCharacters += pageCharacters
                     if batchCharacters >= Self.charactersPerDocument { break }

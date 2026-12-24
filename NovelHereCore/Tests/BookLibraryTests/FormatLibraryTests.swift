@@ -426,7 +426,7 @@ import Testing
         }.value
         #expect(canceled.failure == .canceled)
         // Not canceled, the same file is what it is: a scan.
-        #expect(throws: BookImportFailure.scannedPDF) {
+        #expect(throws: BookImportFailure.scannedPDF(pages: IndexSet(integersIn: 0..<3))) {
             try OpenedSource.open(url, as: .pdf, title: nil, txtEncoding: nil, chapterRules: [])
         }
     }

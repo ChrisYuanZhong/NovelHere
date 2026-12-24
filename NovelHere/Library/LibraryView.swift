@@ -48,6 +48,18 @@ struct LibraryView: View {
                 Task { await importer.importFiles(urls, into: model) }
             }
         }
+        .sheet(item: Binding(get: { model.scans.preview }, set: { value in
+            if value == nil { model.scans.dismissPreview() }
+        })) { job in
+            OCRPreviewSheet(
+                title: job.fileName,
+                load: { [worker = model.scans.worker] language, page in
+                    try await worker.preview(job, language: language, page: page)
+                },
+                confirm: { model.scans.confirm(job, language: $0, into: model) },
+                cancel: { model.scans.dismissPreview() })
+            .withAppEnvironment(model)
+        }
         .sheet(item: $detailsBook) { book in
             BookDetailsView(book: book)
                 .withAppEnvironment(model)
@@ -100,7 +112,7 @@ struct LibraryView: View {
             ? books : sort.arranged(model.books, matching: "", activity: model.latestActivity)).map(\.id)
         let animation: Animation? = hasShownShelf && !reduceMotion ? .default : nil
         // Before the first list arrives the shelf is unknown, not empty: the empty list shows.
-        if model.hasReceivedBooks && model.books.isEmpty && !model.isImportingBook {
+        if model.hasReceivedBooks && model.books.isEmpty && !model.isImportingBook && !model.scans.hasJobs {
             ContentUnavailableView {
                 Label("No Books", systemImage: "books.vertical")
             } description: {
@@ -111,6 +123,7 @@ struct LibraryView: View {
             }
         } else {
             List {
+                ScanRows()
                 if importer.isRunning {
                     ImportProgressRow()
                 }
@@ -237,7 +250,7 @@ struct LibraryView: View {
     private var isShowingImportOutcome: Binding<Bool> {
         Binding(
             get: {
-                !(importer.failures.isEmpty && importer.duplicates.isEmpty)
+                model.scans.preview == nil && !(importer.failures.isEmpty && importer.duplicates.isEmpty)
                     && importer.encodingQuestion == nil && importer.replacementQuestion == nil
             },
             set: {
@@ -253,7 +266,7 @@ struct LibraryView: View {
     }
 
     private var isAskingForEncoding: Binding<Bool> {
-        Binding(get: { importer.encodingQuestion != nil }, set: { if !$0 { importer.encodingQuestion = nil } })
+        Binding(get: { model.scans.preview == nil && importer.encodingQuestion != nil }, set: { if !$0 { importer.encodingQuestion = nil } })
     }
 
     private var replacementTitle: Text {
@@ -263,7 +276,7 @@ struct LibraryView: View {
     /// After the encoding question, if one is asked.
     private var isAskingToReplace: Binding<Bool> {
         Binding(
-            get: { importer.replacementQuestion != nil && importer.encodingQuestion == nil },
+            get: { model.scans.preview == nil && importer.replacementQuestion != nil && importer.encodingQuestion == nil },
             set: { if !$0 { importer.replacementQuestion = nil } })
     }
 }

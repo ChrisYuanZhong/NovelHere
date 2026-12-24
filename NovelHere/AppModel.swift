@@ -159,6 +159,7 @@ final class AppModel {
     /// Every book import, the library's picker and "Open in" alike; the library shows its
     /// progress, questions and failures.
     let bookImporter = BookImporter()
+    let scans = ScanCoordinator()
     /// Apple's downloadable Chinese fonts: each family's download state, the downloads and
     /// their Cancel, and the launch's activation of the reader's family (design-2 §5.4).
     let fontDownloads: FontDownloader
@@ -256,6 +257,7 @@ final class AppModel {
             let services = try await NovelHereServices.launch(try system.make())
             let milliseconds = (clock.now - started) / .milliseconds(1)
             Self.logger.info("NovelHereServices.launch: \(milliseconds, format: .fixed(precision: 1)) ms")
+            scans.restore()
             launchedServices = services
             activateRememberedFonts(services)
             // Before the books' list is followed: the first-run decision counts a shelf that
