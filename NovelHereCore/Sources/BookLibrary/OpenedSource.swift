@@ -33,7 +33,7 @@ struct OpenedSource: Sendable {
     ///     RTF, HTML and Markdown.
     static func open(
         _ url: URL, as format: BookFormat, title: String?, txtEncoding: String.Encoding?, chapterRules: [ChapterRule],
-        ocr: PDFOCRSettings? = nil
+        ocr: PDFOCRSettings? = nil, offerRecognition: Bool = true
     ) throws(BookImportFailure) -> OpenedSource {
         switch format {
         case .epub:
@@ -74,9 +74,9 @@ struct OpenedSource: Sendable {
             // Initial pass before offering recognition. Reading every page happens here, once; the
             // book keeps what it found for the chapters. A canceled task stops the pass,
             // which then finds no page without text: canceled, not a PDF of text.
-            let textlessPageRatio = book.textlessPageRatio
+            let candidates = book.textlessPages
             try BookLibrary.checkCancellation()
-            if textlessPageRatio >= scannedPDFRatio { throw .scannedPDF(pages: book.textlessPages) }
+            if offerRecognition, !candidates.isEmpty { throw .scannedPDF(pages: candidates) }
             return OpenedSource(book: book, format: .pdf, title: title)
         case .fb2:
             let book: FB2Book
@@ -137,10 +137,6 @@ struct OpenedSource: Sendable {
                 txtDecoding: TXTDecoding(detection: book.encodingDetection, hadInvalidBytes: book.hadInvalidBytes))
         }
     }
-
-    /// A PDF with at least this share of pages without text is pictures of pages (a scan),
-    /// which needs recognition (§4.8.1).
-    static let scannedPDFRatio = 0.9
 
     /// The failure an importer's refusal of `url` stands for (`failure(for:)`): a document
     /// without a line of text (`BookImportError.noText`) is `.noText`, and a file of another

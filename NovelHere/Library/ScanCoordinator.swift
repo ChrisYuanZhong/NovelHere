@@ -52,11 +52,11 @@ final class ScanCoordinator {
         if let preview { cancel(preview) }
     }
 
-    func confirm(_ job: ScanImport, language: String?, into model: AppModel) {
+    func confirm(_ job: ScanImport, language: String?, nativeOnly: Bool = false, into model: AppModel) {
         guard preview?.id == job.id, active == nil else { return }
         preview = nil
         do {
-            let confirmed = try job.confirmed(language: language)
+            let confirmed = try job.confirmed(language: language, nativeOnly: nativeOnly)
             waiting.removeAll { $0.id == job.id }
             run(confirmed, into: model, userInitiated: true)
         } catch {
@@ -126,9 +126,9 @@ final class ScanCoordinator {
         denied = false
         automatic = !userInitiated
         resumeAfterDrain = false
-        if userInitiated {
+        if userInitiated && !job.nativeOnly {
             continueInBackground(into: model)
-        } else {
+        } else if !job.nativeOnly {
             model.services.recordLifecycle(.init(.ocrForegroundResume))
         }
         task = Task {
@@ -154,7 +154,7 @@ final class ScanCoordinator {
             await follower.value
             switch result {
             case .success(let imported):
-                model.services.recordLifecycle(.init(.ocrCompleted))
+                if !job.nativeOnly { model.services.recordLifecycle(.init(.ocrCompleted)) }
                 background.finish(success: true)
                 await job.discard()
                 if case .duplicate(let book) = imported {
@@ -163,7 +163,7 @@ final class ScanCoordinator {
                     AccessibilityNotification.Announcement(String(localized: "Imported “\(imported.book.metadata.title)”")).post()
                 }
             case .failure(let error):
-                if error != .canceled { model.services.recordLifecycle(.init(.ocrFailed)) }
+                if !job.nativeOnly, error != .canceled { model.services.recordLifecycle(.init(.ocrFailed)) }
                 background.finish(success: false)
                 if discarded {
                     await job.discard()
@@ -201,7 +201,7 @@ struct ScanRows: View {
                         else { Text("Saving to the library…") }
                     }
                 }
-                if scans.automatic || scans.denied {
+                if !job.nativeOnly && (scans.automatic || scans.denied) {
                     if scans.denied {
                         Text("Background time unavailable. Keep the app open or try again.")
                             .font(.subheadline)

@@ -154,7 +154,7 @@ extension BookLibrary {
             // is cut into the same chapters again.
             source = try OpenedSource.open(
                 url, as: book.format, title: nil, txtEncoding: book.sourceEncoding.flatMap(TextEncodings.encoding(ianaName:)),
-                chapterRules: BookImportOptions().chapterRules)
+                chapterRules: BookImportOptions().chapterRules, offerRecognition: false)
         } catch BookImportFailure.canceled {
             // A PDF's pass over its pages stops when the task is canceled.
             return .canceled

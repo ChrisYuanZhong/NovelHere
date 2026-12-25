@@ -31,6 +31,12 @@ public struct PDFOCRSettings: Sendable {
 
     private let textlessPages: IndexSet?
 
+    func previewIndex(pageCount: Int) -> Int {
+        let interior = pageCount / 3
+        guard let pages = textlessPages else { return interior }
+        return pages.integerGreaterThanOrEqualTo(interior) ?? pages.last ?? interior
+    }
+
     func needsRecognition(_ page: PDFPageText) -> Bool {
         textlessPages?.contains(page.index) ?? !PDFOCRReader.hasUsableText(page)
     }

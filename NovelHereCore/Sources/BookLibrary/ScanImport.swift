@@ -11,12 +11,19 @@ public struct ScanImport: Sendable, Identifiable {
         let hash: String
         let textlessPages: IndexSet?
         var language: String?
+        var nativeOnly: Bool?
+        var pageCount: Int?
     }
 
     private let directory: URL
     private var manifest: Manifest
     public var id: URL { directory }
     public var fileName: String { manifest.fileName }
+    public var nativeOnly: Bool { manifest.nativeOnly == true }
+    public var hasNativeText: Bool {
+        guard let count = manifest.pageCount, let pages = manifest.textlessPages else { return false }
+        return pages.count < count
+    }
     public var source: URL { directory.appendingPathComponent("original").appendingPathComponent(fileName) }
     private var receipt: URL { directory.appendingPathComponent("confirmed.json") }
 
@@ -34,7 +41,9 @@ public struct ScanImport: Sendable, Identifiable {
             try LibraryFiles.copy(url.resolvingSymlinksInPath(), to: copy)
             let facts = try SourceInspection.inspect(copy, limits: BookImportOptions())
             guard facts.format == .pdf else { throw BookImportFailure.unsupportedFormat }
-            return Self(directory: directory, manifest: Manifest(fileName: copy.lastPathComponent, hash: facts.sha256, textlessPages: textlessPages))
+            let pageCount = try PDFBook(url: copy).pageCount
+            return Self(directory: directory, manifest: Manifest(
+                fileName: copy.lastPathComponent, hash: facts.sha256, textlessPages: textlessPages, pageCount: pageCount))
         } catch {
             LibraryFiles.remove(directory)
             throw error
@@ -58,9 +67,10 @@ public struct ScanImport: Sendable, Identifiable {
         }
     }
 
-    public func confirmed(language: String?) throws -> Self {
+    public func confirmed(language: String?, nativeOnly: Bool = false) throws -> Self {
         var job = self
         job.manifest.language = language
+        job.manifest.nativeOnly = nativeOnly && hasNativeText
         try JSONEncoder().encode(job.manifest).write(to: receipt, options: .atomic)
         return job
     }
@@ -93,8 +103,9 @@ public struct ScanImport: Sendable, Identifiable {
     }
 
     func validatedSettings(hash: String, progress: @escaping @Sendable (ImportProgress) -> Void)
-        throws(BookImportFailure) -> PDFOCRSettings {
+        throws(BookImportFailure) -> PDFOCRSettings? {
         guard hash == manifest.hash else { throw .corrupt }
+        if nativeOnly { return nil }
         return settings(language: manifest.language) { done, total in
             progress(ImportProgress(stage: .recognizing(completed: done, total: total)))
         }

@@ -57,6 +57,9 @@ struct LibraryView: View {
                     try await worker.preview(job, language: language, page: page)
                 },
                 confirm: { model.scans.confirm(job, language: $0, into: model) },
+                importNativeOnly: job.hasNativeText ? {
+                    model.scans.confirm(job, language: nil, nativeOnly: true, into: model)
+                } : nil,
                 cancel: { model.scans.dismissPreview() })
             .withAppEnvironment(model)
         }

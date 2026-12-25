@@ -144,7 +144,7 @@ public final class PDFBook: BookSource {
     /// Recognizes a representative interior page and persists it for the eventual import.
     public static func preview(url: URL, ocr: PDFOCRSettings, pageIndex: Int? = nil) throws -> PDFOCRPreview {
         let book = try PDFBook(url: url, limits: Limits())
-        let index = pageIndex ?? min(book.pageCount - 1, max(0, book.pageCount / 3))
+        let index = pageIndex ?? ocr.previewIndex(pageCount: book.pageCount)
         guard (0..<book.pageCount).contains(index) else { throw PDFOCRError.page(index) }
         let checkpoint = try PDFOCRCheckpoint(settings: ocr, pageCount: book.pageCount)
         return try book.document.withLock { document in
@@ -261,10 +261,9 @@ public final class PDFBook: BookSource {
                 var opened: PDFDocument?
                 var batch: [PDFPageText] = []
                 var batchCharacters = 0
-                // Scans can cache large decoded source images in their PDFDocument.
-                // Reopen per page during OCR so those caches die with each bitmap.
-                let batchSize = ocr == nil ? Self.pagesPerDocument : 1
-                for index in start..<min(start + batchSize, count) {
+                // Native pages share a document. End the batch immediately after a
+                // scan so PDFKit releases its decoded image before the next scan.
+                for index in start..<min(start + Self.pagesPerDocument, count) {
                     try Task.checkCancellation()
                     // PDFKit's text objects are autoreleased: drained page by page.
                     let page = try autoreleasepool { () throws -> PDFPageText in
@@ -293,7 +292,7 @@ public final class PDFBook: BookSource {
                     ocr?.progress(index + 1, count)
                     batch.append(page)
                     batchCharacters += pageCharacters
-                    if batchCharacters >= Self.charactersPerDocument { break }
+                    if page.recognized || batchCharacters >= Self.charactersPerDocument { break }
                 }
                 return batch
             }

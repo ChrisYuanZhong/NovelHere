@@ -17429,6 +17429,26 @@
         }
       }
     },
+    "Some pages have no selectable text. Recognize those pages on your device, or import only the existing text if they’re pictures or blank. Recognition may make mistakes." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分页面没有可选取的文字。可在设备上识别这些页面的文字。如果这些页面只是图片或空白页，也可仅导入已有文字。识别结果可能有误。"
+          }
+        }
+      }
+    },
+    "Import Existing Text Only" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅导入已有文字"
+          }
+        }
+      }
+    },
     "Import with Text Recognition" : {
       "localizations" : {
         "zh-Hans" : {

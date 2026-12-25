@@ -18,6 +18,7 @@ struct OCRPreviewSheet: View {
     let title: String
     let load: @Sendable (String?, Int?) async throws -> OCRPreviewData
     let confirm: (String?) -> Void
+    let importNativeOnly: (() -> Void)?
     let cancel: () -> Void
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -52,9 +53,15 @@ struct OCRPreviewSheet: View {
                 Section {
                     Text(verbatim: title)
                         .font(.headline)
-                    Text("This PDF needs text recognition before it can be read or played. Recognition happens on your device and may make mistakes. Check a page before importing.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    Group {
+                        if importNativeOnly != nil {
+                            Text("Some pages have no selectable text. Recognize those pages on your device, or import only the existing text if they’re pictures or blank. Recognition may make mistakes.")
+                        } else {
+                            Text("This PDF needs text recognition before it can be read or played. Recognition happens on your device and may make mistakes. Check a page before importing.")
+                        }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 }
 
                 Section {
@@ -113,16 +120,25 @@ struct OCRPreviewSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                Button {
-                    didConfirm = true
-                    confirm(language)
-                } label: {
-                    Text("Import with Text Recognition")
-                        .frame(maxWidth: .infinity)
+                VStack(spacing: 12) {
+                    Button {
+                        didConfirm = true
+                        confirm(language)
+                    } label: {
+                        Text("Import with Text Recognition")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(!hasCurrentPreview || didConfirm)
+                    if let importNativeOnly {
+                        Button("Import Existing Text Only") {
+                            didConfirm = true
+                            importNativeOnly()
+                        }
+                        .disabled(didConfirm || isLoading)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(!hasCurrentPreview || didConfirm)
                 .padding()
                 .background(.bar)
             }
