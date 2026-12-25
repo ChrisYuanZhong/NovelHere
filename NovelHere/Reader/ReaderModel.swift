@@ -28,6 +28,7 @@ final class ReaderModel {
     }
 
     let bookID: String
+    private var bookFormatting: BookFormattingPreference
     let isPracticeBook: Bool
     @ObservationIgnored private var practiceSpec: PageSpec?
     private(set) var phase = Phase.opening
@@ -209,6 +210,7 @@ final class ReaderModel {
 
     init(bookID: String, app: AppModel) {
         self.bookID = bookID
+        bookFormatting = BookFormattingPreference(bookID: bookID)
         let identifier = app.books.first { $0.id == bookID }?.metadata.identifier
         isPracticeBook = identifier.map(AppModel.bundledBookIdentifiers.contains) ?? false
         self.app = app
@@ -712,10 +714,11 @@ final class ReaderModel {
 
 // What the sheets use (`ReaderNavigating`).
 extension ReaderModel: ReaderNavigating {
-    var appearance: ReaderAppearance { app.readerAppearance }
+    var appearance: ReaderAppearance { bookFormatting.applying(to: app.readerAppearance) }
 
     func setAppearance(_ appearance: ReaderAppearance) {
-        app.setReaderAppearance(appearance)
+        let global = bookFormatting.update(appearance, global: app.readerAppearance)
+        if global != app.readerAppearance { app.setReaderAppearance(global) }
     }
 
     /// Where the contents sheet marks "you are here", in the stored text as the contents'
@@ -807,5 +810,34 @@ extension ReaderModel: ReaderNavigating {
     private var bookmarksOnScreen: [Bookmark] {
         guard let visibleStored, phase == .reading else { return [] }
         return bookmarks.filter { $0.position.chapterIndex == chapterIndex && visibleStored.contains($0.position.utf16Offset) }
+    }
+}
+
+/// Keep the previous global value as the fallback for books with no override.
+struct BookFormattingPreference {
+    private let key: String
+    private let defaults: UserDefaults
+    private var overrideValue: Bool?
+
+    init(bookID: String, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        key = "readerBookFormatting." + bookID
+        overrideValue = defaults.object(forKey: key) as? Bool
+    }
+
+    func applying(to global: ReaderAppearance) -> ReaderAppearance {
+        var result = global
+        if let overrideValue { result.showsBookFormatting = overrideValue }
+        return result
+    }
+
+    mutating func update(_ edited: ReaderAppearance, global: ReaderAppearance) -> ReaderAppearance {
+        if edited.showsBookFormatting != applying(to: global).showsBookFormatting {
+            overrideValue = edited.showsBookFormatting
+            defaults.set(edited.showsBookFormatting, forKey: key)
+        }
+        var shared = edited
+        shared.showsBookFormatting = global.showsBookFormatting
+        return shared
     }
 }

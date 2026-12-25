@@ -62,6 +62,27 @@ struct ReaderBookFormattingTests {
 }
 
 extension ReaderBookFormattingTests {
+    @Test func formattingIsLocalWhileOtherAppearanceChangesRemainShared() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var global = ReaderAppearance()
+        global.showsBookFormatting = false
+        var first = BookFormattingPreference(bookID: "one", defaults: defaults)
+        var edited = first.applying(to: global)
+        #expect(!edited.showsBookFormatting)
+        edited.showsBookFormatting = true
+        #expect(first.update(edited, global: global) == global)
+        edited.justifies.toggle()
+        let shared = first.update(edited, global: global)
+        #expect(shared.justifies == edited.justifies)
+        #expect(!shared.showsBookFormatting)
+        let reopened = BookFormattingPreference(bookID: "one", defaults: defaults)
+        let other = BookFormattingPreference(bookID: "two", defaults: defaults)
+        #expect(reopened.applying(to: shared) == edited)
+        #expect(other.applying(to: shared) == shared)
+    }
+
     @Test func pdfContentsChoiceIsPerBookAndSurvivesReopening() throws {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
