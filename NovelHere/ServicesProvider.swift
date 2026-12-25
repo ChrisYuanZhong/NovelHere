@@ -34,11 +34,9 @@ final class ServicesProvider {
         }
     }
 
-    /// The book's Live Activity shows what an intent of its own just did; such an intent may
-    /// start one in the background too.
-    func showBookActivity() {
+    /// Publish the final state before Control Center reads it after the intent.
+    func refreshBookControl() {
         model.mirrorSnapshotNow()
-        model.updateBookActivity(canStart: true)
     }
 
     /// Shows the book in the reader once launched (the reader needs the facade): PLAN 8

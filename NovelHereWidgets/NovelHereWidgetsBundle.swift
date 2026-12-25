@@ -5,7 +5,6 @@ import WidgetKit
 @main
 struct NovelHereWidgetsBundle: WidgetBundle {
     var body: some Widget {
-        ListeningActivityWidget()
         BookPlayPauseControl()
     }
 }

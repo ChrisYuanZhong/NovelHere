@@ -30,6 +30,23 @@ import Testing
         }.filter { $0.event == event }
     }
 
+    @Test func controlRequestsAreTargetsEvenAfterAnotherPlayerAction() async throws {
+        let harness = try await playing()
+        let player = try #require(harness.coordinator)
+        harness.renderer.clearCalls()
+        try await player.setPlaying(true)
+        #expect(harness.renderer.calls.isEmpty)
+        try await player.setPlaying(false)
+        try await player.setPlaying(false)
+        #expect(player.snapshot.state == .paused)
+        try await player.setPlaying(true)
+        try await player.setPlaying(true)
+        #expect(player.snapshot.state == .playing)
+        await player.pause()
+        try await player.setPlaying(false)
+        #expect(player.snapshot.state == .paused)
+    }
+
     // MARK: - The rule
 
     @Test func theBookMixesOnlyWhenItHasTo() {

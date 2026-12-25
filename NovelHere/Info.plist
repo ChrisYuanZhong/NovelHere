@@ -167,8 +167,6 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
-	<key>NSSupportsLiveActivities</key>
-	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>NovelHere connects to the speech server you add on your network, so it can read your books aloud with its voices.</string>
 	<key>UIApplicationSceneManifest</key>

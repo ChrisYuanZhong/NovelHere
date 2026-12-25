@@ -418,7 +418,7 @@ import TTSControl
         #expect(json.contains(#""lastParagraph""#))
         #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: Data(json.utf8)) == event)
         #expect(IntentDiagnostic(.seek, outcome: .overdue, milliseconds: -3).milliseconds == 0)
-        #expect(IntentDiagnostic.Intent.allCases.count == 16)
+        #expect(IntentDiagnostic.Intent.allCases.count == 18)
         #expect(IntentDiagnostic.Outcome.allCases.map(\.rawValue) == ["done", "failed", "overdue"])
         #expect(IntentDiagnostic.Option.allCases.count == 11 + 9 + 4 + 5)
     }

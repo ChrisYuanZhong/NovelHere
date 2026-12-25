@@ -720,6 +720,7 @@ public struct IntentDiagnostic: Sendable, Equatable, Codable {
     /// new intent is a new case, never a renamed one.
     public enum Intent: String, Sendable, Hashable, Codable, CaseIterable {
         case continueListening, pausePlayback, navigate, setSleepTimer, setRate, getReadingStatus, switchVoice
+        case controlPlay, controlPause
         case playBook, togglePlayPause, stopPlayback, seek, goToChapter, setRateValue, openBook
         case getStatus, getCurrentSentence
     }

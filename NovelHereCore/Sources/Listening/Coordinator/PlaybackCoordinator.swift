@@ -648,6 +648,17 @@ public final class PlaybackCoordinator {
         }
     }
 
+    /// A control can send the same target twice or be behind a change made elsewhere.
+    public func setPlaying(_ desired: Bool, retryingRefusal: Bool = true) async throws(PlaybackError) {
+        if desired {
+            guard lifecycle.phase != .playing || pausesGiven > 0 else { return }
+            try await play(retryingRefusal: retryingRefusal)
+        } else {
+            // Also cancel a pending start or automatic resume.
+            await pause()
+        }
+    }
+
     private func pauseGiven() {
         pausesGiven += 1
         publishPlayStarting()

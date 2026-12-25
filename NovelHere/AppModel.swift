@@ -100,10 +100,8 @@ final class AppModel {
     let downloads = DownloadsModel()
     private(set) var configs: [ConfigSummary] = []
     private(set) var settings = ListeningSettingsValues()
-    /// `settings` are the stored ones, not the defaults of before the launch.
-    @ObservationIgnored private var hasReceivedSettings = false
     /// The book's own controls outside the app (decision 151).
-    @ObservationIgnored private let bookActivity = BookLiveActivity()
+    @ObservationIgnored private var publishedPlayback: Bool?
     /// The snapshot as last received: a view that reads it follows every snapshot (about one
     /// a second while playing).
     private(set) var nowPlaying = NowPlayingSnapshot.idle
@@ -324,8 +322,6 @@ final class AppModel {
             Task { [weak self] in
                 for await settings in services.settings() {
                     self?.settings = settings
-                    self?.hasReceivedSettings = true
-                    self?.updateBookActivity()
                 }
             },
             Task { [weak self] in
@@ -387,33 +383,19 @@ extension AppModel {
             && (nowPlaying.state != .ended || nowPlaying.book?.bookID != snapshot.book?.bookID)
         nowPlaying = snapshot
         playing.update(snapshot)
-        updateBookActivity()
+        let active = Self.controlIsPlaying(snapshot)
+        if active != publishedPlayback, (try? BookControlState.shared.publish(active)) != nil {
+            publishedPlayback = active
+        }
         if ends, let bookID = snapshot.book?.bookID {
             listeningStop = ListeningStop(bookID: bookID, id: (listeningStop?.id ?? 0) &+ 1, isEnd: true)
         }
     }
 }
 
-// The book's Live Activity (decision 151).
 extension AppModel {
-    /// Brings the activity to what plays and to the switch.
-    ///
-    /// - Parameter canStart: iOS lets the app start one now; nil: while it is in the
-    ///   foreground.
-    func updateBookActivity(canStart: Bool? = nil) {
-        guard hasReceivedSettings else { return }
-        bookActivity.update(
-            isOn: settings.playsWithOtherApps, listening: Self.activityState(nowPlaying),
-            canStart: canStart ?? !isInBackground)
-    }
-
-    /// The open book as its activity shows it; nil when there is nothing to play or pause: no
-    /// book, one that was stopped or never listened to, or its end.
-    static func activityState(_ snapshot: NowPlayingSnapshot) -> ListeningActivityAttributes.ContentState? {
-        let isPlaying = isAudible(snapshot.state)
-        guard let book = snapshot.book, snapshot.state != .ended, isPlaying || snapshot.hasListeningPosition
-        else { return nil }
-        return .init(title: book.title, chapter: snapshot.chapterTitle, isPlaying: isPlaying)
+    static func controlIsPlaying(_ snapshot: NowPlayingSnapshot) -> Bool {
+        PlayPauseOffer.isPause(state: snapshot.state, isPlayWaiting: snapshot.isPlayWaiting || snapshot.isPlayStarting)
     }
 }
 

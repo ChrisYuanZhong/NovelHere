@@ -25,7 +25,7 @@ import plistlib
 import subprocess
 import sys
 
-# The app's one extension: its Live Activity and Control Center control (decision 151).
+# The app's one extension: its Control Center control (decision 151).
 WIDGETS = "NovelHereWidgets.appex"
 
 # From Apple's NSPrivacyAccessedAPIType reference, as they appear in a binary.

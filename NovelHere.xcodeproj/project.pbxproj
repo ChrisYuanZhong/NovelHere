@@ -464,6 +464,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.2.0;
+				CODE_SIGN_ENTITLEMENTS = BookControl.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.chriszhong.NovelHere;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -496,6 +497,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.2.0;
+				CODE_SIGN_ENTITLEMENTS = BookControl.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.chriszhong.NovelHere;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -562,6 +564,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.2.0;
+				CODE_SIGN_ENTITLEMENTS = BookControl.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.chriszhong.NovelHere.Widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -589,6 +592,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.2.0;
+				CODE_SIGN_ENTITLEMENTS = BookControl.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.chriszhong.NovelHere.Widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

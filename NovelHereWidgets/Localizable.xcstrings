@@ -18,25 +18,8 @@
         }
       }
     },
-    "Pause" : {
-      "comment" : "The Live Activity’s button while the book plays.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pause"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "暂停"
-          }
-        }
-      }
-    },
     "Paused" : {
-      "comment" : "The Dynamic Island: the book is paused.",
+      "comment" : "Control Center: the book is paused.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -69,23 +52,6 @@
         }
       }
     },
-    "Play" : {
-      "comment" : "The Live Activity’s button while the book is paused.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Play"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "播放"
-          }
-        }
-      }
-    },
     "Play or Pause Book" : {
       "comment" : "The name of the Control Center button.",
       "localizations" : {
@@ -104,7 +70,7 @@
       }
     },
     "Playing" : {
-      "comment" : "The Dynamic Island: the book is playing.",
+      "comment" : "Control Center: the book is playing.",
       "localizations" : {
         "en" : {
           "stringUnit" : {

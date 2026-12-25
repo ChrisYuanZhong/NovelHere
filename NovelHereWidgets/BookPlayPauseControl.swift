@@ -2,14 +2,23 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// Play or pause the book from Control Center, the Lock Screen's corners or the Action
-/// button. It keeps no state: the app and the extension share none, and a control that
-/// showed the wrong one would be worse than a symbol for both.
+private struct BookPlaybackProvider: ControlValueProvider {
+    var previewValue: Bool { false }
+
+    func currentValue() async throws -> Bool {
+        BookControlState.shared.isPlaying
+    }
+}
+
 struct BookPlayPauseControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "com.chriszhong.NovelHere.Widgets.playPause") {
-            ControlWidgetButton(action: BookPlayPauseIntent()) {
-                Label("Play or Pause Book", systemImage: "playpause.fill")
+        StaticControlConfiguration(kind: BookControlState.kind, provider: BookPlaybackProvider()) { playing in
+            ControlWidgetToggle("Play or Pause Book", isOn: playing, action: SetBookPlaybackIntent()) { isOn in
+                if isOn {
+                    Label("Playing", systemImage: "pause.fill")
+                } else {
+                    Label("Paused", systemImage: "play.fill")
+                }
             }
         }
         .displayName("Play or Pause Book")

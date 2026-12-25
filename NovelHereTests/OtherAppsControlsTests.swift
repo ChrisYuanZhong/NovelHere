@@ -1,41 +1,29 @@
 import Foundation
-import Listening
 import ListeningCoordinator
-import ListeningShared
 import Storage
 import Testing
 @testable import NovelHere
 
-/// Play with Other Apps in the app (decision 151): when the book's Live Activity starts,
-/// changes and ends, and Book Volume's slider.
+/// Control Center playback state and Book Volume (decision 151).
 @MainActor
 struct OtherAppsControlsTests {
-    private typealias Shown = ListeningActivityAttributes.ContentState
-
-    private let playing = Shown(title: "Alice", chapter: "I", isPlaying: true)
-    private let paused = Shown(title: "Alice", chapter: "I", isPlaying: false)
-
-    private func step(
-        on: Bool = true, _ listening: Shown?, shown: Shown? = nil, canStart: Bool = true, declined: Bool = false
-    ) -> BookLiveActivity.Step {
-        BookLiveActivity.step(isOn: on, listening: listening, shown: shown, canStart: canStart, isDeclined: declined)
-    }
-
-    @Test func theActivityStartsWithAPlayInTheForeground() {
-        #expect(step(playing) == .start(playing))
-        #expect(step(paused) == .none)
-        #expect(step(playing, canStart: false) == .none)
-        #expect(step(playing, declined: true) == .none)
-        #expect(step(on: false, playing) == .none)
-        #expect(step(nil) == .none)
-    }
-
-    @Test func theActivityFollowsPlaybackUntilItEnds() {
-        #expect(step(playing, shown: playing) == .none)
-        // In the background too.
-        #expect(step(paused, shown: playing, canStart: false) == .update(paused))
-        #expect(step(nil, shown: paused) == .end)
-        #expect(step(on: false, playing, shown: playing) == .end)
+    @Test func controlReflectsThePlayer() throws {
+        let group = try #require(BookControlState.shared.file?.deletingLastPathComponent())
+        let url = group.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = BookControlState(file: url)
+        let reader = BookControlState(file: url)
+        #expect(!reader.isPlaying)
+        for state in [PlayState.playing, .paused, .loading, .ended, .idle] {
+            try writer.publish(AppModel.controlIsPlaying(.init(state: state)))
+            #expect(reader.isPlaying == (state == .playing || state == .loading))
+        }
+        var pending = NowPlayingSnapshot(state: .paused)
+        pending.isPlayStarting = true
+        #expect(AppModel.controlIsPlaying(pending))
+        pending.isPlayStarting = false
+        pending.isPlayWaiting = true
+        #expect(AppModel.controlIsPlaying(pending))
     }
 
     @Test func bookVolumeMovesOnItsGridAndCatchesInTheMiddle() {

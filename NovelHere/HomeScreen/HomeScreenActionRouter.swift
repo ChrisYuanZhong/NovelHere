@@ -30,7 +30,7 @@ final class NovelHereAppDelegate: NSObject, UIApplicationDelegate {
 
     /// The listener closed the app while the book played (a suspended app is not told).
     func applicationWillTerminate(_ application: UIApplication) {
-        BookLiveActivity.endAllNow()
+        try? BookControlState.shared.publish(false)
     }
 }
 
