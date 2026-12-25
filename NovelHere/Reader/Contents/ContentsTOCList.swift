@@ -25,6 +25,7 @@ struct ContentsTOCList: View {
     let onChoose: (TextPosition, Range<Int>?) -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var detected: [TOCEntry]?
     @State private var chapterList: [TOCEntry] = []
     /// The contents as worked out from the entries, once for as long as they stay the same.
     @State private var trees = ContentsTreeCache()
@@ -84,7 +85,11 @@ struct ContentsTOCList: View {
                 if let shown { proxy.scrollTo(shown, anchor: .center) }
             }
         }
-        .task {
+        .task(id: book.id) {
+            if book.format == .pdf, UserDefaults.standard.bool(forKey: PDFContentsPreference.key(book.id)),
+               await model.services.library.hasPDFBookmarks(book) {
+                detected = try? await model.services.library.automaticContents(for: book)
+            }
             guard book.toc.isEmpty, let outline = try? await model.services.library.outline(bookID: book.id) else { return }
             chapterList = outline.chapters.map { TOCEntry(title: $0.title, chapterIndex: $0.index) }
         }
@@ -225,7 +230,7 @@ struct ContentsTOCList: View {
     // MARK: - Entries
 
     private var entries: [TOCEntry] {
-        book.toc.isEmpty ? chapterList : book.toc
+        detected ?? (book.toc.isEmpty ? chapterList : book.toc)
     }
 }
 

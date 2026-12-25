@@ -97,3 +97,13 @@ enum OutlineReader {
         return (index, Double(mapped.y - shown.minY), left)
     }
 }
+
+extension PDFBook {
+    /// Legacy imports have no provenance marker. Compare their saved titles with
+    /// the PDF outline without rendering pages or running Vision.
+    public static func matchesBookmarks(at url: URL, stored: [TOCEntry]) -> Bool {
+        guard PDFAnalysis.hasDistinctTargets(stored), let document = PDFDocument(url: url) else { return false }
+        let labels = OutlineReader.entries(of: document).map(\.title)
+        return stored.map(\.title) == labels
+    }
+}

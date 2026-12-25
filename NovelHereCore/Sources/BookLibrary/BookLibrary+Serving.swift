@@ -134,6 +134,7 @@ extension BookLibrary {
         openedSources.removeValue(for: bookID)
         openingSources[bookID] = nil
         outlines.removeValue(for: bookID)
+        detectedPDFContents.removeValue(for: bookID)
     }
 }
 

@@ -137,6 +137,7 @@ public actor BookLibrary: BookTextSource {
     /// Sources being opened for `resource(bookID:named:)`, by book; `dropCaches` removes a
     /// book's, so that a source opened across it is not kept.
     var openingSources: [String: Task<(any BookSource)?, Never>] = [:]
+    var detectedPDFContents = RecentlyUsed<String, [TOCEntry]>(budget: 4)
     var outlines = RecentlyUsed<String, BookOutline>(budget: BookLibrary.outlineLimit)
     /// Every rule, as `ReplacementRuleSource` last returned them; nil until loaded and after
     /// `rulesChanged`.

@@ -59,7 +59,7 @@ import Testing
         #expect(text.contains("他翻到了第三章。"))
     }
 
-    @Test func flatBookmarksUsePrintedTextAndNestedSectionOffsets() throws {
+    @Test func embeddedByDefaultAndPrintedSectionsOnRequest() throws {
         var pages = ["第3章 数据治理", "第4章 数据架构"].enumerated().map { index, title in
             RuleTests.page([RuleTests.line(title, y: 460, width: 150),
                             RuleTests.line("3.1 引言", y: 400, width: 90),
@@ -75,12 +75,28 @@ import Testing
         let outline = [OutlineEntry(title: "3，数据治理", depth: 0, page: 0),
                        OutlineEntry(title: "4，数据架构", depth: 0, page: 1)]
         let book = try PDFAnalysis.analyze(pages: pages, outline: outline)
-        #expect(book.toc.map(\.level) == [0, 1, 2, 1, 0])
-        #expect(book.toc.map(\.title) == ["第3章 数据治理", "3.1 引言", "3.1.1业务驱动因素", "3.2：活动", "第4章 数据架构"])
-        for entry in book.toc {
+        #expect(book.usesBookmarks)
+        #expect(book.toc.map(\.title) == ["3，数据治理", "4，数据架构"])
+        let automatic = try book.chapters.indices.flatMap { i in
+            PDFBook.detectedEntries(in: try book.chapter(at: i).text, chapterIndex: i)
+        }
+        #expect(automatic.map(\.level) == [0, 1, 2, 1, 0])
+        #expect(automatic.map(\.title) == ["第3章 数据治理", "3.1 引言", "3.1.1业务驱动因素", "3.2：活动", "第4章 数据架构"])
+        for entry in automatic {
             let chapter = try book.chapter(at: entry.chapterIndex)
             #expect((chapter.text as NSString).substring(from: entry.utf16Offset).hasPrefix(entry.title))
         }
+        let duplicate = [outline[0], OutlineEntry(title: "Alias", depth: 0, page: 0)]
+        let fallback = try PDFAnalysis.analyze(pages: pages, outline: duplicate)
+        #expect(!fallback.usesBookmarks)
+        #expect(fallback.toc.map(\.title) == automatic.map(\.title))
+    }
+
+    @Test func automaticOffsetsIncludeTextBeforeTheHeading() throws {
+        let text = "Intro 📖\nChapter 2\n2.1 Notes\nEnd."
+        let entries = PDFBook.detectedEntries(in: text, chapterIndex: 7)
+        #expect(entries.map(\.chapterIndex) == [7, 7])
+        #expect(entries.map(\.utf16Offset) == ["Intro 📖\n".utf16.count, "Intro 📖\nChapter 2\n".utf16.count])
     }
 
     @Test func alternatingMarginsWithBodyOutsideTheBand() throws {
@@ -96,6 +112,20 @@ import Testing
         }
         let drops = PageFurniture.furniture(in: pages, bodySize: 10)
         #expect(drops.allSatisfy { $0 == [0, 3] })
+    }
+
+    @Test func noisyAlternatingRunningHeadsDoNotEraseNumberedHeadings() {
+        let labels = ["The History of Music", "Chapter 1 Origins", "The Hist0ry of Music",
+                      "Chapter 2 Origins", "The Histary of Music", "Chapter 3 Origins", "The History of Music"]
+        let pages = labels.enumerated().map { i, title in
+            var page = RuleTests.page([RuleTests.line(title, y: 536),
+                                      RuleTests.line("Some body text.", y: 460),
+                                      RuleTests.line("More text.", y: 445)], index: i)
+            page.recognized = true
+            return page
+        }
+        let drops = PageFurniture.furniture(in: pages, bodySize: 10)
+        #expect(drops.map { $0.contains(0) } == [true, false, false, false, true, false, true])
     }
 
     @Test func geometryAffectsWrappingOnly() throws {

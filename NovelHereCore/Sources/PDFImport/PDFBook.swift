@@ -181,6 +181,9 @@ public final class PDFBook: BookSource {
         (try? analyzed())?.toc ?? []
     }
 
+    /// The selected destinations came from the PDF outline.
+    public var usesBookmarks: Bool { (try? analyzed())?.usesBookmarks ?? false }
+
     /// Reuse the exact scan decision after stripping recurring headers, footers and numbers.
     public var textlessPages: IndexSet { (try? analyzed())?.textlessPages ?? [] }
 

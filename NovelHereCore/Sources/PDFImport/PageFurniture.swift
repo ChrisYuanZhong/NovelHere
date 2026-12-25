@@ -150,6 +150,25 @@ enum PageFurniture {
             return PageLayout.percentile(offsets, edgePercentile)
         }
 
+        // Page association, as in Dedoc: compare rectos with rectos and versos
+        // with versos. A single OCR edit is enough tolerance for long running
+        // heads. Require two other isolated rows and keep changing chapter numbers.
+        func noisyRepeat(_ candidate: Candidate) -> Bool {
+            guard (10...100).contains(candidate.repeatKey.utf16.count) else { return false }
+            var matches = 0
+            for index in nearby(byBand[candidate.band], of: candidate) {
+                let other = candidates[index]
+                guard other.page != candidate.page, (other.page - candidate.page).isMultiple(of: 2),
+                      pages[other.page].recognized, other.outermost, other.standsApart,
+                      abs(other.offset - candidate.offset) <= max(4, candidate.height),
+                      abs(other.repeatKey.utf16.count - candidate.repeatKey.utf16.count) <= 1,
+                      oneEditApart(candidate.repeatKey, other.repeatKey) else { continue }
+                matches += 1
+                if matches >= slotRepeats { return true }
+            }
+            return false
+        }
+
         var dropped = Array(repeating: Set<Int>(), count: pages.count)
         for (index, candidate) in candidates.enumerated() {
             let small = bodySize <= 0 || candidate.size <= 0 || candidate.size <= bodySize * maxSizeRatio
@@ -179,7 +198,7 @@ enum PageFurniture {
             // evidence alone. Keep varying chapter numbers on one-page chapters.
             if pages[candidate.page].recognized, edge == nil, candidate.outermost, candidate.standsApart,
                pages[candidate.page].lines.count >= 3,
-               samePages[index].count >= slotRepeats {
+               samePages[index].count >= slotRepeats || noisyRepeat(candidate) {
                 dropped[candidate.page].insert(candidate.line)
                 continue
             }
@@ -201,6 +220,16 @@ enum PageFurniture {
             if slotPages.count >= slotRepeats { dropped[candidate.page].insert(candidate.line) }
         }
         return dropped
+    }
+
+    /// Bounded Levenshtein distance without a matrix. Digits must agree.
+    private static func oneEditApart(_ a: String, _ b: String) -> Bool {
+        let left = Array(a), right = Array(b)
+        guard abs(left.count - right.count) <= 1, left.filter(\.isNumber) == right.filter(\.isNumber) else { return false }
+        var i = 0
+        while i < min(left.count, right.count), left[i] == right[i] { i += 1 }
+        return left.dropFirst(i + (left.count >= right.count ? 1 : 0))
+            .elementsEqual(right.dropFirst(i + (right.count >= left.count ? 1 : 0)))
     }
 
     private static func candidate(page pageIndex: Int, line lineIndex: Int, in page: PDFPageText, band: Band, neighbor: Double?, outermost: Bool) -> Candidate {

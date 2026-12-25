@@ -52,3 +52,25 @@ enum ScanHeadings {
         contents.toc = result
     }
 }
+
+extension PDFBook {
+    /// Rebuild navigation for one immutable stored chapter, never reflowing its text.
+    public static func detectedEntries(in text: String, chapterIndex: Int) -> [TOCEntry] {
+        var offsets: [Int] = []
+        var offset = 0
+        let rows = text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+            let length = line.utf16.count
+            offsets.append(offset)
+            offset += length + 1
+            return PDFParagraph(text: String(line), runs: [], headingSize: nil, scannedHeading: true, length: length)
+        }
+        var contents = PDFAnalysis.headingContents(rows)
+        ScanHeadings.enrich(&contents)
+        return contents.toc.compactMap { entry in
+            guard !entry.title.isEmpty else { return nil }
+            let first = contents.chapters[entry.chapterIndex].paragraphs.lowerBound
+            return TOCEntry(title: entry.title, level: entry.level, chapterIndex: chapterIndex,
+                            utf16Offset: offsets[first] + entry.utf16Offset)
+        }
+    }
+}

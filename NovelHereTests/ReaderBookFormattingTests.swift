@@ -60,3 +60,19 @@ struct ReaderBookFormattingTests {
         #expect(drawn[0] != drawn[1])
     }
 }
+
+extension ReaderBookFormattingTests {
+    @Test func pdfContentsChoiceIsPerBookAndSurvivesReopening() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = PDFContentsPreference.key("one")
+        #expect(!defaults.bool(forKey: key))
+        defaults.set(true, forKey: key)
+        let reopened = try #require(UserDefaults(suiteName: suite))
+        #expect(reopened.bool(forKey: key))
+        #expect(!reopened.bool(forKey: PDFContentsPreference.key("two")))
+        reopened.set(false, forKey: key)
+        #expect(!defaults.bool(forKey: key))
+    }
+}

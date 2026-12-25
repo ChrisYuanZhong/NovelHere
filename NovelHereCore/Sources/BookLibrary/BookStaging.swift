@@ -1,5 +1,6 @@
 import CoreModel
 import Foundation
+import PDFImport
 import ListeningContracts
 
 /// Writes one book's directory under `importing/`: the source copy, `text.utf8` chapter by
@@ -36,6 +37,10 @@ struct BookStaging {
             progress(ImportProgress(stage: .writing, convertedChapters: chapters.count, chapterCount: chapters.count))
             try storeCover(of: source, in: directory)
             try LibraryFiles.write(Data(sourceHash.utf8), to: BookFiles.sourceHashFile(in: directory))
+            if let pdf = source.book as? PDFBook {
+                let mode = pdf.usesBookmarks ? "embedded" : "automatic"
+                try LibraryFiles.write(Data(mode.utf8), to: directory.appendingPathComponent("pdf-contents-mode"))
+            }
             if source.recognized {
                 try LibraryFiles.write(Data("Vision OCR".utf8), to: BookFiles.recognitionMarker(in: directory))
             }

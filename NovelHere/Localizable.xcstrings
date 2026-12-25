@@ -17555,6 +17555,36 @@
         }
       }
     },
+    "Automatically Detect Table of Contents" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动识别目录"
+          }
+        }
+      }
+    },
+    "This PDF has no usable bookmarks. Its table of contents is detected automatically." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 PDF 没有可用的内嵌书签，已自动识别目录。"
+          }
+        }
+      }
+    },
+    "Use headings in this PDF instead of its bookmarks. If no headings are found, bookmarks are kept." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据此 PDF 的正文标题生成目录。若未找到标题，仍使用内嵌书签。"
+          }
+        }
+      }
+    },
     "Resume" : {
       "localizations" : {
         "zh-Hans" : {

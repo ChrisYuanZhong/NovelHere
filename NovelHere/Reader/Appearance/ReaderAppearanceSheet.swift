@@ -1,4 +1,7 @@
+import BookLibrary
+import Listening
 import CoreModel
+import ListeningContracts
 import SwiftUI
 
 /// The reader's appearance sheet (PLAN 10 sheets: reader appearance; PLAN 4.5 "Appearance"):
@@ -85,6 +88,9 @@ struct ReaderAppearanceSheet: View {
                     Text(
                         "Colors, sizes and set-off text from the book, fitted to the theme.",
                         comment: "Appearance sheet: footer under Book Formatting, what the switch draws (decision 70; 使用原书的颜色、字号和版式，并按主题调整，保持清晰易读。).")
+                }
+                if let book = reader.book, book.format == .pdf {
+                    PDFContentsSetting(book: book).id(book.id)
                 }
                 Section {
                     Picker("Page Turn", selection: reader.appearanceSetting(\.pageTurn)) {
@@ -305,5 +311,37 @@ extension ReaderNavigating {
                 appearance[keyPath: keyPath] = value
                 self.setAppearance(appearance)
             })
+    }
+}
+
+
+/// Stored separately from the global reading appearance.
+enum PDFContentsPreference {
+    static func key(_ bookID: String) -> String { "pdfAutomaticContents." + bookID }
+}
+
+private struct PDFContentsSetting: View {
+    let book: BookRecord
+    @Environment(AppModel.self) private var model
+    @AppStorage private var automatic: Bool
+    @State private var hasBookmarks: Bool?
+
+    init(book: BookRecord) {
+        self.book = book
+        _automatic = AppStorage(wrappedValue: false, PDFContentsPreference.key(book.id))
+    }
+
+    var body: some View {
+        Section {
+            Toggle("Automatically Detect Table of Contents", isOn: hasBookmarks == false ? .constant(true) : $automatic)
+                .disabled(hasBookmarks != true)
+        } footer: {
+            if hasBookmarks == false {
+                Text("This PDF has no usable bookmarks. Its table of contents is detected automatically.")
+            } else {
+                Text("Use headings in this PDF instead of its bookmarks. If no headings are found, bookmarks are kept.")
+            }
+        }
+        .task { hasBookmarks = await model.services.library.hasPDFBookmarks(book) }
     }
 }

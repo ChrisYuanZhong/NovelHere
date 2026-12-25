@@ -34,6 +34,7 @@ struct PDFContents: Sendable {
     /// Heading size (to the half point) -> level 1...6, largest first.
     var headingLevels: [Double: Int]
     /// Pages with no text once running heads, footers and page numbers are gone.
+    var usesBookmarks = false
     var textlessPages = IndexSet()
     var textlessPageRatio: Double
 
@@ -117,19 +118,21 @@ enum PDFAnalysis {
 
         var contents: PDFContents
         let outlined = outline.isEmpty ? nil : try outlineContents(outline, pages: pages, layouts: layouts, reflow: reflow)
-        let outlineChapters = outlined.map { $0.chapters.filter { !$0.title.isEmpty }.count } ?? 0
-        if let outlined, outlineChapters >= 2, largestShare(of: outlined) <= outlineMaxShare {
+        if let outlined, hasDistinctTargets(outlined.toc) {
             contents = outlined
-        } else {
-            let fromHeadings = headingContents(try reflow.run(pages: pages, layouts: layouts).paragraphs)
-            let headingChapters = fromHeadings.chapters.filter { $0.ruleHeading != nil }.count
-            if let outlined, outlineChapters >= 2, headingChapters <= outlineChapters {
-                contents = outlined
-            } else {
-                contents = fromHeadings
+            // Two front-matter links can leave practically the entire book in one
+            // chapter. Only replace such an outline when we found better coverage.
+            if largestShare(of: outlined) > outlineMaxShare {
+                let detected = headingContents(try reflow.run(pages: pages, layouts: layouts).paragraphs)
+                if detected.chapters.filter({ $0.ruleHeading != nil }).count > outlined.toc.count,
+                   largestShare(of: detected) < largestShare(of: outlined) {
+                    contents = detected
+                }
             }
+        } else {
+            contents = headingContents(try reflow.run(pages: pages, layouts: layouts).paragraphs)
         }
-        if pages.contains(where: \.recognized) { ScanHeadings.enrich(&contents) }
+        if !contents.usesBookmarks, pages.contains(where: \.recognized) { ScanHeadings.enrich(&contents) }
         contents.textlessPages = IndexSet(pages.lazy.filter(\.lines.isEmpty).map(\.index))
         contents.textlessPageRatio = textlessRatio
         let sizes = Set(contents.paragraphs.compactMap(\.headingSize)).sorted(by: >)
@@ -138,6 +141,13 @@ enum PDFAnalysis {
             contents.chapters = [PDFContents.Chapter(title: "", paragraphs: 0..<contents.paragraphs.count, isFrontMatter: false)]
         }
         return contents
+    }
+
+    static func hasDistinctTargets(_ entries: [TOCEntry]) -> Bool {
+        guard let first = entries.first(where: { !$0.title.isEmpty }) else { return false }
+        return entries.contains {
+            !$0.title.isEmpty && ($0.chapterIndex != first.chapterIndex || $0.utf16Offset != first.utf16Offset)
+        }
     }
 
     /// The share of the text (0...1) in the longest chapter.
@@ -265,6 +275,7 @@ enum PDFAnalysis {
             contents.toc.append(TOCEntry(
                 title: entry.title, level: max(0, entry.depth - chapterDepth), chapterIndex: chapterIndex, utf16Offset: offset))
         }
+        contents.usesBookmarks = true
         return contents
     }
 }
