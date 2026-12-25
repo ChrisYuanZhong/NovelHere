@@ -6,6 +6,7 @@ import SwiftUI
 /// the switch and, while it is on, Book Volume.
 struct OtherAppsControls: View {
     let pending: PendingChanges
+    var showsControlHelp = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -20,7 +21,17 @@ struct OtherAppsControls: View {
         }
         if isOn.wrappedValue {
             BookVolumeRow(volume: pending.setting(ListeningSettings.bookVolume, in: model) { $0.bookVolume })
+            if showsControlHelp { BookControlHelp() }
         }
+    }
+}
+
+struct BookControlHelp: View {
+    var body: some View {
+        Text("For a dedicated NovelHere button, open Control Center and tap +. Tap “Add a Control” and select the “Play or Pause Book” widget.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

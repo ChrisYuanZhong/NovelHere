@@ -6875,19 +6875,35 @@
         }
       }
     },
-    "The book keeps playing while you listen to music, watch videos, or play games. While the other app plays, the Lock Screen and headphone buttons control that app. Use the book's Live Activity, its button in Control Center, or Siri instead. When the other app stops, open NovelHere to get the buttons back." : {
-      "comment" : "Settings → Reading Aloud: footer under Play with Other Apps and Book Volume (decision 151).",
+    "For a dedicated NovelHere button, open Control Center and tap +. Tap “Add a Control” and select the “Play or Pause Book” widget." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The book keeps playing while you listen to music, watch videos, or play games. While the other app plays, the Lock Screen and headphone buttons control that app. Use the book’s Live Activity, its button in Control Center, or Siri instead. When the other app stops, open NovelHere to get the buttons back."
+            "value" : "For a dedicated NovelHere button, open Control Center and tap +. Tap “Add a Control” and select the “Play or Pause Book” widget."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "听音乐、看视频或玩游戏时，朗读不会停止。其他 App 播放时，锁定屏幕和耳机上的按键控制的是那个 App；请改用朗读的实时活动、控制中心里的朗读按钮或 Siri。其他 App 停止后，打开“书在”，这些按键就会重新控制朗读。"
+            "value" : "在控制中心添加“书在”专用按钮，随时控制朗读。轻点控制中心左上角的“+”，再轻点“添加控制”，选择“播放或暂停朗读”小组件。"
+          }
+        }
+      }
+    },
+    "Listen alongside music, videos or games. Headphone and Lock Screen controls may switch to the other app." : {
+      "comment" : "Settings → Reading Aloud: footer under Play with Other Apps and Book Volume (decision 151).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listen alongside music, videos or games. Headphone and Lock Screen controls may switch to the other app."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "听书时可同时听音乐、看视频或玩游戏。耳机和锁定屏幕上的按键可能会转而控制其他 App。"
           }
         }
       }

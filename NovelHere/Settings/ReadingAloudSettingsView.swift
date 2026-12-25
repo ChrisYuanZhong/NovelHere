@@ -52,7 +52,10 @@ struct ReadingAloudSettingsView: View {
             Section {
                 OtherAppsControls(pending: pending)
             } footer: {
-                Text("The book keeps playing while you listen to music, watch videos, or play games. While the other app plays, the Lock Screen and headphone buttons control that app. Use the book's Live Activity, its button in Control Center, or Siri instead. When the other app stops, open NovelHere to get the buttons back.", comment: "Settings → Reading Aloud: footer under Play with Other Apps and Book Volume (decision 151).")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Listen alongside music, videos or games. Headphone and Lock Screen controls may switch to the other app.")
+                    BookControlHelp()
+                }
             }
             Section {
                 Toggle(

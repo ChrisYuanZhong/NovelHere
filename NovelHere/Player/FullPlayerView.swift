@@ -966,7 +966,7 @@ struct FullPlayerView: View {
             if let voice = playing.voice {
                 voiceLink(voice)
             }
-            OtherAppsControls(pending: pending)
+            OtherAppsControls(pending: pending, showsControlHelp: true)
             PlayerCloudStatus()
             if PlayerBufferBar.isShown(in: model) {
                 PlayerBufferBar()

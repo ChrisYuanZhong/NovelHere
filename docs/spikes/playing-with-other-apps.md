@@ -6,9 +6,9 @@ Owner: "research and design the option for the user to be able to listen to the 
 The research and the proposal are below as they were written. **What was built differs** in this:
 
 - The switching is automatic from the start: the book claims the audio while it is alone and mixes beside another app (PLAN.md §7 has the rules). So the switch's text no longer says that the Lock Screen's buttons are lost, only that they belong to the other app while it plays.
-- The Live Activity shows from the play on, beside the system's player: iOS lets an app start one only while it is in the foreground.
-- When interrupted, the book checks once after 0.3 s. If the other audio is not detected or iOS refuses mixing, the listener can press Play or wait for normal interruption recovery.
-- In the background the book takes the buttons back only when iOS says that the interruption is over. Otherwise opening NovelHere does it, after 5 s without other audio.
+- The listener can add Play or Pause Book to Control Center and use it while another app owns Now Playing.
+- When interrupted, the book checks at 0.3 s and, only if silent, at 1, 2, 3, 4 and 5 s. If the other audio is not detected or iOS refuses mixing, the listener can press Play or wait for normal interruption recovery.
+- In the background the book takes the buttons back only when iOS says that the interruption is over. On return to NovelHere the playing book immediately reclaims Now Playing if the other app has stopped. A stop hint while already in NovelHere still gets 5 s to allow for gaps between tracks.
 - Book Volume is under the switch, not next to the speed, and shows only while the switch is on.
 
 **[V]** verified in Apple's documentation or the SDK's headers; **[R]** reported by other apps or developers; **[U]** needs a real phone.
@@ -27,7 +27,7 @@ NovelHere's audio session is `.playback` / `.spokenAudio` without options, which
 3. There is no supported way to have both.
 4. Lowering the other app's sound while the book plays (`duckOthers`) is out: Apple says to use it "on a temporary basis only" (7), and a book plays for hours.
 5. Phone calls and alarms still interrupt a mixing app. **[U]** in detail. Calls and voice messages in apps like WeChat may **not** stop the book, because they only interrupt apps that don't mix. **[U]**
-6. App Intents that play audio run in the app's process from Siri, Shortcuts, Control Center controls and Live Activities (8), so they don't depend on Now Playing. **[V]**
+6. App Intents that play audio run in the app's process from Siri, Shortcuts, Control Center controls (8), so they don't depend on Now Playing. **[V]**
 
 The simulator can't test any of this: there, two apps that both claim the audio play over each other with no interruption (tried 2026-12-22 with two small apps).
 
@@ -64,12 +64,9 @@ Code:
 - The diagnostics log records whether an activation mixed.
 - No change to the lifecycle, buffering, downloads or the sleep timer.
 
-### Step 2: controls of our own
+### Step 2: Control Center
 
-A widget extension with:
-
-- **A Live Activity** while the book plays with other apps: title, chapter and one Play/Pause button on the Lock Screen and in the Dynamic Island. Apple's guidelines name music playback as a use for such a button, prefer a single one, and limit an activity to eight hours (9).
-- **A Control Center control** for Play/Pause, which can also go on the Lock Screen or the Action button. Already planned for v1.x.
+The widget extension provides **Play or Pause Book**. The app publishes the playback state to the shared App Group when it changes. The control requests the specified state so a repeated request cannot reverse the last one.
 
 ### Step 3: Book Volume
 
@@ -94,8 +91,8 @@ The same switch could keep the Lock Screen controls while nothing else plays: cl
 5. Turning the switch on and off while both play, and whether the Lock Screen controls come back.
 6. With the book playing alone and the phone locked: do the Lock Screen and headphone buttons control it as before?
 7. Starting music, then a video, then a game while the book plays: does the book go on within a few seconds? How long is the gap?
-8. Stopping the other app and opening NovelHere: do the buttons come back after about 5 s?
-9. The Live Activity's button and the Control Center control, with the phone locked and unlocked.
+8. Let a video pause on Home, then reopen NovelHere. Do the buttons come back immediately? Repeat with the video still playing and check that it keeps the buttons.
+9. The Control Center control, with the phone locked and unlocked.
 10. Book Volume at both ends with a cloud voice and an on-device voice.
 
 Settings → Diagnostics Log exports the log that shows each decision (`otherAudioChecked`, `rejoinedOtherAudio`, `audioClaimed`).
@@ -110,4 +107,3 @@ Settings → Diagnostics Log exports the log that shows each decision (`otherAud
 6. [Where QQ Music and NetEase have the switch](https://weibo.com/2/detail/comos:nixpvva1673343)
 7. [duckOthers](https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/duckothers)
 8. [Adding interactivity to widgets and Live Activities](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities)
-9. [Live Activities, Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/live-activities)
