@@ -30,7 +30,7 @@ final class CallLog: Sendable {
 /// sets the position and sends the events.
 final class ScriptedRenderer: AudioRenderer {
     enum Call: Equatable {
-        case prepare, rebuild, play, pause, stop
+        case prepare, discardPausedGraph, rebuild, play, pause, stop
         case enqueue(RenderItemID)
         case truncate(RenderItemID, Int)
         case setOutputGain(Float, TimeInterval)
@@ -77,6 +77,7 @@ final class ScriptedRenderer: AudioRenderer {
 
     var heldPrepares: Int { preparing.withLock { $0.held.count } }
 
+    func discardPausedGraph() async { record(.discardPausedGraph) }
     func rebuild() async { record(.rebuild) }
 
     func enqueue(_ item: RenderItem) async {
@@ -141,6 +142,7 @@ final class ScriptedRenderer: AudioRenderer {
     private static func name(of call: Call) -> String {
         switch call {
         case .prepare: "prepare"
+        case .discardPausedGraph: "discardPausedGraph"
         case .rebuild: "rebuild"
         case .play: "play"
         case .pause: "pause"

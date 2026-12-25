@@ -511,6 +511,8 @@ public enum AudioPort: String, Sendable, Hashable, Codable, CaseIterable {
 
 public struct PlaybackDiagnostic: Sendable, Equatable, Codable {
     public enum Event: String, Sendable, Hashable, Codable, CaseIterable {
+        /// First observed sample advance after restarting an already-started item.
+        case itemResumed
         case itemStarted, stalled, recovered, itemFinished, itemFailed, engineReset
         /// Playing, the output stopped rendering and nothing said so
         /// (`RendererEvent.outputLost`); `value` is the outputs lost in a row. The

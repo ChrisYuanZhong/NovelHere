@@ -59,6 +59,7 @@ extension PlaybackCoordinator {
 
     private func itemStarted(_ id: RenderItemID) async {
         guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
+        positionBeforeResume = nil
         record(.itemStarted)
         // Everything before it has played out; their `finished` may still be on its way.
         queue.removeFirst(index)
@@ -186,6 +187,11 @@ extension PlaybackCoordinator {
     /// renderer has no position in a queued item.
     func readPosition() async -> (position: RenderPosition, reading: Reading)? {
         guard let position = await dependencies.renderer.position(), let reading = reading(at: position) else { return nil }
+        if let previous = positionBeforeResume, previous.item == position.item, position.sample > previous.sample {
+            positionBeforeResume = nil
+            record(.itemResumed)
+            traceAudioStarted(isLocal: queue[reading.itemIndex].isLocal)
+        }
         queue[reading.itemIndex].reached = reading.runIndex
         await reach(reading.sentence, through: reading.unitLastSentence, playedSeconds: reading.secondsIntoSentence)
         return (position, reading)

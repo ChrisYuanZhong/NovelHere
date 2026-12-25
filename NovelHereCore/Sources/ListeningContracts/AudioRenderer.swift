@@ -199,6 +199,8 @@ public enum RendererEvent: Sendable, Equatable {
 public protocol AudioRenderer: Sendable {
     func events() async -> AsyncStream<RendererEvent>
     func prepare() async throws
+    /// Drop only the paused output graph, retaining queued audio and the sample cursor.
+    func discardPausedGraph() async
     func rebuild() async
     func enqueue(_ item: RenderItem) async
     func truncate(_ item: RenderItemID, atSample sample: Int) async

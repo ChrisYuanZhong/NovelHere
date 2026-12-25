@@ -46,7 +46,8 @@ import Testing
         #expect(stepsAtJoin.allSatisfy { $0 <= largestStep })
     }
 
-    @Test func pauseAndResumeLoseAndRepeatNoSample() async throws {
+    @Test(arguments: [false, true])
+    func pauseAndResumeLoseAndRepeatNoSample(replaceGraph: Bool) async throws {
         let rig = await OfflineRig()
         let item = await rig.enqueue(Signal.ramp(0..<40_000))
         try await rig.renderer.play()
@@ -63,8 +64,10 @@ import Testing
         #expect(paused.item == item)
         #expect(abs(paused.sample - 10_000) <= 512)
         await rig.renderer.pause()
+        if replaceGraph { await contract.discardPausedGraph() }
 
         try await rig.renderer.play()
+        #expect(await rig.renderer.snapshot().graphsBuilt == (replaceGraph ? 2 : 1))
         output += await rig.render(7_001)
         await rig.renderer.pause()
         try await rig.renderer.play()

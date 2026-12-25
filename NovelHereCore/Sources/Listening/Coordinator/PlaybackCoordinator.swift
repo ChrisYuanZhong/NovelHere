@@ -361,6 +361,8 @@ public final class PlaybackCoordinator {
     var rejoinTokens: UInt64 = 0
     /// When a book that mixes takes the output for itself, unless another app is heard then.
     var claimDeadline: TimeInterval?
+    /// An existing item gets no second started event. Confirm that its samples advance.
+    var positionBeforeResume: RenderPosition?
     var isInBackground = false
     /// The app went quiet in the background: the next event is the first after a suspension.
     var mayHaveBeenSuspended = false
@@ -651,7 +653,6 @@ public final class PlaybackCoordinator {
     /// A control can send the same target twice or be behind a change made elsewhere.
     public func setPlaying(_ desired: Bool, retryingRefusal: Bool = true) async throws(PlaybackError) {
         if desired {
-            guard lifecycle.phase != .playing || pausesGiven > 0 else { return }
             try await play(retryingRefusal: retryingRefusal)
         } else {
             // Also cancel a pending start or automatic resume.

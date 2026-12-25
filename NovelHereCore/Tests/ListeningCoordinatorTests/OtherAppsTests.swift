@@ -145,6 +145,98 @@ import Testing
         #expect(entries(harness, .rejoinEnded).isEmpty)
     }
 
+    @Test func earlyNegativeRecommendationStillChecksForDelayedVideo() async throws {
+        let harness = try await interrupted(by: .none)
+        await harness.advance(by: 0.041)
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: false))
+        await harness.advance(to: 100.31)
+        #expect(harness.session.modes == [false])
+        harness.session.setOtherAudio(.primary)
+        await harness.advance(to: 101.01)
+        #expect(entries(harness, .otherAudioChecked).map(\.code) == [0, 2])
+        #expect(harness.session.modes == [false, true])
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(harness.renderer.calls.starts(with: [.discardPausedGraph, .prepare, .play]))
+        #expect(harness.tasks.held.isEmpty)
+    }
+
+    @Test func earlyEndWithoutVideoFinishesPaused() async throws {
+        let harness = try await interrupted(by: .none)
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: false))
+        for time in [100.31, 101, 102, 103, 104, 105] { await harness.advance(to: time) }
+        #expect(harness.coordinator.rejoin == nil)
+        #expect(harness.coordinator.interruptedSince == nil)
+        #expect(harness.coordinator.lifecycle.phase.isPausedReady)
+        #expect(harness.session.modes == [false])
+    }
+
+    @Test func pauseAfterEarlyEndCancelsDelayedVideo() async throws {
+        let harness = try await interrupted(by: .primary)
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: false))
+        try await harness.coordinator.setPlaying(false)
+        await harness.advance(by: 1)
+        #expect(harness.coordinator.rejoin == nil)
+        #expect(harness.session.modes == [false])
+        #expect(harness.coordinator.snapshot.state == .paused)
+    }
+
+    @Test func controlPlayRepairsAnEngineStoppedBehindTheCoordinator() async throws {
+        let harness = try await beside()
+        await harness.renderer.pause()
+        harness.renderer.clearCalls()
+        try await harness.coordinator.setPlaying(true)
+        #expect(harness.renderer.calls.contains(.play))
+        #expect(await harness.renderer.isEngineRunning)
+        #expect(harness.session.modes == [false, true, true])
+    }
+
+    @Test func aMixedEngineFailureReleasesTheSessionBeforeTheNextControlPlay() async throws {
+        let harness = try await beside()
+        try await harness.coordinator.setPlaying(false)
+        harness.renderer.failPlay(with: .engineStartFailed(code: 2_003_329_396))
+        await #expect(throws: PlaybackError.renderer(.engineStartFailed(code: 2_003_329_396))) {
+            try await harness.coordinator.setPlaying(true)
+        }
+        #expect(harness.session.deactivations == 1)
+        #expect(harness.coordinator.snapshot.state == .paused)
+        harness.renderer.failPlay(with: nil)
+        try await harness.coordinator.setPlaying(true)
+        #expect(harness.session.modes == [false, true, true, true])
+        #expect(harness.coordinator.snapshot.lastError == nil)
+    }
+
+    @Test func rejoiningOnlyConfirmsProgressWhenTheItemAdvances() async throws {
+        let harness = try await beside()
+        func resumed() -> Int {
+            harness.diagnostics.events.filter {
+                if case .playback(let event) = $0 { return event.event == .itemResumed }
+                return false
+            }.count
+        }
+        #expect(resumed() == 0)
+        await harness.play(item: 0, atSeconds: 0.25)
+        _ = await harness.coordinator.readPosition()
+        _ = await harness.coordinator.readPosition()
+        #expect(resumed() == 1)
+    }
+
+    @Test func aFailedMixedStartCannotResumeOnTheSpeakerAfterHeadphonesLeave() async throws {
+        let harness = try await playing()
+        await harness.coordinator.handle(.enteredBackground)
+        harness.session.setRoute(AudioRoute(ports: [.bluetoothA2DP]))
+        await harness.coordinator.handle(.routeChanged(.other))
+        await harness.coordinator.handle(.interruptionBegan())
+        harness.session.setOtherAudio(.primary)
+        harness.renderer.failPlay(with: .engineStartFailed(code: 2_003_329_396))
+        await harness.advance(by: Rejoin.delay)
+        #expect(harness.session.deactivations == 1)
+        harness.renderer.failPlay(with: nil)
+        harness.session.setRoute(AudioRoute(ports: [.speaker]))
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        #expect(harness.session.modes == [false, true])
+        #expect(harness.coordinator.snapshot.state == .paused)
+    }
+
     @Test func offMusicStopsTheBook() async throws {
         let harness = try await interrupted(by: .primary, ListeningPreferences())
         await harness.advance(by: Rejoin.window)

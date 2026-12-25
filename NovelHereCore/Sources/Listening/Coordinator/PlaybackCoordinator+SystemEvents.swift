@@ -41,14 +41,22 @@ extension PlaybackCoordinator {
             if deactivation.reason == 4 { await enterPausePath() }
         case .interruptionEnded(let recommended):
             let lasted = interruptedSince.map { now - $0 }
-            interruptedSince = nil
-            let play = interruptedPlay
-            interruptedPlay = nil
             let route = await dependencies.session.route()
             let unsafeOutput = preferences.playsWithOtherApps && lasted != nil
                 && (route.ports.isEmpty || (route.ports.contains(.speaker) && !mayResumeOnSpeaker))
             let shouldResume = !unsafeOutput && (recommended || resumesAnyway(lasted: lasted, route: route))
             record(.sessionInterruptionEnded, code: recommended ? 1 : shouldResume ? 2 : 0, seconds: lasted, route: route)
+            // A recommendation against an ordinary resume must never start exclusive
+            // audio. Keep an existing video check alive only on the original safe path.
+            if !recommended, !shouldResume, isInBackground, interruptedPlay == nil,
+               let pending = rejoin, pending.isTimely(at: now), pending.allows(route),
+               lifecycle.phase == .interrupted(userPaused: false) {
+                rejoin?.endedWithoutResume = true
+                return
+            }
+            interruptedSince = nil
+            let play = interruptedPlay
+            interruptedPlay = nil
             if recommended { await claimAudioIfAlone(interruptionEnded: true) }
             let resumes = shouldResume && lifecycle.phase == .interrupted(userPaused: false)
             do throws(PlaybackError) {

@@ -79,7 +79,13 @@ extension PlaybackCoordinator {
         guard book != nil else { throw .noBookOpen }
         record(.playRequested)
         await cancelFade()
-        guard lifecycle.phase != .playing else { return playStart }
+        if lifecycle.phase == .playing {
+            // A Play from Control Center can arrive after the system stopped the engine
+            // but before a reset reached the coordinator. Check under the command gate.
+            if await dependencies.renderer.isEngineRunning { return playStart }
+            await enterPausePath()
+            await dependencies.renderer.discardPausedGraph()
+        }
         // No listening position: playback starts where the reader's own Play would while a
         // reader shows this book (decision 118, `setReaderPlayStart`: the follow line's
         // sentence in the scrolling text, the page's first in the pages), else at the reader's

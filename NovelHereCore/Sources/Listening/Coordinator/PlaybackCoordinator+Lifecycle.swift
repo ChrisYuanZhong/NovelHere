@@ -67,8 +67,16 @@ extension PlaybackCoordinator {
                 await deactivateSession()
             case .startRenderer:
                 if givingWayToPause { try giveWayToPause() }
-                try await startRenderer()
+                do throws(PlaybackError) {
+                    try await startRenderer()
+                } catch {
+                    // A session that activated but never rendered should not be kept
+                    // as a working mixed session for the next Control Center Play.
+                    if isMixing { await deactivateSession() }
+                    throw error
+                }
             case .pauseRenderer:
+                positionBeforeResume = nil
                 await dependencies.renderer.pause()
                 boundaryDeadline = nil
                 armTimer()
@@ -114,6 +122,7 @@ extension PlaybackCoordinator {
     func startRenderer() async throws(PlaybackError) {
         let renderer = dependencies.renderer
         do {
+            positionBeforeResume = playingItem == nil ? nil : await renderer.position()
             try await renderer.prepare()
             try await renderer.play()
         } catch {

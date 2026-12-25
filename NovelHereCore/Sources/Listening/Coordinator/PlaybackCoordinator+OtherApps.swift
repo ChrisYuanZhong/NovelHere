@@ -35,6 +35,9 @@ struct Rejoin {
     let since: TimeInterval
     let isFromPhone: Bool
     let token: UInt64
+    // A negative recommendation can arrive before the video is detectable.
+    // Finish the interruption as paused if the remaining checks find no primary audio.
+    var endedWithoutResume = false
     var attempts = 0
     var offset = Self.delay
     var deadline: TimeInterval { since + offset }
@@ -75,6 +78,9 @@ extension PlaybackCoordinator {
     func activateSession(rejoins: Bool = false) async throws(PlaybackError) {
         // The interruption check already confirmed primary audio. Do not sample it twice.
         let mixes = rejoins ? true : await sharing().mixes
+        // The interrupted engine was attached to exclusive output. Build against
+        // the mixed session after activation without losing the queued sentence.
+        if mixes && !isMixing { await dependencies.renderer.discardPausedGraph() }
         do throws(PlaybackError) {
             try await activateSession(mixing: mixes)
         } catch {
@@ -89,7 +95,9 @@ extension PlaybackCoordinator {
             await deactivateSession()
             throw .gaveWay
         }
-        interruptedSince = nil
+        // A failed rejoin must keep the original route protection for a later
+        // system resume. Activation alone does not mean the engine started.
+        if !rejoins { interruptedSince = nil }
     }
 
     private func activateSession(mixing: Bool) async throws(PlaybackError) {
@@ -210,6 +218,7 @@ extension PlaybackCoordinator {
             await endRejoin()
             return
         }
+        interruptedSince = nil
         interruptedPlay = nil
         record(.rejoinedOtherAudio, seconds: seconds, attempt: pending.attempts)
         lastError = nil
@@ -220,6 +229,12 @@ extension PlaybackCoordinator {
     func endRejoin() async {
         guard let ended = rejoin else { return }
         rejoin = nil
+        if ended.endedWithoutResume {
+            interruptedSince = nil
+            if case .interrupted = lifecycle.phase {
+                try? await perform(.system(.interruptionEnded(shouldResume: false)))
+            }
+        }
         armTimer()
         if lifecycle.phase != .playing { record(.rejoinEnded, code: ended.attempts, seconds: now - ended.since) }
         await endRejoinTask()

@@ -148,6 +148,11 @@ public actor EngineAudioRenderer: AudioRenderer {
         _ = try preparedGraph()
     }
 
+    public func discardPausedGraph() {
+        guard !isPlaying else { return }
+        discardGraph()
+    }
+
     public func rebuild() {
         let lastPosition = position()
         discardQueue()

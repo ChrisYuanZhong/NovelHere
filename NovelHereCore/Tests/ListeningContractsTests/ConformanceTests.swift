@@ -169,6 +169,7 @@ private actor SilentRenderer: AudioRenderer {
     }
 
     func prepare() {}
+    func discardPausedGraph() {}
 
     func rebuild() {
         let last = position()
