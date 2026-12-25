@@ -75,6 +75,10 @@ extension NovelHereServices {
 
     // MARK: - Diagnostics and lifecycle
 
+    public func recordLifecycle(_ diagnostic: LifecycleDiagnostic) {
+        database.diagnostics.record(.lifecycle(diagnostic))
+    }
+
     /// Records that an App Intent ran (requests-9): which one, its option, how it ended and
     /// how long it took, so a device report shows whether Siri ran it at all.
     public func recordIntent(_ diagnostic: IntentDiagnostic) {

@@ -31,7 +31,8 @@ final class ScanCoordinator {
     private(set) var errors: [URL: String] = [:]
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var discarded = false
-    @ObservationIgnored private var automatic = false
+    private(set) var automatic = false
+    private(set) var denied = false
     @ObservationIgnored private var resumeAfterDrain = false
 
     var hasJobs: Bool { !waiting.isEmpty || !pending.isEmpty || active != nil }
@@ -99,6 +100,22 @@ final class ScanCoordinator {
         Task { await worker.discard(job) }
     }
 
+    /// A fresh tap can promote the running foreground job without restarting Vision.
+    func continueInBackground(into model: AppModel) {
+        guard let job = active, task?.isCancelled != true else { return }
+        if denied { background.finish(success: false) }
+        automatic = false
+        denied = false
+        background.report = { [weak self, weak model] event in
+            model?.services.recordLifecycle(event)
+            if event.event == .ocrDenied { self?.denied = true }
+        }
+        background.start(title: job.fileName) { [weak self] in self?.task?.cancel() }
+        if case .recognizing(let done, let total) = progress.stage {
+            background.update(completed: done, total: total)
+        }
+    }
+
     func run(_ job: ScanImport, into model: AppModel, userInitiated: Bool) {
         guard active == nil else { return }
         active = job
@@ -106,10 +123,13 @@ final class ScanCoordinator {
         errors[job.id] = nil
         progress = ImportProgress(stage: .reading)
         discarded = false
+        denied = false
         automatic = !userInitiated
         resumeAfterDrain = false
         if userInitiated {
-            background.start(title: job.fileName) { [weak self] in self?.task?.cancel() }
+            continueInBackground(into: model)
+        } else {
+            model.services.recordLifecycle(.init(.ocrForegroundResume))
         }
         task = Task {
             let result: Result<ImportResult, BookImportFailure>
@@ -134,6 +154,7 @@ final class ScanCoordinator {
             await follower.value
             switch result {
             case .success(let imported):
+                model.services.recordLifecycle(.init(.ocrCompleted))
                 background.finish(success: true)
                 await job.discard()
                 if case .duplicate(let book) = imported {
@@ -142,6 +163,7 @@ final class ScanCoordinator {
                     AccessibilityNotification.Announcement(String(localized: "Imported “\(imported.book.metadata.title)”")).post()
                 }
             case .failure(let error):
+                if error != .canceled { model.services.recordLifecycle(.init(.ocrFailed)) }
                 background.finish(success: false)
                 if discarded {
                     await job.discard()
@@ -178,6 +200,13 @@ struct ScanRows: View {
                         if scans.progress.stage == .reading { Text("Reading the file…") }
                         else { Text("Saving to the library…") }
                     }
+                }
+                if scans.automatic || scans.denied {
+                    if scans.denied {
+                        Text("Background time unavailable. Keep the app open or try again.")
+                            .font(.subheadline)
+                    }
+                    Button("Continue in Background") { scans.continueInBackground(into: model) }
                 }
                 Button("Cancel", role: .destructive) { scans.cancel(job) }
             }

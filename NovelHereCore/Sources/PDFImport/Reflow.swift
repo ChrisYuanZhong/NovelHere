@@ -10,6 +10,8 @@ struct PDFParagraph: Sendable, Equatable {
     /// A heading's size (to the half point): its rank among the book's heading sizes is
     /// its level.
     var headingSize: Double?
+    /// A complete OCR row matching a chapter or numbered section pattern.
+    var scannedHeading = false
     /// UTF-16 length of `text`.
     var length: Int
 }
@@ -124,7 +126,9 @@ struct Reflow {
             for target in finished.targets {
                 result.targets[target.ordinal] = (index, paragraph.offsets.offset(forSourceOffset: target.offset))
             }
-            result.paragraphs.append(paragraph.paragraph)
+            var body = paragraph.paragraph
+            body.scannedHeading = finished.startsHeading
+            result.paragraphs.append(body)
             result.firstLines.append(finished.firstOrdinal)
         }
 
@@ -223,14 +227,15 @@ struct Reflow {
         var end = index + 1
         while end < lines.count, Self.sameRow(lines[end - 1].box, lines[end].box) { end += 1 }
         if end == index + 1 {
-            return HeadingChapters.standard.kind(of: TextNormalizer.normalize(lines[index].text)) != nil
+            let text = TextNormalizer.normalize(lines[index].text)
+            return HeadingChapters.standard.kind(of: text) != nil || ScanHeadings.path(text) != nil
         }
         var row = Draft(first: place(lines[index], page: page.index, layout: layout, recognized: true), ordinal: index)
         for line in lines[(index + 1)..<end] {
             row.join(place(line, page: page.index, layout: layout, recognized: true), dehyphenator: dehyphenator)
         }
         guard let paragraph = row.paragraph(profile: profile)?.paragraph else { return false }
-        return HeadingChapters.standard.kind(of: paragraph.text) != nil
+        return HeadingChapters.standard.kind(of: paragraph.text) != nil || ScanHeadings.path(paragraph.text) != nil
     }
 
     func place(_ line: PDFTextLine, page: Int, layout: PageLayout, recognized: Bool = false) -> Placed {
@@ -351,7 +356,9 @@ struct Reflow {
 
     static func sameRow(_ a: PDFBox, _ b: PDFBox) -> Bool {
         let overlap = min(a.maxY, b.maxY) - max(a.minY, b.minY)
-        return overlap >= min(a.height, b.height) * 0.5 && b.minX >= a.maxX - 1
+        // Adjacent Vision boxes can overlap slightly at the end of a section number.
+        let height = min(a.height, b.height)
+        return overlap >= height * 0.5 && b.minX >= a.maxX - max(1, height * 0.2)
     }
 
     /// The line ends further from the right edge than the next line's first word needed:

@@ -1,6 +1,7 @@
 import BackgroundTasks
 import Foundation
 import UIKit
+import ListeningContracts
 
 /// Background execution for one checkpointed OCR import. The recognition request must
 /// use CPU compute devices: background GPU/Neural Engine access needs separately signed
@@ -11,6 +12,7 @@ final class OCRBackground {
     private static var registeredIdentifier: String?
     private static weak var current: OCRBackground?
 
+    var report: ((LifecycleDiagnostic) -> Void)?
     private var onExpiration: (@MainActor () -> Void)?
     private var backgroundID: UIBackgroundTaskIdentifier = .invalid
     private var running = false
@@ -64,7 +66,11 @@ final class OCRBackground {
         }
         guard #available(iOS 26, *) else { return }
         Self.register()
-        guard let identifier = Self.registeredIdentifier else { return }
+        guard let identifier = Self.registeredIdentifier else {
+            report?(.init(.ocrDenied))
+            return
+        }
+        report?(.init(.ocrRequested))
         Self.registeredIdentifier = nil
         self.identifier = identifier
         let request = BGContinuedProcessingTaskRequest(
@@ -85,6 +91,8 @@ final class OCRBackground {
                     return
                 }
             } catch {
+                guard let self, self.running, self.generation == submissionGeneration else { return }
+                self.report?(.init(.ocrDenied, code: (error as NSError).code))
                 // Foreground OCR remains usable. UIKit's finite background lease below
                 // checkpoints and pauses it if the app leaves without continued time.
             }
@@ -111,6 +119,7 @@ final class OCRBackground {
             task.progress.completedUnitCount = task.progress.totalUnitCount
         }
         task?.setTaskCompleted(success: success)
+        report = nil
         task = nil
         endBackgroundLease()
         if Self.current === self { Self.current = nil }
@@ -118,6 +127,7 @@ final class OCRBackground {
 
     @available(iOS 26, *)
     private func attach(_ continued: BGContinuedProcessingTask) {
+        report?(.init(.ocrAttached))
         task = continued
         let attachedGeneration = generation
         continued.expirationHandler = { [weak self] in
@@ -132,6 +142,10 @@ final class OCRBackground {
 
     private func expire() {
         guard running else { return }
+        report?(.init(.ocrExpired, code: completed))
+        if #available(iOS 26, *), let continued = task as? BGContinuedProcessingTask {
+            continued.updateTitle(String(localized: "Recognition paused. Open NovelHere to resume."), subtitle: subtitle)
+        }
         let callback = onExpiration
         finish(success: false)
         callback?()

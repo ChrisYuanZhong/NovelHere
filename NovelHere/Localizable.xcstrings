@@ -17525,6 +17525,36 @@
         }
       }
     },
+    "Background time unavailable. Keep the app open or try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时无法在后台识别。请保持 App 打开或重试。"
+          }
+        }
+      }
+    },
+    "Continue in Background" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在后台继续识别"
+          }
+        }
+      }
+    },
+    "Recognition paused. Open NovelHere to resume." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "识别已暂停，请打开 NovelHere 继续。"
+          }
+        }
+      }
+    },
     "Resume" : {
       "localizations" : {
         "zh-Hans" : {

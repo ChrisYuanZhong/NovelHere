@@ -55,9 +55,11 @@ enum PageFurniture {
         var offset: Double
         var height: Double
         var text: String
+        var repeatKey: String
         var masked: String
         var size: Double
         var standsApart: Bool
+        var outermost: Bool
     }
 
     /// The lines of each page that are running heads, footers or page numbers, as indices
@@ -72,14 +74,14 @@ enum PageFurniture {
             var taken = Set<Int>()
             for (rank, lineIndex) in order.prefix(linesPerBand).enumerated() where page.lines[lineIndex].box.minY >= topLimit {
                 let below = rank + 1 < order.count ? page.lines[order[rank + 1]].box.maxY : nil
-                candidates.append(candidate(page: pageIndex, line: lineIndex, in: page, band: .top, neighbor: below))
+                candidates.append(candidate(page: pageIndex, line: lineIndex, in: page, band: .top, neighbor: below, outermost: rank == 0))
                 taken.insert(lineIndex)
             }
             let upward = Array(order.reversed())
             for (rank, lineIndex) in upward.prefix(linesPerBand).enumerated()
             where page.lines[lineIndex].box.maxY <= bottomLimit && !taken.contains(lineIndex) {
                 let above = rank + 1 < upward.count ? page.lines[upward[rank + 1]].box.minY : nil
-                candidates.append(candidate(page: pageIndex, line: lineIndex, in: page, band: .bottom, neighbor: above))
+                candidates.append(candidate(page: pageIndex, line: lineIndex, in: page, band: .bottom, neighbor: above, outermost: rank == 0))
             }
         }
 
@@ -117,7 +119,7 @@ enum PageFurniture {
                 guard other.page != candidate.page, abs(other.offset - candidate.offset) <= max(4, candidate.height)
                 else { continue }
                 maskedPages[index].insert(other.page)
-                if other.text == candidate.text { samePages[index].insert(other.page) }
+                if other.repeatKey == candidate.repeatKey { samePages[index].insert(other.page) }
             }
         }
 
@@ -172,6 +174,15 @@ enum PageFurniture {
             // line in the body's size that stands apart where no page nearby shows the text
             // block's edge may as well be a heading opening each page: it stays.
             let smaller = bodySize > 0 && candidate.size > 0 && candidate.size < bodySize * smallSizeRatio
+            // A scan can put the first body row just outside the margin band.
+            // Require repeated, isolated text at the same height before using that
+            // evidence alone. Keep varying chapter numbers on one-page chapters.
+            if pages[candidate.page].recognized, edge == nil, candidate.outermost, candidate.standsApart,
+               pages[candidate.page].lines.count >= 3,
+               samePages[index].count >= slotRepeats {
+                dropped[candidate.page].insert(candidate.line)
+                continue
+            }
             let apartInMargin = candidate.standsApart && edge != nil
             guard smaller || apartInMargin else { continue }
             if maskedPages[index].count >= maskedRepeats || (!samePages[index].isEmpty && candidate.standsApart) {
@@ -192,15 +203,16 @@ enum PageFurniture {
         return dropped
     }
 
-    private static func candidate(page pageIndex: Int, line lineIndex: Int, in page: PDFPageText, band: Band, neighbor: Double?) -> Candidate {
+    private static func candidate(page pageIndex: Int, line lineIndex: Int, in page: PDFPageText, band: Band, neighbor: Double?, outermost: Bool) -> Candidate {
         let line = page.lines[lineIndex]
         let offset = band == .top ? page.height - line.box.maxY : line.box.minY
         // Apart: more than a line's height of space to the next line toward the text.
         let gap = neighbor.map { band == .top ? line.box.minY - $0 : $0 - line.box.maxY }
         let standsApart = gap.map { $0 >= max(line.box.height, 1) } ?? true
+        let text = page.recognized ? line.text.filter { !$0.isWhitespace } : line.text
         return Candidate(
-            page: pageIndex, line: lineIndex, band: band, offset: offset, height: line.box.height, text: line.text,
-            masked: mask(line.text), size: line.size, standsApart: standsApart)
+            page: pageIndex, line: lineIndex, band: band, offset: offset, height: line.box.height,
+            text: line.text, repeatKey: text, masked: mask(text), size: line.size, standsApart: standsApart, outermost: outermost)
     }
 
     /// Lowercased, with every run of digits and every word that is a roman numeral

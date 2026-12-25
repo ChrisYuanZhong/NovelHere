@@ -389,6 +389,8 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         case launched, enteredForeground, enteredBackground, resumedFromSuspension
         case playRequested, pauseRequested, stopRequested
         case graceWindowEnded
+        /// No filenames or book text. Code is the page count at expiration or the scheduler error on denial.
+        case ocrRequested, ocrAttached, ocrDenied, ocrExpired, ocrForegroundResume, ocrCompleted, ocrFailed
         /// The background task after a pause (`code` nil), or the one an activation retry
         /// holds while it lasts (`code` 1, see `activationRetryScheduled`).
         case backgroundTaskBegan, backgroundTaskEnded, backgroundTaskExpired

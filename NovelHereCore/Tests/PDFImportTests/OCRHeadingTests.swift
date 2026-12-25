@@ -1,3 +1,4 @@
+import Foundation
 import CoreModel
 import Testing
 @testable import PDFImport
@@ -56,6 +57,45 @@ import Testing
         let text = try contents.chapter(at: 0).text
         #expect(text.contains("Chapter 3 before falling asleep."))
         #expect(text.contains("他翻到了第三章。"))
+    }
+
+    @Test func flatBookmarksUsePrintedTextAndNestedSectionOffsets() throws {
+        var pages = ["第3章 数据治理", "第4章 数据架构"].enumerated().map { index, title in
+            RuleTests.page([RuleTests.line(title, y: 460, width: 150),
+                            RuleTests.line("3.1 引言", y: 400, width: 90),
+                            RuleTests.line("引言正文。", y: 375, width: 300),
+                            RuleTests.line("3.1.1", y: 340, width: 40),
+                            RuleTests.line("业务驱动因素", x: 100, y: 340, width: 120),
+                            RuleTests.line("3.14 是一个近似值。", y: 310, width: 300),
+                            RuleTests.line("3.2：", y: 280, width: 40),
+                            RuleTests.line("活动", x: 88.5, y: 280, width: 50),
+                            RuleTests.line("本章正文。", y: 250, width: 300)], index: index)
+        }
+        for i in pages.indices { pages[i].recognized = true }
+        let outline = [OutlineEntry(title: "3，数据治理", depth: 0, page: 0),
+                       OutlineEntry(title: "4，数据架构", depth: 0, page: 1)]
+        let book = try PDFAnalysis.analyze(pages: pages, outline: outline)
+        #expect(book.toc.map(\.level) == [0, 1, 2, 1, 0])
+        #expect(book.toc.map(\.title) == ["第3章 数据治理", "3.1 引言", "3.1.1业务驱动因素", "3.2：活动", "第4章 数据架构"])
+        for entry in book.toc {
+            let chapter = try book.chapter(at: entry.chapterIndex)
+            #expect((chapter.text as NSString).substring(from: entry.utf16Offset).hasPrefix(entry.title))
+        }
+    }
+
+    @Test func alternatingMarginsWithBodyOutsideTheBand() throws {
+        let pages = (0..<8).map { i in
+            var page = RuleTests.page([
+                RuleTests.line(i.isMultiple(of: 2) ? "数据管理指南" : (i == 1 ? "第3章数据治理" : "第3章 数据治理"), y: 530),
+                RuleTests.line("第\(i)段正文。", y: 497),
+                RuleTests.line("正文接着写。", y: 482),
+                RuleTests.line("书籍名称", y: 28)
+            ], index: i)
+            page.recognized = true
+            return page
+        }
+        let drops = PageFurniture.furniture(in: pages, bodySize: 10)
+        #expect(drops.allSatisfy { $0 == [0, 3] })
     }
 
     @Test func geometryAffectsWrappingOnly() throws {

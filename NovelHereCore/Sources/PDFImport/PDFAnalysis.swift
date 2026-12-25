@@ -129,6 +129,7 @@ enum PDFAnalysis {
                 contents = fromHeadings
             }
         }
+        if pages.contains(where: \.recognized) { ScanHeadings.enrich(&contents) }
         contents.textlessPages = IndexSet(pages.lazy.filter(\.lines.isEmpty).map(\.index))
         contents.textlessPageRatio = textlessRatio
         let sizes = Set(contents.paragraphs.compactMap(\.headingSize)).sorted(by: >)
