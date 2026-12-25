@@ -57,7 +57,7 @@ extension PlaybackCoordinator {
             interruptedSince = nil
             let play = interruptedPlay
             interruptedPlay = nil
-            if recommended { await claimAudioIfAlone(interruptionEnded: true) }
+            if recommended { claimAudioSoon(interruptionEnded: true) }
             let resumes = shouldResume && lifecycle.phase == .interrupted(userPaused: false)
             do throws(PlaybackError) {
                 try await perform(.system(.interruptionEnded(shouldResume: shouldResume)))

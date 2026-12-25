@@ -91,7 +91,7 @@ final class ServicesRig {
         let renderer = renderer
         let oneOff = oneOff
         var environment = NovelHereServices.Environment(
-            applicationSupport: directory, secrets: secrets, pathMonitor: monitor, makeRenderer: { renderer },
+            applicationSupport: directory, secrets: secrets, pathMonitor: monitor, makeRenderer: { _ in renderer },
             localVoices: voices, session: session, nowPlaying: nowPlaying, remoteCommands: RecordingRemoteCommands(),
             backgroundTasks: backgroundTasks, clock: clock, dates: dates, cloud: cloud,
             makeOneOffClient: { secrets in oneOff.bound(to: secrets) }, continuedProcessing: continued,

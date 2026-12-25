@@ -169,6 +169,19 @@ import TTSControl
         }
     }
 
+    @Test func engineStartKeepsErrorCodesWithoutDescriptions() throws {
+        let cause = NSError(domain: NSOSStatusErrorDomain, code: 42,
+                            userInfo: [NSLocalizedDescriptionKey: "private device name"])
+        let error = NSError(domain: "AVFAudio", code: 7, userInfo: [NSUnderlyingErrorKey: cause])
+        var entry = LifecycleDiagnostic(.engineStartAttempt, code: error.code, mixes: true)
+        entry.engineStart = .init(previousStarts: 1, sampleRate: 48000, channels: 2,
+                                  otherPlaying: true, primaryPlaying: true, error: error)
+        let data = try JSONEncoder().encode(entry)
+        #expect(try JSONDecoder().decode(LifecycleDiagnostic.self, from: data) == entry)
+        #expect(entry.engineStart?.underlyingCode == 42)
+        #expect(!String(decoding: data, as: UTF8.self).contains("private device name"))
+    }
+
     /// Decision 68's two lifecycle events, with their codes.
     @Test func listeningClearedAndRemoteCommandIgnoredRoundTrip() throws {
         for event in [
@@ -418,7 +431,7 @@ import TTSControl
         #expect(json.contains(#""lastParagraph""#))
         #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: Data(json.utf8)) == event)
         #expect(IntentDiagnostic(.seek, outcome: .overdue, milliseconds: -3).milliseconds == 0)
-        #expect(IntentDiagnostic.Intent.allCases.count == 18)
+        #expect(IntentDiagnostic.Intent.allCases.count == 19)
         #expect(IntentDiagnostic.Outcome.allCases.map(\.rawValue) == ["done", "failed", "overdue"])
         #expect(IntentDiagnostic.Option.allCases.count == 11 + 9 + 4 + 5)
     }

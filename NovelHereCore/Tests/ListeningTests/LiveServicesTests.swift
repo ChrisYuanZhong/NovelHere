@@ -43,7 +43,7 @@ struct LiveServicesTests {
         let renderer = EngineAudioRenderer(offlineMaximumFrameCount: 512)
         let services = try await NovelHereServices.launch(NovelHereServices.Environment(
             applicationSupport: directory, secrets: secrets, pathMonitor: SystemNetworkPathMonitor(),
-            makeRenderer: { renderer }, localVoices: ScriptedLocalVoices(), session: RecordingSession(),
+            makeRenderer: { _ in renderer }, localVoices: ScriptedLocalVoices(), session: RecordingSession(),
             nowPlaying: RecordingNowPlaying(), remoteCommands: RecordingRemoteCommands(),
             backgroundTasks: RecordingBackgroundTasks(), clock: clock, cloud: cloud))
         try await services.giveCloudConsent()

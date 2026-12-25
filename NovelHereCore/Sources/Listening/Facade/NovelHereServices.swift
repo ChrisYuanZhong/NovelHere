@@ -83,7 +83,7 @@ public final class NovelHereServices {
         /// `AzureTTS.SystemNetworkPathMonitor` in the app.
         public var pathMonitor: any NetworkPathMonitoring
         /// `Playback.EngineAudioRenderer` in the app; called once.
-        public var makeRenderer: @Sendable () -> any AudioRenderer
+        public var makeRenderer: @Sendable (any DiagnosticsSink) -> any AudioRenderer
         /// `Playback.SystemVoiceProvider` in the app.
         public var localVoices: any LocalVoiceProvider
         public var session: any AudioSessionControlling
@@ -120,7 +120,7 @@ public final class NovelHereServices {
 
         public init(
             applicationSupport: URL, secrets: any SecretStore, pathMonitor: any NetworkPathMonitoring,
-            makeRenderer: @escaping @Sendable () -> any AudioRenderer, localVoices: any LocalVoiceProvider,
+            makeRenderer: @escaping @Sendable (any DiagnosticsSink) -> any AudioRenderer, localVoices: any LocalVoiceProvider,
             session: any AudioSessionControlling, nowPlaying: any NowPlayingPublishing,
             remoteCommands: any RemoteCommandConfiguring, backgroundTasks: any BackgroundTaskRunning,
             clock: any ListeningClock = SystemListeningClock(), dates: any DateSource = SystemDateSource(),

@@ -119,14 +119,35 @@ final class AudioGraph {
 
     var isEngineRunning: Bool { engine.isRunning }
 
-    func startEngine() throws(RendererError) {
+    private var successfulStarts = 0
+
+    func startEngine(diagnostics: (any DiagnosticsSink)?) throws(RendererError) {
+        let began = ProcessInfo.processInfo.systemUptime
         do {
             try engine.start()
         } catch {
+            recordStart(diagnostics, began: began, error: error as NSError)
             throw .engineStartFailed(code: (error as NSError).code)
         }
+        recordStart(diagnostics, began: began, error: nil)
+        successfulStarts += 1
         #if DEBUG
         if debugOutputIsLost { stopOutputUnit() }
+        #endif
+    }
+
+    private func recordStart(_ sink: (any DiagnosticsSink)?, began: TimeInterval, error: NSError?) {
+        #if os(iOS)
+        guard let sink else { return }
+        let elapsed = ProcessInfo.processInfo.systemUptime - began
+        let session = AVAudioSession.sharedInstance()
+        var entry = LifecycleDiagnostic(.engineStartAttempt, code: error?.code, seconds: elapsed,
+                                        mixes: session.categoryOptions.contains(.mixWithOthers))
+        entry.engineStart = .init(
+            previousStarts: successfulStarts, sampleRate: session.sampleRate,
+            channels: session.outputNumberOfChannels, otherPlaying: session.isOtherAudioPlaying,
+            primaryPlaying: session.secondaryAudioShouldBeSilencedHint, error: error)
+        sink.record(.lifecycle(entry))
         #endif
     }
 

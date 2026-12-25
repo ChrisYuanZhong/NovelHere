@@ -358,7 +358,11 @@ extension PlaybackCoordinator {
         }
         if let deadline = activationRetry?.deadline, deadline <= now { await runDueActivationRetry() }
         if let deadline = rejoin?.deadline, deadline <= now { await runDueRejoin() }
-        if let deadline = claimDeadline, deadline <= now { await claimAudioIfAlone() }
+        if let deadline = claimDeadline, deadline <= now {
+            // Entering background cancels foreground hints. Only a recommended
+            // interruption end can schedule a claim while already backgrounded.
+            await claimAudioIfAlone(interruptionEnded: isInBackground)
+        }
         if let deadline = boundaryDeadline, deadline <= now { await follow() }
         if let deadline = stayRefreshDeadline, deadline <= now { await refreshStay() }
         if let deadline = traceDeadline, deadline <= now { traceGaveUp() }

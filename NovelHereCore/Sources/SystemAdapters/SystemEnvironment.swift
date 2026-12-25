@@ -60,7 +60,7 @@ public final class SystemEnvironment {
         }
         return NovelHereServices.Environment(
             applicationSupport: applicationSupport, secrets: secrets, pathMonitor: SystemNetworkPathMonitor(),
-            makeRenderer: { EngineAudioRenderer() }, localVoices: SystemVoiceProvider(), session: session,
+            makeRenderer: { EngineAudioRenderer(diagnostics: $0) }, localVoices: SystemVoiceProvider(), session: session,
             nowPlaying: nowPlaying, remoteCommands: remoteCommands, backgroundTasks: backgroundTasks,
             treatsNoPathAsDegraded: Self.isSimulator, continuedProcessing: continuedProcessing,
             freeSpace: SystemFreeSpace(directory: applicationSupport), backgroundAvailability: backgroundAvailability,

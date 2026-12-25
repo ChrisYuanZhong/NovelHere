@@ -5,7 +5,8 @@ import ListeningContracts
 import ListeningCoordinator
 #endif
 
-/// Control Center supplies the desired state, which may already have been reached elsewhere.
+/// Keep the stateful control, but treat a tap as Play or Pause even if its display is stale.
+/// WidgetKit supplies a target based on the displayed value. The player decides the action.
 struct SetBookPlaybackIntent: SetValueIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Audiobook Play or Pause"
     static let isDiscoverable = false
@@ -24,10 +25,9 @@ struct SetBookPlaybackIntent: SetValueIntent, AudioPlaybackIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         defer { provider.refreshBookControl() }
-        let desired = value
-        try await startingAudio(provider, intent: desired ? .controlPlay : .controlPause) { services, retryingRefusal throws(IntentFailure) in
+        try await startingAudio(provider, intent: .controlToggle) { services, retryingRefusal throws(IntentFailure) in
             try await IntentFailure.command { () async throws(PlaybackError) in
-                try await services.coordinator.setPlaying(desired, retryingRefusal: retryingRefusal)
+                try await services.coordinator.togglePlayPause(retryingRefusal: retryingRefusal)
             }
         }
         return .result()

@@ -30,21 +30,31 @@ import Testing
         }.filter { $0.event == event }
     }
 
-    @Test func controlRequestsAreTargetsEvenAfterAnotherPlayerAction() async throws {
+    @Test func controlTogglesTheLiveStateAfterAnotherPlayerAction() async throws {
         let harness = try await playing()
         let player = try #require(harness.coordinator)
-        harness.renderer.clearCalls()
-        try await player.setPlaying(true)
-        #expect(harness.renderer.calls.isEmpty)
-        try await player.setPlaying(false)
-        try await player.setPlaying(false)
+        try await player.togglePlayPause()
         #expect(player.snapshot.state == .paused)
-        try await player.setPlaying(true)
-        try await player.setPlaying(true)
+        _ = try await player.play()
+        try await player.togglePlayPause()
+        #expect(player.snapshot.state == .paused)
+        try await player.togglePlayPause()
         #expect(player.snapshot.state == .playing)
         await player.pause()
-        try await player.setPlaying(false)
-        #expect(player.snapshot.state == .paused)
+        try await player.togglePlayPause()
+        #expect(player.snapshot.state == .playing)
+    }
+
+    @Test(arguments: [false, true])
+    func silentSessionTakeoverRequiresAnOngoingInterruption(ended: Bool) async throws {
+        let harness = try await playing()
+        await harness.coordinator.handle(.enteredBackground)
+        await harness.coordinator.handle(.interruptionBegan(.init(source: 2, reason: 0)))
+        if ended { await harness.coordinator.handle(.interruptionEnded(shouldResume: false)) }
+        await harness.advance(by: Rejoin.delay)
+        #expect(harness.session.modes == (ended ? [false] : [false, true]))
+        await harness.advance(by: 6)
+        #expect(harness.session.modes == (ended ? [false] : [false, true]))
     }
 
     // MARK: - The rule
@@ -173,18 +183,18 @@ import Testing
     @Test func pauseAfterEarlyEndCancelsDelayedVideo() async throws {
         let harness = try await interrupted(by: .primary)
         await harness.coordinator.handle(.interruptionEnded(shouldResume: false))
-        try await harness.coordinator.setPlaying(false)
+        await harness.coordinator.pause()
         await harness.advance(by: 1)
         #expect(harness.coordinator.rejoin == nil)
         #expect(harness.session.modes == [false])
         #expect(harness.coordinator.snapshot.state == .paused)
     }
 
-    @Test func controlPlayRepairsAnEngineStoppedBehindTheCoordinator() async throws {
+    @Test func explicitPlayRepairsAnEngineStoppedBehindTheCoordinator() async throws {
         let harness = try await beside()
         await harness.renderer.pause()
         harness.renderer.clearCalls()
-        try await harness.coordinator.setPlaying(true)
+        _ = try await harness.coordinator.play()
         #expect(harness.renderer.calls.contains(.play))
         #expect(await harness.renderer.isEngineRunning)
         #expect(harness.session.modes == [false, true, true])
@@ -192,15 +202,15 @@ import Testing
 
     @Test func aMixedEngineFailureReleasesTheSessionBeforeTheNextControlPlay() async throws {
         let harness = try await beside()
-        try await harness.coordinator.setPlaying(false)
+        try await harness.coordinator.togglePlayPause()
         harness.renderer.failPlay(with: .engineStartFailed(code: 2_003_329_396))
         await #expect(throws: PlaybackError.renderer(.engineStartFailed(code: 2_003_329_396))) {
-            try await harness.coordinator.setPlaying(true)
+            try await harness.coordinator.togglePlayPause()
         }
         #expect(harness.session.deactivations == 1)
         #expect(harness.coordinator.snapshot.state == .paused)
         harness.renderer.failPlay(with: nil)
-        try await harness.coordinator.setPlaying(true)
+        try await harness.coordinator.togglePlayPause()
         #expect(harness.session.modes == [false, true, true, true])
         #expect(harness.coordinator.snapshot.lastError == nil)
     }
@@ -527,9 +537,22 @@ import Testing
         let harness = try await beside()
         harness.session.setOtherAudio(.none)
         await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
-        await harness.settle()
+        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds - 0.1)
+        #expect(harness.session.modes == [false, true])
+        await harness.advance(by: 0.1)
         #expect(harness.session.modes == [false, true, false])
         #expect(harness.coordinator.snapshot.state == .playing)
+    }
+
+    @Test func newMusicDuringBackgroundGracePeriodKeepsMixing() async throws {
+        let harness = try await beside()
+        harness.session.setOtherAudio(.none)
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        await harness.advance(by: 2)
+        harness.session.setOtherAudio(.primary)
+        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
+        #expect(harness.session.modes == [false, true])
+        #expect(harness.coordinator.claimDeadline == nil)
     }
 
     @Test func aRefusedClaimPlaysOn() async throws {

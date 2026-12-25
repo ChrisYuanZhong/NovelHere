@@ -116,8 +116,11 @@ public actor EngineAudioRenderer: AudioRenderer {
     private var debugOutputWasLost = false
     #endif
 
+    private let diagnostics: (any DiagnosticsSink)?
+
     /// A renderer that plays through the audio hardware.
-    public init() {
+    public init(diagnostics: (any DiagnosticsSink)? = nil) {
+        self.diagnostics = diagnostics
         output = .device
         uptime = { ProcessInfo.processInfo.systemUptime }
     }
@@ -127,6 +130,7 @@ public actor EngineAudioRenderer: AudioRenderer {
     /// With `uptime`, its output is watched as on a device, on the passes a test runs with
     /// `runTimedPass` (there is no timer offline).
     package init(offlineMaximumFrameCount: Int, uptime: (@Sendable () -> TimeInterval)? = nil) {
+        diagnostics = nil
         output = .offline(maximumFrameCount: offlineMaximumFrameCount)
         self.uptime = uptime
     }
@@ -228,7 +232,7 @@ public actor EngineAudioRenderer: AudioRenderer {
                 // Playing with a stopped engine: the system stopped it. Whatever the
                 // player node still holds is scheduled again from where it had got to.
                 if isPlaying { unschedule() }
-                try graph.startEngine()
+                try graph.startEngine(diagnostics: diagnostics)
             }
             isPlaying = true
             service()

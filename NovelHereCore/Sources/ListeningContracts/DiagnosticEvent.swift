@@ -408,7 +408,7 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         /// change, and no `previousRoute`.
         case routeChanged
         case mediaServicesReset
-        case engineStartFailed
+        case engineStartAttempt, engineStartFailed
         case sleepTimerFired
         /// A remote command arrived (the lock screen, Control Center, headphones, CarPlay, a
         /// steering wheel): `code` says which (`RemoteCommand.diagnosticCode`).
@@ -455,6 +455,33 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         case audioClaimed
     }
 
+    /// One actual AVAudioEngine.start call, including successful starts for comparison.
+    /// Only machine values. Never log NSError descriptions, userInfo or device names.
+    public struct EngineStart: Sendable, Equatable, Codable {
+        public var previousStarts: Int
+        public var sampleRate: Double
+        public var channels: Int
+        public var otherPlaying: Bool
+        public var primaryPlaying: Bool
+        public var errorDomain: DiagnosticLabel?
+        public var underlyingDomain: DiagnosticLabel?
+        public var underlyingCode: Int?
+
+        public init(previousStarts: Int, sampleRate: Double, channels: Int, otherPlaying: Bool,
+                    primaryPlaying: Bool, error: NSError?) {
+            self.previousStarts = previousStarts
+            self.sampleRate = sampleRate.isFinite ? sampleRate : 0
+            self.channels = channels
+            self.otherPlaying = otherPlaying
+            self.primaryPlaying = primaryPlaying
+            errorDomain = error.map { DiagnosticLabel(orHashOf: $0.domain) }
+            let underlying = error?.userInfo[NSUnderlyingErrorKey] as? NSError
+            underlyingDomain = underlying.map { DiagnosticLabel(orHashOf: $0.domain) }
+            underlyingCode = underlying?.code
+        }
+    }
+
+    public var engineStart: EngineStart?
     public var event: Event
     /// An error or reason code that belongs to the event (an `OSStatus`, an interruption
     /// reason, which remote command).
@@ -722,7 +749,7 @@ public struct IntentDiagnostic: Sendable, Equatable, Codable {
     /// new intent is a new case, never a renamed one.
     public enum Intent: String, Sendable, Hashable, Codable, CaseIterable {
         case continueListening, pausePlayback, navigate, setSleepTimer, setRate, getReadingStatus, switchVoice
-        case controlPlay, controlPause
+        case controlPlay, controlPause, controlToggle
         case playBook, togglePlayPause, stopPlayback, seek, goToChapter, setRateValue, openBook
         case getStatus, getCurrentSentence
     }

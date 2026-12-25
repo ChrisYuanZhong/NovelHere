@@ -86,7 +86,7 @@ extension NovelHereServices {
         let coordinator = PlaybackCoordinator(
             PlaybackCoordinator.Dependencies(
                 scheduler: scheduler, bookText: library, pieces: StoredPieceAudio(store: audioStore),
-                renderer: environment.makeRenderer(), localVoices: environment.localVoices,
+                renderer: environment.makeRenderer(database.diagnostics), localVoices: environment.localVoices,
                 positions: StoragePositionStore(positions: database.positions, books: database.books),
                 session: environment.session,
                 nowPlaying: CoverFillingNowPlaying(inner: environment.nowPlaying, library: library),

@@ -35,6 +35,7 @@ struct Rejoin {
     let since: TimeInterval
     let isFromPhone: Bool
     let token: UInt64
+    let anotherSessionActivated: Bool
     // A negative recommendation can arrive before the video is detectable.
     // Finish the interruption as paused if the remaining checks find no primary audio.
     var endedWithoutResume = false
@@ -76,7 +77,7 @@ extension PlaybackCoordinator {
 
     /// Activates the session as `SessionSharing` says.
     func activateSession(rejoins: Bool = false) async throws(PlaybackError) {
-        // The interruption check already confirmed primary audio. Do not sample it twice.
+        // A rejoin must mix even when the interrupting session is silent.
         let mixes = rejoins ? true : await sharing().mixes
         // The interrupted engine was attached to exclusive output. Build against
         // the mixed session after activation without losing the queued sentence.
@@ -129,8 +130,8 @@ extension PlaybackCoordinator {
     // MARK: - The output for the book alone
 
     /// Recheck after a stop hint so a short gap between tracks keeps mixing.
-    func claimAudioSoon() {
-        guard !isInBackground, isMixing, lifecycle.phase == .playing else { return }
+    func claimAudioSoon(interruptionEnded: Bool = false) {
+        guard interruptionEnded || !isInBackground, isMixing, lifecycle.phase == .playing else { return }
         claimDeadline = now + Self.claimDelaySeconds
         armTimer()
     }
@@ -180,7 +181,7 @@ extension PlaybackCoordinator {
             Task { @MainActor in await self?.rejoinTaskExpired(token) }
         })
         if rejoinTask != nil { record(.backgroundTaskBegan, code: Self.rejoinTaskCode) }
-        rejoin = Rejoin(since: since, isFromPhone: mayResumeOnSpeaker, token: token)
+        rejoin = Rejoin(since: since, isFromPhone: mayResumeOnSpeaker, token: token, anotherSessionActivated: reason == 0)
         armTimer()
     }
 
@@ -201,12 +202,16 @@ extension PlaybackCoordinator {
             await endRejoin()
             return
         }
-        if other == .none, pending.scheduleNext(after: now) {
+        // An explicit session takeover can be a paused video. Silence alone
+        // never authorizes a restart after a negative resumption recommendation.
+        let silentTakeover = other == .none && pending.anotherSessionActivated
+            && isInBackground && !pending.endedWithoutResume && interruptedPlay == nil
+        if other == .none, !silentTakeover, pending.scheduleNext(after: now) {
             rejoin = pending
             armTimer()
             return
         }
-        guard other == .primary else {
+        guard other == .primary || silentTakeover else {
             await endRejoin()
             return
         }
