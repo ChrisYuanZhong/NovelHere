@@ -15,7 +15,7 @@ import SwiftUI
 /// It comes up at a medium detent with the page above it undimmed and still turning, so
 /// every change shows on the page as it is made: each control hands the whole appearance to
 /// the reader at once (`ReaderNavigating.setAppearance`), which lays out again in place and
-/// saves it for every book. The sheet takes the page's light or dark, so its glass reads
+/// saves the shared settings globally and Book Formatting for this book. The sheet takes the page's light or dark, so its glass reads
 /// over the page.
 ///
 /// The theme section (design-2 §4.4): the five built-ins, which are read-only; My Themes
@@ -34,6 +34,7 @@ struct ReaderAppearanceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.systemColorScheme) private var systemColorScheme
     @State private var nameRequest: ThemeNameRequest?
+    @State private var pdfFormattingAvailable = false
     @State private var presence = AppearanceSheetPresence()
 
     private var barPreference = ReaderBarPreference()
@@ -78,19 +79,24 @@ struct ReaderAppearanceSheet: View {
                     Toggle("First-Line Indent", isOn: reader.appearanceSetting(\.indentsFirstLine))
                     Toggle("Justify", isOn: reader.appearanceSetting(\.justifies))
                 }
-                Section {
-                    Toggle(isOn: reader.appearanceSetting(\.showsBookFormatting)) {
+                if reader.book?.format != .pdf || pdfFormattingAvailable {
+                    Section {
+                        Toggle(isOn: reader.appearanceSetting(\.showsBookFormatting)) {
+                            Text(
+                                "Book Formatting",
+                                comment: "Appearance sheet: switch that draws the book's own formatting, its colors fitted to the theme, its sizes, alignment and set-off passages (decision 70; 原书样式).")
+                        }
+                    } footer: {
                         Text(
-                            "Book Formatting",
-                            comment: "Appearance sheet: switch that draws the book's own formatting, its colors fitted to the theme, its sizes, alignment and set-off passages (decision 70; 原书样式).")
+                            "Colors, sizes and set-off text from the book, fitted to the theme.",
+                            comment: "Appearance sheet: footer under Book Formatting, what the switch draws (decision 70; 使用原书的颜色、字号和版式，并按主题调整，保持清晰易读。).")
                     }
-                } footer: {
-                    Text(
-                        "Colors, sizes and set-off text from the book, fitted to the theme.",
-                        comment: "Appearance sheet: footer under Book Formatting, what the switch draws (decision 70; 使用原书的颜色、字号和版式，并按主题调整，保持清晰易读。).")
                 }
                 if let book = reader.book, book.format == .pdf {
                     PDFContentsSetting(book: book).id(book.id)
+                        .task(id: book.id) {
+                            pdfFormattingAvailable = await model.services.library.offersBookFormatting(for: book)
+                        }
                 }
                 Section {
                     Picker("Page Turn", selection: reader.appearanceSetting(\.pageTurn)) {

@@ -42,7 +42,9 @@ struct BookStaging {
                 try LibraryFiles.write(Data(mode.utf8), to: directory.appendingPathComponent("pdf-contents-mode"))
             }
             if source.recognized {
-                try LibraryFiles.write(Data("Vision OCR".utf8), to: BookFiles.recognitionMarker(in: directory))
+                let formatted = chapters.contains { BookLibrary.hasOptionalFormatting($0.styleRuns) }
+                let marker = formatted ? "Vision OCR (formatted)" : "Vision OCR (plain)"
+                try LibraryFiles.write(Data(marker.utf8), to: BookFiles.recognitionMarker(in: directory))
             }
             try LibraryFiles.sync(sourceCopy)
             return Staged(directory: directory, chapters: chapters, toc: toc, languageSample: languageSample)

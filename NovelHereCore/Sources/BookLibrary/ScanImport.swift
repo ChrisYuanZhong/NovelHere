@@ -1,4 +1,5 @@
 import Foundation
+import CoreModel
 import ListeningContracts
 import PDFImport
 
@@ -104,5 +105,35 @@ extension BookLibrary {
     public nonisolated func usedRecognition(for book: BookRecord) -> Bool {
         guard book.format == .pdf, BookFiles.isPlainName(book.id) else { return false }
         return FileManager.default.fileExists(atPath: BookFiles.recognitionMarker(in: layout.directory(ofBook: book.id)).path)
+    }
+}
+
+extension BookLibrary {
+    static func hasOptionalFormatting(_ runs: [ChapterContent.StyleRun]) -> Bool {
+        runs.contains { run in
+            switch run.kind {
+            case .heading, .emphasis, .strong: false
+            default: true
+            }
+        }
+    }
+
+    /// A mixed PDF may still contain original styling on its native pages.
+    public func offersBookFormatting(for book: BookRecord) async -> Bool {
+        guard usedRecognition(for: book) else { return true }
+        let marker = BookFiles.recognitionMarker(in: layout.directory(ofBook: book.id))
+        switch try? String(contentsOf: marker, encoding: .utf8) {
+        case "Vision OCR (plain)": return false
+        case "Vision OCR (formatted)": return true
+        default: break
+        }
+        // Older scans only recorded that recognition ran. Read the stored style
+        // metadata without opening the source PDF or repeating recognition.
+        for index in 0..<book.chapterCount {
+            guard !Task.isCancelled, let row = try? catalog.chapter(bookID: book.id, index: index) else { return true }
+            if Self.hasOptionalFormatting(row.styleRuns) { return true }
+            await Task.yield()
+        }
+        return false
     }
 }

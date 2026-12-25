@@ -8,6 +8,12 @@ import Testing
 @testable import BookLibrary
 
 @Suite struct ScanImportTests {
+    @Test func structuralHeadingsDoNotNeedAFormattingSwitchButNativeStylesDo() {
+        let heading = ChapterContent.StyleRun(range: 0..<5, kind: .heading(level: 1))
+        #expect(!BookLibrary.hasOptionalFormatting([heading]))
+        #expect(BookLibrary.hasOptionalFormatting([heading, .init(range: 6..<9, kind: .bold)]))
+    }
+
     @Test func onlyConfirmedJobsSurviveAndChangedSourcesCannotReusePages() async throws {
         let fixture = try LibraryFixture()
         let url = try fixture.write(SimplePDF.pictures(pageCount: 2), named: "book.pdf")
@@ -74,6 +80,10 @@ import Testing
         let book = result.book
         #expect(book.metadata.title == "Lantern")
         #expect(library.usedRecognition(for: book))
+        #expect(await !library.offersBookFormatting(for: book))
+        let marker = BookFiles.recognitionMarker(in: try #require(library.sourceFileURL(of: book)).deletingLastPathComponent())
+        try Data("Vision OCR".utf8).write(to: marker)
+        #expect(await !library.offersBookFormatting(for: book))
         let original = try #require(library.sourceFileURL(of: book))
         #expect(try Data(contentsOf: original) == pdf)
         #expect(try await library.displayChapter(bookID: book.id, index: 0).text.contains("winding path"))
