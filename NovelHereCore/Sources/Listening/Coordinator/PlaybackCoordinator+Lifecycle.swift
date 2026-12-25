@@ -112,7 +112,7 @@ extension PlaybackCoordinator {
 
     func deactivateSession() async {
         let route = await dependencies.session.route()
-        await dependencies.session.deactivate()
+        await dependencies.session.deactivate(diagnostics: dependencies.diagnostics)
         isMixing = false
         record(.sessionDeactivated, route: route)
     }

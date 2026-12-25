@@ -13,11 +13,11 @@ import TTSControl
 final class RecordingSession: AudioSessionControlling {
     private let counts = Mutex((activations: 0, deactivations: 0))
 
-    func activate(mixesWithOthers: Bool) async throws(AudioSessionError) {
+    func activate(mixesWithOthers: Bool, diagnostics: any DiagnosticsSink) async throws(AudioSessionError) {
         counts.withLock { $0.activations += 1 }
     }
 
-    func deactivate() async {
+    func deactivate(diagnostics: any DiagnosticsSink) async {
         counts.withLock { $0.deactivations += 1 }
     }
 
@@ -302,7 +302,7 @@ final class GatedSession: AudioSessionControlling {
     func open() { state.withLock { $0.isClosed = false } }
     var waiting: Int { state.withLock { $0.waiting } }
 
-    func activate(mixesWithOthers: Bool) async throws(AudioSessionError) {
+    func activate(mixesWithOthers: Bool, diagnostics: any DiagnosticsSink) async throws(AudioSessionError) {
         state.withLock { $0.waiting += 1 }
         defer { state.withLock { $0.waiting -= 1 } }
         for _ in 0..<5_000 where state.withLock({ $0.isClosed }) {
@@ -310,7 +310,7 @@ final class GatedSession: AudioSessionControlling {
         }
     }
 
-    func deactivate() async {}
+    func deactivate(diagnostics: any DiagnosticsSink) async {}
 
     func route() async -> AudioRoute { AudioRoute(ports: [.speaker]) }
 

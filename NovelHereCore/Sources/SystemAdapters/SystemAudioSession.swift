@@ -1,5 +1,6 @@
 #if os(iOS)
 import AVFAudio
+import UIKit
 import ListeningContracts
 import ListeningCoordinator
 
@@ -27,32 +28,67 @@ import ListeningCoordinator
 public struct SystemAudioSession: AudioSessionControlling {
     public init() {}
 
-    public func activate(mixesWithOthers: Bool) async throws(AudioSessionError) {
+    private typealias Operation = LifecycleDiagnostic.SessionOperation
+
+    private static func configuration(_ session: AVAudioSession) -> Operation.Configuration {
+        .init(category: session.category.rawValue, mode: session.mode.rawValue, options: session.categoryOptions.rawValue)
+    }
+
+    public func activate(mixesWithOthers: Bool, diagnostics: any DiagnosticsSink) async throws(AudioSessionError) {
+        let state = await UIApplication.shared.applicationState.rawValue
         let session = AVAudioSession.sharedInstance()
         let options: AVAudioSession.CategoryOptions = mixesWithOthers ? .mixWithOthers : []
+        let before = Self.configuration(session)
+        var stage = Operation.Stage.category
+        var failure: NSError?
+        var code: Int?
+        defer {
+            var entry = LifecycleDiagnostic(.sessionOperation, code: code, mixes: mixesWithOthers)
+            entry.sessionOperation = .init(stage: stage, before: before, after: Self.configuration(session),
+                                           applicationState: state, error: failure)
+            diagnostics.record(.lifecycle(entry))
+        }
         do {
             if session.category != .playback || session.mode != .spokenAudio || session.routeSharingPolicy != .default
                 || session.categoryOptions != options {
                 try session.setCategory(.playback, mode: .spokenAudio, policy: .default, options: options)
             }
+            stage = .activate
             if #available(iOS 27, *), !ProcessInfo.processInfo.isiOSAppOnMac {
                 guard try await session.activate(options: []) else { throw AudioSessionError.activationFailed(code: 0) }
             } else {
                 try session.setActive(true)
             }
         } catch let error as AudioSessionError {
+            code = 0
             throw error
         } catch {
+            failure = error as NSError
+            code = (error as NSError).code
             throw .activationFailed(code: (error as NSError).code)
         }
     }
 
-    public func deactivate() async {
-        if #available(iOS 27, *), !ProcessInfo.processInfo.isiOSAppOnMac {
-            _ = try? await AVAudioSession.sharedInstance().deactivate(options: .notifyOthersOnDeactivation)
-        } else {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    public func deactivate(diagnostics: any DiagnosticsSink) async {
+        let state = await UIApplication.shared.applicationState.rawValue
+        let session = AVAudioSession.sharedInstance()
+        let before = Self.configuration(session)
+        var failure: NSError?
+        var code: Int?
+        do {
+            if #available(iOS 27, *), !ProcessInfo.processInfo.isiOSAppOnMac {
+                if try await !session.deactivate(options: .notifyOthersOnDeactivation) { code = 0 }
+            } else {
+                try session.setActive(false, options: .notifyOthersOnDeactivation)
+            }
+        } catch {
+            failure = error as NSError
+            code = (error as NSError).code
         }
+        var entry = LifecycleDiagnostic(.sessionOperation, code: code)
+        entry.sessionOperation = .init(stage: .deactivate, before: before, after: Self.configuration(session),
+                                       applicationState: state, error: failure)
+        diagnostics.record(.lifecycle(entry))
     }
 
     public func route() async -> AudioRoute {

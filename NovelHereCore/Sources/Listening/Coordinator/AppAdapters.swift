@@ -55,8 +55,8 @@ public enum OtherAudio: Int, Sendable, Equatable {
 ///   apps resume.
 /// - Neither traps; `activate` throws instead.
 public protocol AudioSessionControlling: Sendable {
-    func activate(mixesWithOthers: Bool) async throws(AudioSessionError)
-    func deactivate() async
+    func activate(mixesWithOthers: Bool, diagnostics: any DiagnosticsSink) async throws(AudioSessionError)
+    func deactivate(diagnostics: any DiagnosticsSink) async
     /// The current output route.
     func route() async -> AudioRoute
     /// What the other apps play now.

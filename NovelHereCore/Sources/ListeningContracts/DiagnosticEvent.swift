@@ -408,7 +408,8 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         /// change, and no `previousRoute`.
         case routeChanged
         case mediaServicesReset
-        case engineStartAttempt, engineStartFailed
+        case engineStartAttempt, engineStartFailed, engineConfigurationChanged
+        case sessionOperation
         case sleepTimerFired
         /// A remote command arrived (the lock screen, Control Center, headphones, CarPlay, a
         /// steering wheel): `code` says which (`RemoteCommand.diagnosticCode`).
@@ -458,6 +459,10 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
     /// One actual AVAudioEngine.start call, including successful starts for comparison.
     /// Only machine values. Never log NSError descriptions, userInfo or device names.
     public struct EngineStart: Sendable, Equatable, Codable {
+        public var initialOutputRate: Double?
+        public var initialOutputChannels: Int?
+        public var outputRate: Double?
+        public var outputChannels: Int?
         public var previousStarts: Int
         public var sampleRate: Double
         public var channels: Int
@@ -481,6 +486,38 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         }
     }
 
+    /// Captures the actual session configuration around one system call.
+    /// The enclosing lifecycle code is the failure code, if any.
+    public struct SessionOperation: Sendable, Equatable, Codable {
+        public enum Stage: String, Sendable, Codable { case category, activate, deactivate }
+        public struct Configuration: Sendable, Equatable, Codable {
+            public let category: DiagnosticLabel
+            public let mode: DiagnosticLabel
+            public let options: UInt
+            public init(category: String, mode: String, options: UInt) {
+                self.category = DiagnosticLabel(orHashOf: category)
+                self.mode = DiagnosticLabel(orHashOf: mode)
+                self.options = options
+            }
+        }
+        public let stage: Stage
+        public let before: Configuration
+        public let after: Configuration
+        public let applicationState: Int
+        public let errorDomain: DiagnosticLabel?
+        public let underlyingCode: Int?
+
+        public init(stage: Stage, before: Configuration, after: Configuration, applicationState: Int, error: NSError?) {
+            self.stage = stage
+            self.before = before
+            self.after = after
+            self.applicationState = applicationState
+            errorDomain = error.map { DiagnosticLabel(orHashOf: $0.domain) }
+            underlyingCode = (error?.userInfo[NSUnderlyingErrorKey] as? NSError)?.code
+        }
+    }
+
+    public var sessionOperation: SessionOperation?
     public var engineStart: EngineStart?
     public var event: Event
     /// An error or reason code that belongs to the event (an `OSStatus`, an interruption

@@ -362,7 +362,7 @@ final class RecordingSession: AudioSessionControlling {
         self.log = log
     }
 
-    func activate(mixesWithOthers: Bool) async throws(AudioSessionError) {
+    func activate(mixesWithOthers: Bool, diagnostics: any DiagnosticsSink) async throws(AudioSessionError) {
         log.append(mixesWithOthers ? "session.activate(mixing)" : "session.activate")
         counts.withLock { $0.activations += 1 }
         if let error = refusals.withLock({ $0[mixesWithOthers] }) { throw error }
@@ -385,7 +385,7 @@ final class RecordingSession: AudioSessionControlling {
 
     var heldCount: Int { holding.withLock { $0.held.count } }
 
-    func deactivate() async {
+    func deactivate(diagnostics: any DiagnosticsSink) async {
         log.append("session.deactivate")
         counts.withLock { $0.deactivations += 1 }
     }

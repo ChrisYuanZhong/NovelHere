@@ -2,6 +2,7 @@
 import AVFAudio
 import Foundation
 import ListeningCoordinator
+import ListeningContracts
 import MediaPlayer
 import Synchronization
 import Testing
@@ -170,13 +171,20 @@ import UIKit
     /// Play with Other Apps (decision 151) changes only the option.
     @Test func theSessionIsActivatedForSpokenAudio() async throws {
         let session = SystemAudioSession()
+        let diagnostics = InMemoryDiagnostics()
         for mixes in [false, false, true, false] {
-            try await session.activate(mixesWithOthers: mixes)
+            try await session.activate(mixesWithOthers: mixes, diagnostics: diagnostics)
             #expect(AVAudioSession.sharedInstance().category == .playback)
             #expect(AVAudioSession.sharedInstance().mode == .spokenAudio)
             #expect(AVAudioSession.sharedInstance().categoryOptions == (mixes ? .mixWithOthers : []))
         }
-        await session.deactivate()
+        await session.deactivate(diagnostics: diagnostics)
+        let operations = diagnostics.events.compactMap { event -> LifecycleDiagnostic.SessionOperation? in
+            guard case .lifecycle(let entry) = event else { return nil }
+            return entry.sessionOperation
+        }
+        #expect(operations.map(\.stage) == [.activate, .activate, .activate, .activate, .deactivate])
+        #expect(operations.map(\.after.options).prefix(4) == [0, 0, AVAudioSession.CategoryOptions.mixWithOthers.rawValue, 0])
     }
 }
 #endif

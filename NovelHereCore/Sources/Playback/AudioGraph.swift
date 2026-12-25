@@ -39,6 +39,8 @@ enum GraphOutput: Sendable, Equatable {
 ///   outputs.
 final class AudioGraph {
     private let engine = AVAudioEngine()
+    private var initialOutputRate: Double?
+    private var initialOutputChannels: Int?
     private let player = AVAudioPlayerNode()
     /// Book Volume's gain and limiter; bypassed without a boost.
     private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
@@ -78,6 +80,8 @@ final class AudioGraph {
                 guard hardware.sampleRate > 0, hardware.channelCount > 0 else {
                     throw RendererError.graphUnavailable(code: Self.unusableFormatCode)
                 }
+                initialOutputRate = hardware.sampleRate
+                initialOutputChannels = Int(hardware.channelCount)
                 offlineBuffer = nil
             case .offline(let maximumFrameCount):
                 let capacity = AVAudioFrameCount(max(maximumFrameCount, 0))
@@ -147,6 +151,11 @@ final class AudioGraph {
             previousStarts: successfulStarts, sampleRate: session.sampleRate,
             channels: session.outputNumberOfChannels, otherPlaying: session.isOtherAudioPlaying,
             primaryPlaying: session.secondaryAudioShouldBeSilencedHint, error: error)
+        let output = engine.outputNode.outputFormat(forBus: 0)
+        entry.engineStart?.initialOutputRate = initialOutputRate
+        entry.engineStart?.initialOutputChannels = initialOutputChannels
+        entry.engineStart?.outputRate = output.sampleRate.isFinite ? output.sampleRate : nil
+        entry.engineStart?.outputChannels = Int(output.channelCount)
         sink.record(.lifecycle(entry))
         #endif
     }

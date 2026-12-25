@@ -46,15 +46,31 @@ import Testing
     }
 
     @Test(arguments: [false, true])
-    func silentSessionTakeoverRequiresAnOngoingInterruption(ended: Bool) async throws {
+    func silentSessionTakeoverCanEndBeforeTheFirstCheck(ended: Bool) async throws {
         let harness = try await playing()
         await harness.coordinator.handle(.enteredBackground)
         await harness.coordinator.handle(.interruptionBegan(.init(source: 2, reason: 0)))
-        if ended { await harness.coordinator.handle(.interruptionEnded(shouldResume: false)) }
+        if ended {
+            await harness.advance(by: 0.028)
+            await harness.coordinator.handle(.interruptionEnded(shouldResume: false))
+        }
         await harness.advance(by: Rejoin.delay)
-        #expect(harness.session.modes == (ended ? [false] : [false, true]))
+        #expect(harness.session.modes == [false, true])
         await harness.advance(by: 6)
-        #expect(harness.session.modes == (ended ? [false] : [false, true]))
+        #expect(harness.session.modes == [false, true])
+    }
+
+    @Test(arguments: [false, true])
+    func silentTakeoverCannotOverrideManualPause(before: Bool) async throws {
+        let harness = try await playing()
+        await harness.coordinator.handle(.enteredBackground)
+        if before { await harness.coordinator.pause() }
+        await harness.coordinator.handle(.interruptionBegan(.init(source: 2, reason: 0)))
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: false))
+        if !before { await harness.coordinator.pause() }
+        await harness.advance(by: Rejoin.delay)
+        #expect(harness.session.modes == [false])
+        #expect(harness.coordinator.snapshot.state == .paused)
     }
 
     // MARK: - The rule

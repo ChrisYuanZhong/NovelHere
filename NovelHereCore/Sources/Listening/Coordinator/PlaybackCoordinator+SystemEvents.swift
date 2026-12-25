@@ -34,7 +34,7 @@ extension PlaybackCoordinator {
                 interruptedSince = now
                 clearWaiting()
                 stayed.setAudible(false, now: now)
-                await beginRejoin(after: deactivation.reason)
+                await beginRejoin(after: deactivation.reason, wasPlaying: wasPlaying)
             }
             // A disconnect can arrive separately after the original interruption.
             // Treat it like unplugging headphones, even if iOS later recommends resuming.

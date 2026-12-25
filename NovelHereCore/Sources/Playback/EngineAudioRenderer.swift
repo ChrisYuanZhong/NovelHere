@@ -373,6 +373,7 @@ public actor EngineAudioRenderer: AudioRenderer {
     /// The engine stopped itself because the hardware format changed (PLAN 7).
     private func configurationChanged(ofGraph serial: UInt64) {
         guard serial == graphSerial, graph != nil else { return }
+        diagnostics?.record(.lifecycle(.init(.engineConfigurationChanged)))
         rebuild()
     }
 
