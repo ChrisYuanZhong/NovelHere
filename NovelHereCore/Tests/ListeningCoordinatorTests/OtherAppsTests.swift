@@ -154,22 +154,38 @@ import Testing
     @Test(arguments: [OtherAudio.none, .mixable])
     func noPrimaryAudioWaitsForPermissionToResume(other: OtherAudio) async throws {
         let harness = try await interrupted(by: other)
-        await harness.advance(by: Rejoin.delay)
+        for time in [100.3, 101, 102, 103, 104, 105] { await harness.advance(to: time) }
         #expect(harness.tasks.held.isEmpty)
-        await harness.advance(to: 112)
+        #expect(entries(harness, .otherAudioChecked).count == (other == .none ? 6 : 1))
         await harness.coordinator.handle(.interruptionEnded(shouldResume: false))
         #expect(harness.session.modes == [false])
         #expect(harness.coordinator.snapshot.state == .paused)
     }
 
-    @Test func lateMusicWaitsForManualPlayWithoutPolling() async throws {
+    @Test(arguments: [1, 2, 3, 4, 5])
+    func delayedVideoJoinsOnce(second: Int) async throws {
+        let harness = try await interrupted(by: .none)
+        await harness.advance(by: Rejoin.delay)
+        #expect(harness.tasks.held.count == 1)
+        for n in 1...5 {
+            if n == second { harness.session.setOtherAudio(.primary) }
+            await harness.advance(to: 100 + Double(n) + 0.025)
+        }
+        #expect(entries(harness, .otherAudioChecked).count == second + 1)
+        #expect(entries(harness, .rejoinedOtherAudio).map(\.attempt) == [second + 1])
+        #expect(harness.session.modes == [false, true])
+        #expect(harness.tasks.held.isEmpty)
+        #expect(harness.coordinator.snapshot.state == .playing)
+    }
+
+    @Test func delayedChecksSkipMissedSecondsAndStopAtFive() async throws {
         let harness = try await interrupted(by: .none)
         let reads = harness.session.otherAudioReads
-        await harness.advance(by: Rejoin.delay)
+        for time in [100.3, 103.5, 104, 105] { await harness.advance(to: time) }
         #expect(harness.tasks.held.isEmpty)
         harness.session.setOtherAudio(.primary)
-        for time in [101.0, 102, 104, 108, 112, 160] { await harness.advance(to: time) }
-        #expect(harness.session.otherAudioReads == reads + 1)
+        for time in [106.0, 108, 112, 160] { await harness.advance(to: time) }
+        #expect(harness.session.otherAudioReads == reads + 4)
         #expect(harness.coordinator.snapshot.state == .paused)
         _ = try await harness.coordinator.play()
         #expect(harness.session.modes == [false, true])
@@ -284,11 +300,12 @@ import Testing
 
     @Test func aPauseCancelsTheCheck() async throws {
         let harness = try await interrupted(by: .none)
+        await harness.advance(by: Rejoin.delay)
         await harness.coordinator.pause()
         #expect(harness.coordinator.rejoin == nil)
         #expect(harness.tasks.held.isEmpty)
         harness.session.setOtherAudio(.primary)
-        await harness.advance(by: Rejoin.delay)
+        await harness.advance(to: 101)
         #expect(harness.session.modes == [false])
         #expect(harness.coordinator.snapshot.state == .paused)
     }
@@ -336,14 +353,13 @@ import Testing
         return harness
     }
 
-    @Test func inTheForegroundTheBookTakesTheOutputOnceItIsAlone() async throws {
+    @Test func returningAfterVideoPausesReclaimsNowPlayingImmediately() async throws {
         let harness = try await beside()
+        // The video stopped on Home without an interruption-end or stop notification.
         harness.session.setOtherAudio(.none)
-        await harness.coordinator.handle(.enteredForeground)
-        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds - 0.1)
-        #expect(harness.coordinator.isMixing)
         let published = harness.nowPlaying.infos.count
-        await harness.advance(by: 0.1)
+        await harness.coordinator.handle(.enteredForeground)
+        #expect(harness.coordinator.claimDeadline == nil)
         #expect(harness.session.modes == [false, true, false])
         #expect(!harness.coordinator.isMixing)
         #expect(harness.coordinator.snapshot.state == .playing)
@@ -352,11 +368,21 @@ import Testing
         #expect(entries(harness, .audioClaimed).count == 1)
     }
 
+    @Test func returningWithTheBookPausedDoesNotClaimOrResume() async throws {
+        let harness = try await beside()
+        await harness.coordinator.pause()
+        harness.session.setOtherAudio(.none)
+        await harness.coordinator.handle(.enteredForeground)
+        #expect(harness.coordinator.snapshot.state == .paused)
+        #expect(entries(harness, .audioClaimed).isEmpty)
+        #expect(harness.session.modes == [false, true])
+    }
+
     /// Between two songs a player is silent for a moment.
     @Test func aGapBetweenTwoSongsKeepsTheMusic() async throws {
         let harness = try await beside()
         await harness.coordinator.handle(.enteredForeground)
-        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
+        #expect(harness.coordinator.claimDeadline == nil)
         #expect(harness.coordinator.isMixing)
         harness.session.setOtherAudio(.none)
         await harness.coordinator.handle(.otherAudioStopped)
@@ -370,7 +396,9 @@ import Testing
         // The music stops for good.
         harness.session.setOtherAudio(.none)
         await harness.coordinator.handle(.otherAudioStopped)
-        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
+        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds - 0.1)
+        #expect(harness.coordinator.isMixing)
+        await harness.advance(by: 0.1)
         #expect(harness.session.modes == [false, true, false])
     }
 
@@ -400,7 +428,6 @@ import Testing
         harness.session.setOtherAudio(.none)
         harness.session.refuse(mixing: false, with: .activationFailed(code: 1))
         await harness.coordinator.handle(.enteredForeground)
-        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
         #expect(harness.session.modes == [false, true, false, true])
         #expect(harness.coordinator.isMixing)
         #expect(harness.coordinator.snapshot.state == .playing)

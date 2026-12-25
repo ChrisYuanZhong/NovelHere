@@ -442,12 +442,12 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         /// Play with Other Apps (decision 151), playback interrupted: what the other apps
         /// play, looked at before the book joins them. `code` 0 nothing, 1 only audio that
         /// mixes with any app's, 2 primary audio (music, a video); `seconds` since the
-        /// interruption began; `attempt` 1 for the single check.
+        /// interruption began; `attempt` is the one-based check number.
         case otherAudioChecked
         /// The book goes on together with the app that interrupted it: `seconds` since the
-        /// interruption began, `attempt` 1 for the single check.
+        /// interruption began, `attempt` is the one-based check number.
         case rejoinedOtherAudio
-        /// The interruption continues. `code` is 0 if canceled before the check, 1 otherwise,
+        /// The interruption continues. `code` is the number of checks made,
         /// `seconds` since it began.
         case rejoinEnded
         /// The book has the output to itself again, and with it the Lock Screen and the

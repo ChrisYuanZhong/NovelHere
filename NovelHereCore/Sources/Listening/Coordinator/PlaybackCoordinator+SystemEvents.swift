@@ -104,7 +104,9 @@ extension PlaybackCoordinator {
         case .enteredForeground:
             isInBackground = false
             record(.enteredForeground)
-            claimAudioSoon()
+            // Returning to the book is a user action. Only passive audio-stop hints
+            // need the delay that protects gaps between tracks.
+            await claimAudioIfAlone()
             speech.isUnavailable = false
             // A voice may have been installed in Settings meanwhile, and one that failed
             // is tried again.

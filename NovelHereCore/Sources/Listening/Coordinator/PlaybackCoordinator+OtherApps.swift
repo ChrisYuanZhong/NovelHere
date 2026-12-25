@@ -27,15 +27,30 @@ struct SessionSharing: Equatable {
     }
 }
 
-/// A single check after an interruption. Keep the short delay so a pause or
-/// disconnect can cancel it. Never catch up after a prolonged suspension.
+/// Keep the fast first check, then sample only silence at whole seconds from
+/// the interruption. Skip missed deadlines instead of replaying them in a burst.
 struct Rejoin {
     static let delay: TimeInterval = 0.3
-    static let window: TimeInterval = 3
+    static let window: TimeInterval = 5
     let since: TimeInterval
     let isFromPhone: Bool
     let token: UInt64
-    var deadline: TimeInterval { since + Self.delay }
+    var attempts = 0
+    var offset = Self.delay
+    var deadline: TimeInterval { since + offset }
+
+    // Allow timer jitter on the final scheduled check, never a late first check.
+    func isTimely(at time: TimeInterval) -> Bool {
+        let elapsed = time - since
+        return elapsed < Self.window || (offset == Self.window && elapsed < Self.window + 0.25)
+    }
+
+    mutating func scheduleNext(after time: TimeInterval) -> Bool {
+        let next = (time - since).rounded(.down) + 1
+        guard next <= Self.window else { return false }
+        offset = next
+        return true
+    }
 
     /// Whether the book may be heard on `route` beside the other app.
     func allows(_ route: AudioRoute) -> Bool {
@@ -48,11 +63,10 @@ extension PlaybackCoordinator {
     /// may not stop another app's audio from the background.
     static let cannotInterruptOthersCode = 560_557_684
 
-    /// How long the other apps have to be silent before the book takes the output for itself:
-    /// a player is silent between two songs too, and would not go on after them.
+    /// Grace period for a stop hint while already in the foreground, e.g. between songs.
     static let claimDelaySeconds: TimeInterval = 5
 
-    /// The `code` of `backgroundTaskBegan` / `Ended` / `Expired` for the task for the single check.
+    /// The `code` of `backgroundTaskBegan` / `Ended` / `Expired` for the bounded audio checks.
     static let rejoinTaskCode = 2
 
     // MARK: - Activating
@@ -106,9 +120,7 @@ extension PlaybackCoordinator {
 
     // MARK: - The output for the book alone
 
-    /// NovelHere came to the foreground, or another app's audio stopped while it is there: a
-    /// book that mixes takes the output, and with it the Lock Screen and the headphones'
-    /// buttons, once the others stayed silent for `claimDelaySeconds`.
+    /// Recheck after a stop hint so a short gap between tracks keeps mixing.
     func claimAudioSoon() {
         guard !isInBackground, isMixing, lifecycle.phase == .playing else { return }
         claimDeadline = now + Self.claimDelaySeconds
@@ -164,20 +176,30 @@ extension PlaybackCoordinator {
         armTimer()
     }
 
-    /// Check once. If the other app is silent or activation fails, leave the book
-    /// interrupted until the user presses Play or the system resumes it.
+    /// Retry detection only. Never retry an activation refusal or join a navigation prompt.
     func runDueRejoin() async {
-        guard let pending = rejoin, pending.deadline <= now else { return }
-        guard now < pending.since + Rejoin.window, lifecycle.phase == .interrupted(userPaused: false) else {
+        guard var pending = rejoin, pending.deadline <= now else { return }
+        guard pending.isTimely(at: now), lifecycle.phase == .interrupted(userPaused: false) else {
             await endRejoin()
             return
         }
         let other = await dependencies.session.otherAudio()
         let route = await dependencies.session.route()
         let seconds = now - pending.since
-        record(.otherAudioChecked, code: other.rawValue, seconds: seconds, route: route, attempt: 1)
-        guard pending.allows(route), other == .primary else {
-            await endRejoin(checked: true)
+        pending.attempts += 1
+        rejoin = pending
+        record(.otherAudioChecked, code: other.rawValue, seconds: seconds, route: route, attempt: pending.attempts)
+        guard pending.allows(route), pending.isTimely(at: now) else {
+            await endRejoin()
+            return
+        }
+        if other == .none, pending.scheduleNext(after: now) {
+            rejoin = pending
+            armTimer()
+            return
+        }
+        guard other == .primary else {
+            await endRejoin()
             return
         }
         let play = interruptedPlay
@@ -185,21 +207,21 @@ extension PlaybackCoordinator {
             // A successful transition also releases the background task.
             try await perform(.rejoin)
         } catch {
-            await endRejoin(checked: true)
+            await endRejoin()
             return
         }
         interruptedPlay = nil
-        record(.rejoinedOtherAudio, seconds: seconds, attempt: 1)
+        record(.rejoinedOtherAudio, seconds: seconds, attempt: pending.attempts)
         lastError = nil
         await resumeAfterInterruption(forPlay: play != nil)
         if play != nil { await carryOutRefusedPlay() }
     }
 
-    func endRejoin(checked: Bool = false) async {
+    func endRejoin() async {
         guard let ended = rejoin else { return }
         rejoin = nil
         armTimer()
-        if lifecycle.phase != .playing { record(.rejoinEnded, code: checked ? 1 : 0, seconds: now - ended.since) }
+        if lifecycle.phase != .playing { record(.rejoinEnded, code: ended.attempts, seconds: now - ended.since) }
         await endRejoinTask()
     }
 
