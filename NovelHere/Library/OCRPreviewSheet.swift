@@ -223,12 +223,12 @@ struct OCRPreviewSheet: View {
         } catch {
             guard !Task.isCancelled, request == current else { return }
             loadedRequest = current
+            isLoading = false
             if case PDFOCRError.storage = error {
                 failure = BookImportFailure.storage.message
                 return
             }
             failure = String(localized: "This page could not be recognized. Try a different language or check the PDF.")
-            isLoading = false
         }
     }
 }
