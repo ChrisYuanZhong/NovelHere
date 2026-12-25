@@ -67,7 +67,14 @@ extension ChapterRule {
         let units = "one|two|three|four|five|six|seven|eight|nine"
         let teens = "ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen"
         let tens = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
-        return "(?:\\d{1,5}|[IVXLCDM]{1,8}|(?i:(?:\(tens))(?:[- ](?:\(units)))?|\(teens)|\(units)))"
+        return "(?:\\d{1,5}|\(ChapterLabels.roman)|(?i:(?:\(tens))(?:[- ](?:\(units)))?|\(teens)|\(units)))"
+    }()
+    // Older novels also use "Chapter the First" (e.g. Wells, In the Days of the Comet).
+    private static let englishOrdinal: String = {
+        let units = "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth"
+        let teens = "tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth"
+        let tens = "twent|thirt|fort|fift|sixt|sevent|eight|ninet"
+        return "(?i:(?:the )?(?:\(units)|\(teens)|(?:\(tens))(?:ieth|y[- ](?:\(units)))))"
     }()
     // Nothing, or a title that is set off by punctuation or starts with a capital or a digit,
     // and does not end like a sentence ("Chapter 1 was hard." and "Part I knew was wrong"
@@ -112,13 +119,15 @@ extension ChapterRule {
         ),
         ChapterRule(
             id: "en.chapter",
-            name: "Chapter N",
-            pattern: "^(?i:chapter) \(englishNumber)\(englishTitle)$"
+            name: "Chapter / Chap. / Ch. / Episode / Section N",
+            pattern: "^(?:(?i:chapter) \(englishOrdinal)|(?:(?i:chapter|episode|section) |(?i:chap|ch)[.] ?)\(englishNumber))(?![.]\\d)\(englishTitle)$"
         ),
         ChapterRule(
             id: "en.named",
             name: "Prologue / Epilogue / Preface",
             pattern: "^(?i:prologue|epilogue|preface|foreword|introduction|afterword|interlude)\(englishTitle)$"
         ),
+        ChapterRule(id: "multilingual.numbered", name: "Chapitre / Kapitel / Глава / 제N장 …", pattern: ChapterLabels.numbered),
+        ChapterRule(id: "multilingual.framing", name: "Prólogo / Épilogue / Пролог …", pattern: ChapterLabels.framing),
     ]
 }

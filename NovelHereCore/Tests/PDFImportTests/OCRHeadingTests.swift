@@ -9,6 +9,14 @@ import Testing
         return try PDFAnalysis.analyze(pages: [page], outline: [])
     }
 
+    @Test func multilingualHeadingsFromRecognizedLines() throws {
+        let rows = ["Intro.", "Chapter the First", "The sea.", "Chapitre II", "La mer.", "제3장", "바다."]
+        let contents = try analyze(rows.enumerated().map {
+            RuleTests.line($0.element, y: 500 - Double($0.offset) * 12, width: 300)
+        })
+        #expect(contents.chapters.map(\.title) == ["", rows[1], rows[3], rows[5]])
+    }
+
     @Test func fullWidthRowsBreakBeforeAndAfterTitles() throws {
         let rows = ["前文到此为止。", "第一话", "山下的村庄", "还在沉睡。", "第 一 百 零 二 回 归来", "归来时已入冬。", "第貳話", "雨又落了下来。"]
         let contents = try analyze(rows.enumerated().map {
