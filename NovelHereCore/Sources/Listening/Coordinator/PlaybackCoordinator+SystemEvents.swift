@@ -11,8 +11,9 @@ extension PlaybackCoordinator {
         case .remoteCommand(let remote):
             await performRemote(remote)
         case .interruptionBegan(let deactivation):
+            let route = await dependencies.session.route()
             record(
-                .sessionInterrupted, code: deactivation.reason, route: await dependencies.session.route(),
+                .sessionInterrupted, code: deactivation.reason, route: route,
                 source: deactivation.source, mixes: isMixing)
             let wasPlaying = lifecycle.phase == .playing
             // A refused resume or play still being retried: the listener meant to listen, so
@@ -25,19 +26,28 @@ extension PlaybackCoordinator {
                 interruptedPlay = retry.play.map { InterruptedPlay(request: $0, error: retry.error) }
             }
             try? await perform(retry != nil ? .retryInterrupted : .system(event))
+            if deactivation.reason != nil && deactivation.reason != 0 {
+                await endRejoin()
+            }
             if wasPlaying || retry != nil {
+                mayResumeOnSpeaker = wasPlayingOnSpeaker && route.ports == [.speaker]
                 interruptedSince = now
                 clearWaiting()
                 stayed.setAudible(false, now: now)
                 await beginRejoin(after: deactivation.reason)
             }
+            // A disconnect can arrive separately after the original interruption.
+            // Treat it like unplugging headphones, even if iOS later recommends resuming.
+            if deactivation.reason == 4 { await enterPausePath() }
         case .interruptionEnded(let recommended):
             let lasted = interruptedSince.map { now - $0 }
             interruptedSince = nil
             let play = interruptedPlay
             interruptedPlay = nil
             let route = await dependencies.session.route()
-            let shouldResume = recommended || resumesAnyway(lasted: lasted, route: route)
+            let unsafeOutput = preferences.playsWithOtherApps && lasted != nil
+                && (route.ports.isEmpty || (route.ports.contains(.speaker) && !mayResumeOnSpeaker))
+            let shouldResume = !unsafeOutput && (recommended || resumesAnyway(lasted: lasted, route: route))
             record(.sessionInterruptionEnded, code: recommended ? 1 : shouldResume ? 2 : 0, seconds: lasted, route: route)
             if recommended { await claimAudioIfAlone(interruptionEnded: true) }
             let resumes = shouldResume && lifecycle.phase == .interrupted(userPaused: false)
@@ -62,8 +72,10 @@ extension PlaybackCoordinator {
                 }
             }
         case .routeChanged(let change):
+            let route = await dependencies.session.route()
+            if lifecycle.phase == .playing { wasPlayingOnSpeaker = route.ports == [.speaker] }
             record(
-                .routeChanged, code: change.code, route: await dependencies.session.route(),
+                .routeChanged, code: change.code, route: route,
                 previousRoute: change.previousRoute)
             if change.reason == .oldDeviceUnavailable {
                 // Pauses, and lets a refused resume go.

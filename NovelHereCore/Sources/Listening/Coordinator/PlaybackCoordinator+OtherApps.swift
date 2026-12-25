@@ -20,66 +20,26 @@ struct SessionSharing: Equatable {
     var isMixing = false
     /// The system interrupted the book and has not said that it is over.
     var isInterrupted = false
-    /// The book joins the app that interrupted it (`Rejoin`).
-    var rejoins = false
 
     var mixes: Bool {
         guard isAllowed else { return false }
-        return other == .primary || rejoins || (isInBackground && (isMixing || isInterrupted))
+        return other == .primary || (isInBackground && (isMixing || isInterrupted))
     }
 }
 
-/// Playback another app's audio interrupted while Play with Other Apps is on: the book looks
-/// at what the other apps play and goes on together with them.
-///
-/// iOS does not say what interrupted the book. Music and videos, but also a phone call,
-/// Siri, an alarm and a navigation prompt interrupt a session that does not mix. So:
-/// - The book joins as soon as another app plays primary audio, which leaves out a
-///   navigation prompt.
-/// - It never joins while the output is a conversation's (`AudioRoute.isTwoWay`: a call),
-///   and the system refuses a session that a call or Siri outranks; a refusal leaves the
-///   interruption as it is.
-/// - At the last look it joins in any case: a game or a video that loads in silence.
-/// - It never moves to the phone's own speaker: a car or headphones that went away can
-///   arrive as an interruption (its reason says so), and end the listening as a pause does.
-/// - Only a session that did not mix is interrupted by another app's audio, so a book that
-///   mixed already waits for the interruption's end by the usual rules.
-///
-/// The looks hold a background task, as an activation's retries do (`ActivationRetry`), and
-/// end when the interruption ends, with any command, and with their time.
+/// A single check after an interruption. Keep the short delay so a pause or
+/// disconnect can cancel it. Never catch up after a prolonged suspension.
 struct Rejoin {
-    /// When the book looks, counted from the interruption's beginning. The other app is
-    /// heard within a moment; the later looks are for one that loads first.
-    static let schedule: [TimeInterval] = [0.3, 1, 2, 4, 8, 12]
-    /// A look not made by then (the process was suspended in between) is not made late.
-    static let window: TimeInterval = 15
-
-    /// When the interruption began (listening clock).
+    static let delay: TimeInterval = 0.3
+    static let window: TimeInterval = 3
     let since: TimeInterval
-    /// The book was heard from the phone itself.
     let isFromPhone: Bool
-    /// Looks made so far.
-    var looks = 0
-    /// When the next look is due.
-    var deadline: TimeInterval
-    /// Names these looks to their background task's expiration handler.
     let token: UInt64
-
-    init(since: TimeInterval, isFromPhone: Bool, token: UInt64) {
-        self.since = since
-        self.isFromPhone = isFromPhone
-        self.token = token
-        deadline = since + (Self.schedule.first ?? 0)
-    }
+    var deadline: TimeInterval { since + Self.delay }
 
     /// Whether the book may be heard on `route` beside the other app.
     func allows(_ route: AudioRoute) -> Bool {
-        !route.isTwoWay && (isFromPhone || !route.isPhoneSpeaker)
-    }
-
-    /// The first look after `time`; nil past the last one.
-    func nextLook(after time: TimeInterval) -> TimeInterval? {
-        Self.schedule.lazy.map { since + $0 }.first { $0 > time }
+        !route.ports.isEmpty && !route.isTwoWay && (isFromPhone || !route.ports.contains(.speaker))
     }
 }
 
@@ -92,14 +52,15 @@ extension PlaybackCoordinator {
     /// a player is silent between two songs too, and would not go on after them.
     static let claimDelaySeconds: TimeInterval = 5
 
-    /// The `code` of `backgroundTaskBegan` / `Ended` / `Expired` for the task the looks hold.
+    /// The `code` of `backgroundTaskBegan` / `Ended` / `Expired` for the task for the single check.
     static let rejoinTaskCode = 2
 
     // MARK: - Activating
 
     /// Activates the session as `SessionSharing` says.
     func activateSession(rejoins: Bool = false) async throws(PlaybackError) {
-        let mixes = await sharing(rejoins: rejoins).mixes
+        // The interruption check already confirmed primary audio. Do not sample it twice.
+        let mixes = rejoins ? true : await sharing().mixes
         do throws(PlaybackError) {
             try await activateSession(mixing: mixes)
         } catch {
@@ -109,6 +70,11 @@ extension PlaybackCoordinator {
             else { throw error }
             try await activateSession(mixing: true)
         }
+        if rejoins, let rejoin, !rejoin.allows(await dependencies.session.route()) {
+            // Activation itself can move the output. Stop before starting the renderer.
+            await deactivateSession()
+            throw .gaveWay
+        }
         interruptedSince = nil
     }
 
@@ -116,8 +82,10 @@ extension PlaybackCoordinator {
         do throws(AudioSessionError) {
             try await dependencies.session.activate(mixesWithOthers: mixing)
             isMixing = mixing
+            let route = await dependencies.session.route()
+            wasPlayingOnSpeaker = route.ports == [.speaker]
             record(
-                .sessionActivated, route: await dependencies.session.route(), attempt: activationAttempt,
+                .sessionActivated, route: route, attempt: activationAttempt,
                 mixes: mixing)
         } catch {
             switch error {
@@ -130,11 +98,10 @@ extension PlaybackCoordinator {
         }
     }
 
-    private func sharing(rejoins: Bool = false) async -> SessionSharing {
+    private func sharing() async -> SessionSharing {
         SessionSharing(
             isAllowed: preferences.playsWithOtherApps, other: await dependencies.session.otherAudio(),
-            isInBackground: isInBackground, isMixing: isMixing, isInterrupted: interruptedSince != nil,
-            rejoins: rejoins)
+            isInBackground: isInBackground, isMixing: isMixing, isInterrupted: interruptedSince != nil)
     }
 
     // MARK: - The output for the book alone
@@ -143,7 +110,7 @@ extension PlaybackCoordinator {
     /// book that mixes takes the output, and with it the Lock Screen and the headphones'
     /// buttons, once the others stayed silent for `claimDelaySeconds`.
     func claimAudioSoon() {
-        guard isMixing, lifecycle.phase == .playing else { return }
+        guard !isInBackground, isMixing, lifecycle.phase == .playing else { return }
         claimDeadline = now + Self.claimDelaySeconds
         armTimer()
     }
@@ -187,67 +154,52 @@ extension PlaybackCoordinator {
               lifecycle.phase == .interrupted(userPaused: false)
         else { return }
         await endRejoin()
-        let isFromPhone = await dependencies.session.route().isPhoneSpeaker
         rejoinTokens &+= 1
         let token = rejoinTokens
         rejoinTask = await dependencies.backgroundTasks.begin(onExpiration: { [weak self] in
             Task { @MainActor in await self?.rejoinTaskExpired(token) }
         })
         if rejoinTask != nil { record(.backgroundTaskBegan, code: Self.rejoinTaskCode) }
-        rejoin = Rejoin(since: since, isFromPhone: isFromPhone, token: token)
+        rejoin = Rejoin(since: since, isFromPhone: mayResumeOnSpeaker, token: token)
         armTimer()
     }
 
-    /// The look that is due (`performDueWork`).
+    /// Check once. If the other app is silent or activation fails, leave the book
+    /// interrupted until the user presses Play or the system resumes it.
     func runDueRejoin() async {
-        guard var looking = rejoin, looking.deadline <= now else { return }
-        guard now < looking.since + Rejoin.window, lifecycle.phase == .interrupted(userPaused: false) else {
+        guard let pending = rejoin, pending.deadline <= now else { return }
+        guard now < pending.since + Rejoin.window, lifecycle.phase == .interrupted(userPaused: false) else {
             await endRejoin()
             return
         }
-        looking.looks += 1
-        rejoin = looking
-        let next = looking.nextLook(after: now)
         let other = await dependencies.session.otherAudio()
         let route = await dependencies.session.route()
-        record(
-            .otherAudioChecked, code: other.rawValue, seconds: now - looking.since, route: route,
-            attempt: looking.looks)
-        if looking.allows(route), other == .primary || next == nil, await joinOtherAudio(looking) { return }
-        guard let next else {
-            await endRejoin()
+        let seconds = now - pending.since
+        record(.otherAudioChecked, code: other.rawValue, seconds: seconds, route: route, attempt: 1)
+        guard pending.allows(route), other == .primary else {
+            await endRejoin(checked: true)
             return
         }
-        looking.deadline = next
-        rejoin = looking
-        armTimer()
-    }
-
-    /// Goes on together with the other app, as an interruption's end that resumes does;
-    /// false when the system refused.
-    private func joinOtherAudio(_ looking: Rejoin) async -> Bool {
-        let seconds = now - looking.since
-        // A play the system refused before the interruption is carried out now.
         let play = interruptedPlay
         do throws(PlaybackError) {
+            // A successful transition also releases the background task.
             try await perform(.rejoin)
         } catch {
-            return false
+            await endRejoin(checked: true)
+            return
         }
         interruptedPlay = nil
-        record(.rejoinedOtherAudio, seconds: seconds, attempt: looking.looks)
+        record(.rejoinedOtherAudio, seconds: seconds, attempt: 1)
         lastError = nil
         await resumeAfterInterruption(forPlay: play != nil)
         if play != nil { await carryOutRefusedPlay() }
-        return true
     }
 
-    /// No more looks, and their background task ends.
-    func endRejoin() async {
+    func endRejoin(checked: Bool = false) async {
         guard let ended = rejoin else { return }
         rejoin = nil
         armTimer()
-        if lifecycle.phase != .playing { record(.rejoinEnded, code: ended.looks, seconds: now - ended.since) }
+        if lifecycle.phase != .playing { record(.rejoinEnded, code: checked ? 1 : 0, seconds: now - ended.since) }
         await endRejoinTask()
     }
 

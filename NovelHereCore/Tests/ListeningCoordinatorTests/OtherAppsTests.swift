@@ -35,16 +35,15 @@ import Testing
     @Test func theBookMixesOnlyWhenItHasTo() {
         func mixes(
             _ other: OtherAudio, allowed: Bool = true, background: Bool = false, mixing: Bool = false,
-            interrupted: Bool = false, rejoins: Bool = false
+            interrupted: Bool = false
         ) -> Bool {
             SessionSharing(
                 isAllowed: allowed, other: other, isInBackground: background, isMixing: mixing,
-                isInterrupted: interrupted, rejoins: rejoins).mixes
+                isInterrupted: interrupted).mixes
         }
         #expect(!mixes(.none))
         #expect(!mixes(.mixable))
         #expect(mixes(.primary))
-        #expect(mixes(.none, rejoins: true))
         // In the background it never takes the output from an app that is silent for now.
         #expect(!mixes(.none, background: true))
         #expect(mixes(.none, background: true, mixing: true))
@@ -52,7 +51,7 @@ import Testing
         #expect(!mixes(.none, mixing: true, interrupted: true))
         // Off, never.
         for other in [OtherAudio.none, .mixable, .primary] {
-            #expect(!mixes(other, allowed: false, background: true, mixing: true, interrupted: true, rejoins: true))
+            #expect(!mixes(other, allowed: false, background: true, mixing: true, interrupted: true))
         }
     }
 
@@ -115,7 +114,9 @@ import Testing
     @Test func theBookGoesOnBesideMusicThatInterrupts() async throws {
         let harness = try await interrupted(by: .primary)
         #expect(harness.tasks.held.count == 1)
-        await harness.advance(by: Rejoin.schedule[0])
+        let reads = harness.session.otherAudioReads
+        await harness.advance(by: Rejoin.delay)
+        #expect(harness.session.otherAudioReads == reads + 1)
         #expect(harness.session.modes == [false, true])
         #expect(harness.renderer.calls.contains(.play))
         #expect(harness.coordinator.snapshot.state == .playing)
@@ -150,27 +151,82 @@ import Testing
         #expect(harness.tasks.held.isEmpty)
     }
 
-    /// A game that loads in silence: at the last look the book joins it.
-    @Test func aSilentAppIsJoinedAtTheLastLook() async throws {
-        let harness = try await interrupted(by: .none)
-        for offset in Rejoin.schedule.dropLast() { await harness.advance(to: 100 + offset) }
+    @Test(arguments: [OtherAudio.none, .mixable])
+    func noPrimaryAudioWaitsForPermissionToResume(other: OtherAudio) async throws {
+        let harness = try await interrupted(by: other)
+        await harness.advance(by: Rejoin.delay)
+        #expect(harness.tasks.held.isEmpty)
+        await harness.advance(to: 112)
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: false))
         #expect(harness.session.modes == [false])
-        await harness.advance(to: 100 + Rejoin.schedule.last!)
+        #expect(harness.coordinator.snapshot.state == .paused)
+    }
+
+    @Test func lateMusicWaitsForManualPlayWithoutPolling() async throws {
+        let harness = try await interrupted(by: .none)
+        let reads = harness.session.otherAudioReads
+        await harness.advance(by: Rejoin.delay)
+        #expect(harness.tasks.held.isEmpty)
+        harness.session.setOtherAudio(.primary)
+        for time in [101.0, 102, 104, 108, 112, 160] { await harness.advance(to: time) }
+        #expect(harness.session.otherAudioReads == reads + 1)
+        #expect(harness.coordinator.snapshot.state == .paused)
+        _ = try await harness.coordinator.play()
         #expect(harness.session.modes == [false, true])
         #expect(harness.coordinator.snapshot.state == .playing)
     }
 
-    /// A phone call: the output is a conversation's at every look, the last one too.
+    @Test func anEmptyRouteDoesNotAuthorizeTheSpeaker() async throws {
+        let harness = try await playing()
+        harness.session.setRoute(AudioRoute(ports: []))
+        await harness.coordinator.handle(.interruptionBegan())
+        harness.session.setOtherAudio(.primary)
+        await harness.advance(to: 100.3)
+        harness.session.setRoute(AudioRoute(ports: [.speaker]))
+        await harness.advance(to: 101)
+        await harness.advance(to: 102)
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        #expect(harness.session.modes == [false])
+        #expect(harness.coordinator.snapshot.state == .paused)
+    }
+
+    @Test func theOutputCanChangeBeforeTheInterruptionArrives() async throws {
+        let harness = try await playing()
+        harness.session.setRoute(AudioRoute(ports: [.bluetoothA2DP]))
+        await harness.coordinator.handle(.routeChanged(.other))
+        harness.session.setRoute(AudioRoute(ports: [.speaker]))
+        harness.session.setOtherAudio(.primary)
+        await harness.coordinator.handle(.interruptionBegan())
+        await harness.advance(to: 100.3)
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        #expect(harness.session.modes == [false])
+        #expect(harness.coordinator.snapshot.state == .paused)
+    }
+
+    @Test func aLaterDisconnectCancelsRejoinAndSystemResume() async throws {
+        let harness = try await interrupted(by: .primary)
+        await harness.coordinator.handle(.interruptionBegan(SessionDeactivation(source: 2, reason: 4)))
+        #expect(harness.coordinator.rejoin == nil)
+        #expect(harness.tasks.held.isEmpty)
+        await harness.advance(to: 100.3)
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        #expect(harness.session.modes == [false])
+        #expect(harness.coordinator.snapshot.state == .paused)
+        _ = try await harness.coordinator.play()
+        #expect(harness.coordinator.snapshot.state == .playing)
+    }
+
+    /// A phone call: the output is a conversation's when checked.
     @Test func theBookNeverJoinsACall() async throws {
         for port in [AudioPort.receiver, .bluetoothHFP] {
             let harness = try await interrupted(by: .primary)
             harness.session.setRoute(AudioRoute(ports: [port]))
-            for offset in Rejoin.schedule { await harness.advance(to: 100 + offset) }
+            await harness.advance(by: Rejoin.delay)
             #expect(harness.session.modes == [false])
             #expect(harness.coordinator.lifecycle.phase == .interrupted(userPaused: false))
             #expect(harness.coordinator.rejoin == nil)
             #expect(harness.tasks.held.isEmpty)
-            #expect(entries(harness, .rejoinEnded).map(\.code) == [Rejoin.schedule.count])
+            #expect(entries(harness, .rejoinEnded).map(\.code) == [1])
             // The call's end resumes as before.
             harness.session.setOtherAudio(.none)
             await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
@@ -187,9 +243,9 @@ import Testing
         harness.session.setOtherAudio(.primary)
         await harness.coordinator.handle(.interruptionBegan(SessionDeactivation(source: 2, reason: reason)))
         #expect(harness.coordinator.rejoin == nil)
-        for offset in Rejoin.schedule { await harness.advance(to: 100 + offset) }
+        await harness.advance(by: Rejoin.delay)
         #expect(harness.session.modes == [false])
-        #expect(harness.coordinator.lifecycle.phase == .interrupted(userPaused: false))
+        #expect(harness.coordinator.lifecycle.phase == .interrupted(userPaused: reason == 4))
         #expect(harness.tasks.held.isEmpty)
     }
 
@@ -201,7 +257,7 @@ import Testing
         harness.session.setOtherAudio(.primary)
         await harness.coordinator.handle(.interruptionBegan())
         harness.session.setRoute(AudioRoute(ports: [.speaker]))
-        for offset in Rejoin.schedule { await harness.advance(to: 100 + offset) }
+        await harness.advance(by: Rejoin.delay)
         #expect(harness.session.modes == [false])
         #expect(harness.coordinator.rejoin == nil)
         #expect(harness.tasks.held.isEmpty)
@@ -212,8 +268,10 @@ import Testing
     @Test func aRefusedJoinLeavesTheInterruption() async throws {
         let harness = try await interrupted(by: .primary)
         harness.session.refuse(mixing: true, with: .activationFailed(code: 561_017_449))
-        for offset in Rejoin.schedule { await harness.advance(to: 100 + offset) }
-        #expect(harness.session.modes.filter { $0 }.count == Rejoin.schedule.count)
+        await harness.advance(by: Rejoin.delay)
+        #expect(harness.tasks.held.isEmpty)
+        await harness.advance(by: 15)
+        #expect(harness.session.modes == [false, true])
         #expect(harness.coordinator.lifecycle.phase == .interrupted(userPaused: false))
         #expect(harness.coordinator.snapshot.lastError == nil)
         #expect(!harness.renderer.calls.contains(.play))
@@ -224,14 +282,13 @@ import Testing
         #expect(!harness.coordinator.isMixing)
     }
 
-    @Test func aPauseEndsTheLooks() async throws {
+    @Test func aPauseCancelsTheCheck() async throws {
         let harness = try await interrupted(by: .none)
-        await harness.advance(to: 100.3)
         await harness.coordinator.pause()
         #expect(harness.coordinator.rejoin == nil)
         #expect(harness.tasks.held.isEmpty)
         harness.session.setOtherAudio(.primary)
-        for offset in Rejoin.schedule.dropFirst() { await harness.advance(to: 100 + offset) }
+        await harness.advance(by: Rejoin.delay)
         #expect(harness.session.modes == [false])
         #expect(harness.coordinator.snapshot.state == .paused)
     }
@@ -240,7 +297,7 @@ import Testing
     /// interrupts a mixing book is waited for by the usual rules.
     @Test func aMixingBookDoesNotLook() async throws {
         let harness = try await interrupted(by: .primary)
-        await harness.advance(by: Rejoin.schedule[0])
+        await harness.advance(by: Rejoin.delay)
         await harness.coordinator.handle(.interruptionBegan())
         #expect(harness.coordinator.rejoin == nil)
         await harness.advance(by: Rejoin.window)
@@ -251,7 +308,7 @@ import Testing
         #expect(harness.coordinator.snapshot.state == .playing)
     }
 
-    /// The process was suspended between two looks: nothing starts late.
+    /// The process was suspended before the check: nothing starts late.
     @Test func aLateLookIsNotMade() async throws {
         let harness = try await interrupted(by: .none)
         harness.session.setOtherAudio(.primary)
@@ -261,7 +318,7 @@ import Testing
         #expect(harness.tasks.held.isEmpty)
     }
 
-    @Test func theSystemEndsTheLooksTask() async throws {
+    @Test func theSystemExpiresThePendingCheck() async throws {
         let harness = try await interrupted(by: .none)
         harness.tasks.expireLast()
         await harness.waitUntil { harness.coordinator.rejoin == nil }
@@ -274,7 +331,7 @@ import Testing
     /// Playing beside music in the background.
     private func beside() async throws -> Harness {
         let harness = try await interrupted(by: .primary)
-        await harness.advance(by: Rejoin.schedule[0])
+        await harness.advance(by: Rejoin.delay)
         try #require(harness.coordinator.isMixing)
         return harness
     }
@@ -307,6 +364,9 @@ import Testing
         harness.session.setOtherAudio(.primary)
         await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
         #expect(harness.session.modes == [false, true])
+        let reads = harness.session.otherAudioReads
+        await harness.advance(by: 60)
+        #expect(harness.session.otherAudioReads == reads)
         // The music stops for good.
         harness.session.setOtherAudio(.none)
         await harness.coordinator.handle(.otherAudioStopped)

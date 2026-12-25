@@ -396,7 +396,13 @@ final class RecordingSession: AudioSessionControlling {
 
     private let others = Mutex(OtherAudio.none)
 
-    func otherAudio() async -> OtherAudio { others.withLock { $0 } }
+    private let reads = Mutex(0)
+    var otherAudioReads: Int { reads.withLock { $0 } }
+
+    func otherAudio() async -> OtherAudio {
+        reads.withLock { $0 += 1 }
+        return others.withLock { $0 }
+    }
 
     /// What the other apps play from now on (nothing until set).
     func setOtherAudio(_ other: OtherAudio) { others.withLock { $0 = other } }

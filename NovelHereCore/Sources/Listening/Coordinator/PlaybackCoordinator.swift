@@ -349,6 +349,10 @@ public final class PlaybackCoordinator {
     /// The session plays together with other apps' (Play with Other Apps, `SessionSharing`),
     /// as last activated.
     var isMixing = false
+    /// Updated only while active. An interruption may already have changed the route.
+    var wasPlayingOnSpeaker = false
+    /// Retained after the check finishes, for the system's later resumption notification.
+    var mayResumeOnSpeaker = false
     /// Playback another app interrupted, about to go on together with it.
     var rejoin: Rejoin?
     /// The background task `rejoin` holds while it lasts; nil when the system granted none.

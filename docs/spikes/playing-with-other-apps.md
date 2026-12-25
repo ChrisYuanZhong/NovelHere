@@ -7,6 +7,7 @@ The research and the proposal are below as they were written. **What was built d
 
 - The switching is automatic from the start: the book claims the audio while it is alone and mixes beside another app (PLAN.md §7 has the rules). So the switch's text no longer says that the Lock Screen's buttons are lost, only that they belong to the other app while it plays.
 - The Live Activity shows from the play on, beside the system's player: iOS lets an app start one only while it is in the foreground.
+- When interrupted, the book checks once after 0.3 s. If the other audio is not detected or iOS refuses mixing, the listener can press Play or wait for normal interruption recovery.
 - In the background the book takes the buttons back only when iOS says that the interruption is over. Otherwise opening NovelHere does it, after 5 s without other audio.
 - Book Volume is under the switch, not next to the speed, and shows only while the switch is on.
 

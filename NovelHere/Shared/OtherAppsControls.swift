@@ -44,12 +44,24 @@ struct BookVolumeRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            LabeledContent {
-                Text(Self.text(volume)).monospacedDigit()
-            } label: {
-                title
+            HStack(spacing: 0) {
+                LabeledContent {
+                    Text(Self.text(volume)).monospacedDigit()
+                } label: {
+                    title
+                }
+                .accessibilityHidden(true)
+                Button {
+                    volume = 0
+                } label: {
+                    Label("Reset Book Volume", systemImage: "arrow.counterclockwise")
+                        .labelStyle(.iconOnly)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .disabled(volume == 0)
             }
-            .accessibilityHidden(true)
             NeutralSlider(
                 value: Binding(
                     get: { volume },
