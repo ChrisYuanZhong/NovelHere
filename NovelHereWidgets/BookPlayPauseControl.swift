@@ -15,9 +15,9 @@ struct BookPlayPauseControl: ControlWidget {
         StaticControlConfiguration(kind: BookControlState.kind, provider: BookPlaybackProvider()) { playing in
             ControlWidgetToggle("Play or Pause Book", isOn: playing, action: SetBookPlaybackIntent()) { isOn in
                 if isOn {
-                    Label("Playing", systemImage: "pause.fill")
+                    Label("Playing", systemImage: "book.fill")
                 } else {
-                    Label("Paused", systemImage: "play.fill")
+                    Label("Paused", systemImage: "book.closed.fill")
                 }
             }
         }

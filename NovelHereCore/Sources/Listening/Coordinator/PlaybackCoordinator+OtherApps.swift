@@ -9,6 +9,7 @@ import ListeningContracts
 /// primary audio (music, a video), or the book joins the app that interrupted it. Audio
 /// that mixes by itself (a game's ambient sound, a navigation prompt) is no reason.
 ///
+/// Explicit Play takes priority, then rechecks the other audio once the engine runs.
 /// In the background the book does not take the output back by itself: the app in front may
 /// be silent only for now (a paused game), and a session that does not mix would stop it.
 struct SessionSharing: Equatable {
@@ -75,10 +76,14 @@ extension PlaybackCoordinator {
 
     // MARK: - Activating
 
-    /// Activates the session as `SessionSharing` says.
-    func activateSession(rejoins: Bool = false) async throws(PlaybackError) {
-        // A rejoin must mix even when the interrupting session is silent.
-        let mixes = rejoins ? true : await sharing().mixes
+    enum SessionStart { case automatic, rejoin, exclusiveFirst }
+
+    func activateSession(start: SessionStart = .automatic) async throws(PlaybackError) {
+        let mixes = switch start {
+        case .automatic: await sharing().mixes
+        case .rejoin: true
+        case .exclusiveFirst: false
+        }
         // The interrupted engine was attached to exclusive output. Build against
         // the mixed session after activation without losing the queued sentence.
         if mixes && !isMixing { await dependencies.renderer.discardPausedGraph() }
@@ -91,14 +96,36 @@ extension PlaybackCoordinator {
             else { throw error }
             try await activateSession(mixing: true)
         }
-        if rejoins, let rejoin, !rejoin.allows(await dependencies.session.route()) {
+        if start == .rejoin, let rejoin, !rejoin.allows(await dependencies.session.route()) {
             // Activation itself can move the output. Stop before starting the renderer.
             await deactivateSession()
             throw .gaveWay
         }
         // A failed rejoin must keep the original route protection for a later
         // system resume. Activation alone does not mean the engine started.
-        if !rejoins { interruptedSince = nil }
+        if start != .rejoin { interruptedSince = nil }
+    }
+
+    /// Exclusive activation may already have paused the other app. Only switch
+    /// if it is still audible. A refused exclusive start may already be mixing.
+    func mixAfterRequestedStart() async throws(PlaybackError) {
+        guard !isMixing, await dependencies.session.otherAudio() != .none else { return }
+        do throws(PlaybackError) {
+            try await activateSession(mixing: true)
+        } catch {
+            // setCategory may have succeeded before activation failed. Restore
+            // the working session rather than abandoning the requested Play.
+            do throws(PlaybackError) {
+                try await activateSession(mixing: false)
+            } catch {
+                // The lifecycle returns to paused on failure. Don't leave the
+                // renderer that already started running behind the paused UI.
+                await dependencies.renderer.pause()
+                throw error
+            }
+        }
+        // A live category change can stop the engine. Preserve the queued audio.
+        if !(await dependencies.renderer.isEngineRunning) { try await startRenderer() }
     }
 
     private func activateSession(mixing: Bool) async throws(PlaybackError) {

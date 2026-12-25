@@ -35,8 +35,14 @@ final class ServicesProvider {
     }
 
     /// Publish the final state before Control Center reads it after the intent.
-    func refreshBookControl() {
+    func refreshBookControl(expected: Bool) {
+        guard model.launchedServices != nil else { return }
         model.mirrorSnapshotNow()
+        // A failed start can leave the stored value unchanged. In that case
+        // request a correction to the system's optimistic toggle as well.
+        if let actual = AppModel.controlIsPlaying(model.nowPlaying), actual != expected {
+            BookControlState.reload()
+        }
     }
 
     /// Shows the book in the reader once launched (the reader needs the facade): PLAN 8

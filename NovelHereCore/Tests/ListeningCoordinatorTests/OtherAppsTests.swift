@@ -107,15 +107,53 @@ import Testing
         #expect(!harness.coordinator.isMixing)
     }
 
-    @Test func aPlayJoinsMusicThatPlaysAlready() async throws {
+    @Test(arguments: [OtherAudio.primary, .mixable])
+    func aPlayStartsExclusivelyThenJoinsAudioThatContinues(other: OtherAudio) async throws {
         let harness = Harness(preferences: Self.on)
-        harness.session.setOtherAudio(.primary)
+        harness.session.setOtherAudio(other)
         await harness.store(chapter: 0, [0..<3, 3..<6])
         await harness.start()
         _ = try await harness.openAndPlay()
-        #expect(harness.session.modes == [true])
+        #expect(harness.session.modes == [false, true])
+        let steps = harness.log.all.filter { $0.hasPrefix("session.activate") || $0 == "renderer.play" }
+        #expect(steps == ["session.activate", "renderer.play", "session.activate(mixing)"])
         #expect(entries(harness, .sessionActivated).last?.mixes == true)
         #expect(harness.coordinator.snapshot.state != .paused)
+    }
+
+    @Test func musicPausedByExclusiveActivationLeavesTheBookExclusive() async throws {
+        let harness = try await playing()
+        await harness.coordinator.pause()
+        harness.session.setOtherAudio(.primary)
+        harness.session.hold()
+        let play = Task { @MainActor in try await harness.coordinator.play() }
+        await harness.waitUntil { harness.session.heldCount == 1 }
+        harness.session.setOtherAudio(.none)
+        harness.session.release()
+        _ = try await play.value
+        #expect(harness.session.modes == [false, false])
+        #expect(harness.coordinator.snapshot.state == .playing)
+    }
+
+    @Test func aRefusedMixDoesNotCancelSuccessfulPlayback() async throws {
+        let harness = try await playing()
+        await harness.coordinator.pause()
+        harness.session.setOtherAudio(.primary)
+        harness.session.refuse(mixing: true, with: .activationFailed(code: 561_015_905))
+        try await harness.coordinator.togglePlayPause()
+        #expect(harness.session.modes == [false, false, true, false])
+        #expect(!harness.coordinator.isMixing)
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(await harness.renderer.isEngineRunning)
+    }
+
+    @Test func aLongControlPauseStartsExclusiveThenMixes() async throws {
+        let harness = try await beside()
+        try await harness.coordinator.togglePlayPause()
+        await harness.advance(by: 8)
+        try await harness.coordinator.togglePlayPause()
+        #expect(harness.session.modes == [false, true, false, true])
+        #expect(harness.coordinator.snapshot.state == .playing)
     }
 
     @Test func offAPlayStopsTheMusic() async throws {
@@ -153,6 +191,18 @@ import Testing
     }
 
     // MARK: - Another app interrupts
+
+    @Test func onlyTheFirstMixCheckDefersThePausedControlState() async throws {
+        let harness = try await interrupted(by: .none)
+        #expect(harness.coordinator.snapshot.isCheckingForMix)
+        await harness.advance(by: Rejoin.delay)
+        #expect(!harness.coordinator.snapshot.isCheckingForMix)
+        #expect(harness.coordinator.snapshot.state == .paused)
+        harness.session.setOtherAudio(.primary)
+        await harness.advance(by: 1)
+        #expect(!harness.coordinator.snapshot.isCheckingForMix)
+        #expect(harness.coordinator.snapshot.state == .playing)
+    }
 
     @Test func theBookGoesOnBesideMusicThatInterrupts() async throws {
         let harness = try await interrupted(by: .primary)
@@ -213,12 +263,14 @@ import Testing
         _ = try await harness.coordinator.play()
         #expect(harness.renderer.calls.contains(.play))
         #expect(await harness.renderer.isEngineRunning)
-        #expect(harness.session.modes == [false, true, true])
+        #expect(harness.session.modes == [false, true, false, true])
     }
 
     @Test func aMixedEngineFailureReleasesTheSessionBeforeTheNextControlPlay() async throws {
         let harness = try await beside()
         try await harness.coordinator.togglePlayPause()
+        harness.session.refuse(
+            mixing: false, with: .activationFailed(code: PlaybackCoordinator.cannotInterruptOthersCode))
         harness.renderer.failPlay(with: .engineStartFailed(code: 2_003_329_396))
         await #expect(throws: PlaybackError.renderer(.engineStartFailed(code: 2_003_329_396))) {
             try await harness.coordinator.togglePlayPause()
@@ -227,7 +279,7 @@ import Testing
         #expect(harness.coordinator.snapshot.state == .paused)
         harness.renderer.failPlay(with: nil)
         try await harness.coordinator.togglePlayPause()
-        #expect(harness.session.modes == [false, true, true, true])
+        #expect(harness.session.modes == [false, true, false, true, false, true])
         #expect(harness.coordinator.snapshot.lastError == nil)
     }
 
@@ -323,7 +375,7 @@ import Testing
         #expect(harness.session.otherAudioReads == reads + 4)
         #expect(harness.coordinator.snapshot.state == .paused)
         _ = try await harness.coordinator.play()
-        #expect(harness.session.modes == [false, true])
+        #expect(harness.session.modes == [false, false, true])
         #expect(harness.coordinator.snapshot.state == .playing)
     }
 
@@ -537,7 +589,7 @@ import Testing
         #expect(harness.session.modes == [false, true, false])
     }
 
-    @Test func inTheBackgroundTheBookStaysBesideASilentApp() async throws {
+    @Test func aSilentBackgroundAppKeepsControlUntilExplicitPlay() async throws {
         let harness = try await beside()
         harness.session.setOtherAudio(.none)
         await harness.coordinator.handle(.otherAudioStopped)
@@ -545,7 +597,7 @@ import Testing
         #expect(harness.session.modes == [false, true])
         await harness.coordinator.pause()
         _ = try await harness.coordinator.play()
-        #expect(harness.session.modes == [false, true, true])
+        #expect(harness.session.modes == [false, true, false])
     }
 
     /// The system says that the other app is done with the output: then in the background too.

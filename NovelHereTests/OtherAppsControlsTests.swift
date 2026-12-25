@@ -15,15 +15,20 @@ struct OtherAppsControlsTests {
         let reader = BookControlState(file: url)
         #expect(!reader.isPlaying)
         for state in [PlayState.playing, .paused, .loading, .ended, .idle] {
-            try writer.publish(AppModel.controlIsPlaying(.init(state: state)))
+            try writer.publish(#require(AppModel.controlIsPlaying(.init(state: state))))
             #expect(reader.isPlaying == (state == .playing || state == .loading))
         }
         var pending = NowPlayingSnapshot(state: .paused)
         pending.isPlayStarting = true
-        #expect(AppModel.controlIsPlaying(pending))
+        #expect(AppModel.controlIsPlaying(pending) == false)
         pending.isPlayStarting = false
         pending.isPlayWaiting = true
-        #expect(AppModel.controlIsPlaying(pending))
+        #expect(AppModel.controlIsPlaying(pending) == false)
+        pending.isPlayWaiting = false
+        pending.isCheckingForMix = true
+        #expect(AppModel.controlIsPlaying(pending) == nil)
+        pending.isCheckingForMix = false
+        #expect(AppModel.controlIsPlaying(pending) == false)
     }
 
     @Test func bookVolumeMovesOnItsGridAndCatchesInTheMiddle() {

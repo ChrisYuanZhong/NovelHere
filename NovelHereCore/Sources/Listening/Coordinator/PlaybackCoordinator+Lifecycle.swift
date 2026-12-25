@@ -8,10 +8,15 @@ extension PlaybackCoordinator {
     /// Feeds the machine and carries out its effects. A start that fails (session or
     /// renderer) after `play` or an interruption's end is fed back as `playFailed`, so the
     /// machine returns to paused (after an interruption: paused and ready), and reported.
-    func perform(_ input: LifecycleMachine.Input) async throws(PlaybackError) {
+    func perform(_ input: LifecycleMachine.Input, requestedPlay: Bool = false) async throws(PlaybackError) {
         let effects = lifecycle.handle(input, now: now, keepReadySeconds: preferences.keepReadySeconds)
         do throws(PlaybackError) {
-            try await execute(effects, givingWayToPause: input == .play || input == .rejoin, rejoins: input == .rejoin)
+            let start: SessionStart = switch input {
+            case .rejoin: .rejoin
+            case .play where requestedPlay && preferences.playsWithOtherApps: .exclusiveFirst
+            default: .automatic
+            }
+            try await execute(effects, givingWayToPause: input == .play || input == .rejoin, start: start)
         } catch {
             switch input {
             case .play, .system(.interruptionEnded):
@@ -54,21 +59,21 @@ extension PlaybackCoordinator {
         stayed.setAudible(false, now: now)
     }
 
-    /// `givingWayToPause`: for a play, whose activation can take a while. `rejoins`: the
-    /// session joins the app that interrupted the book (`Rejoin`).
+    /// `givingWayToPause`: for a play, whose activation can take a while.
     private func execute(
-        _ effects: [LifecycleMachine.Effect], givingWayToPause: Bool = false, rejoins: Bool = false
+        _ effects: [LifecycleMachine.Effect], givingWayToPause: Bool = false, start: SessionStart = .automatic
     ) async throws(PlaybackError) {
         for effect in effects {
             switch effect {
             case .activateSession:
-                try await activateSession(rejoins: rejoins)
+                try await activateSession(start: start)
             case .deactivateSession:
                 await deactivateSession()
             case .startRenderer:
                 if givingWayToPause { try giveWayToPause() }
                 do throws(PlaybackError) {
                     try await startRenderer()
+                    if start == .exclusiveFirst { try await mixAfterRequestedStart() }
                 } catch {
                     // A session that activated but never rendered should not be kept
                     // as a working mixed session for the next Control Center Play.

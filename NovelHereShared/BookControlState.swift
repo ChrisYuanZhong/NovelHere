@@ -19,6 +19,10 @@ struct BookControlState {
     func publish(_ playing: Bool) throws {
         guard let file else { throw CocoaError(.fileNoSuchFile) }
         try Data([playing ? 1 : 0]).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        Self.reload()
+    }
+
+    static func reload() {
         ControlCenter.shared.reloadControls(ofKind: Self.kind)
     }
     #endif
