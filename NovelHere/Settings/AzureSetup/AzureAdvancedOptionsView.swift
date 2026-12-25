@@ -159,7 +159,7 @@ struct AzureAdvancedOptionsView: View {
                 selection: Binding(get: { values.speakingLanguage }, set: { apply(.speakingLanguage($0)) })
             ) {
                 Text("Automatic").tag(String?.none)
-                ForEach(voice.speakingLanguages, id: \.self) { language in
+                ForEach(AppLanguageOrder(appLanguage: AzureSetupText.voiceLocale).sorted(voice.speakingLanguages), id: \.self) { language in
                     Text(verbatim: AzureSetupText.languageName(language)).tag(Optional(language))
                 }
             }

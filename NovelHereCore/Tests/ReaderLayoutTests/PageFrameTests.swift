@@ -269,8 +269,9 @@ import Testing
         let frame = PageFrame(text: text, page: Page(range: ranges[cut].lowerBound..<text.length), spec: Fixture.phone)
         #expect(frame.lines.map(\.range) == Array(ranges[cut...]))
         #expect(frame.origins.map(\.x) == origins[cut...].map(\.x))
-        #expect(PageFrameTests.sameWidths(
-            frame.lines.map(\.rect.width), lines[cut...].map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) }))
+        // Compare fitted widths: English lines after the Hebrew may stay at natural spacing.
+        let full = PageFrame(text: text, page: Page(range: 0..<text.length), spec: Fixture.phone)
+        #expect(PageFrameTests.sameWidths(frame.lines.map(\.rect.width), full.lines[cut...].map(\.rect.width)))
         // The directions of the line's runs, one for each stretch of them that goes one way
         // (a justified line's spaces are runs of their own).
         let directions = { (line: CTLine) in

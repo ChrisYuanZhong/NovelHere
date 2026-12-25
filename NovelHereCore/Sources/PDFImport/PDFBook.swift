@@ -224,7 +224,8 @@ public final class PDFBook: BookSource {
             case .notRun: break
             }
             do {
-                let pages = try readPages()
+                var pages = try readPages()
+                if ocr != nil { try PDFOCRReader.normalizeBody(in: &pages) }
                 let analyzed = try PDFAnalysis.analyze(pages: pages, outline: outline)
                 try Task.checkCancellation()
                 state = .done(analyzed)

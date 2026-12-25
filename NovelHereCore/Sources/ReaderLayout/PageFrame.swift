@@ -99,7 +99,8 @@ public final class PageFrame {
         }
         let frameLines = CTFrameGetLines(frame) as? [CTLine] ?? []
         let fitted = LineJustification.fit(
-            frameLines, of: string, typesetter: CTFramesetterGetTypesetter(framesetter), em: CTFontGetSize(text.style.body))
+            frameLines, of: string, typesetter: CTFramesetterGetTypesetter(framesetter), em: CTFontGetSize(text.style.body),
+            language: text.language)
         let ctLines = fitted.map(\.line)
         var origins = [CGPoint](repeating: .zero, count: ctLines.count)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)

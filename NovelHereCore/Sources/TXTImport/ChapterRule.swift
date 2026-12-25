@@ -45,12 +45,13 @@ public struct ChapterRule: Codable, Sendable, Hashable, Identifiable {
 
 extension ChapterRule {
     // Arabic (ASCII or full-width) or Chinese numerals, simplified and traditional.
-    private static let number = "[0-9０-９零〇一二两兩三四五六七八九十廿卅百千万萬]{1,9}"
-    // "第 5 章": some sources put spaces around the number.
-    private static let ordinal = "第 ?\(number) ?"
+    private static let digit = "[0-9０-９零〇一二两兩三四五六七八九十廿卅百千万萬壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]"
+    private static let number = "\(digit){1,9}"
+    // Printed headings may space out each numeral, e.g. 第 一 百 零 二 回.
+    private static let ordinal = "第 ?\(digit)(?: ?\(digit)){0,8} ?"
     // Everyday words that begin like a heading are not one: 第一集团军, 第一节课, 第三回合,
     // 第二话不说, 第十章回小说.
-    private static let chapterUnit = "[章回节節集话話篇](?!团军|课|合|不说|回小说)"
+    private static let chapterUnit = "[章回节節集话話篇](?!团军|團軍|课|課|合|不说|不說|回小说|回小說)"
     // "【第一章】开始", "《第5章》".
     private static let open = "[【《\\[（(]?"
     private static let close = "[】》\\]）)]?"

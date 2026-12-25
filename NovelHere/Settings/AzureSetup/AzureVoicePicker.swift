@@ -150,7 +150,7 @@ enum AzureVoiceScope: CaseIterable, Hashable {
 }
 
 /// The picker's sections: the voices that match the search and the scope, grouped by
-/// locale. The app language and region come first, then the rest by name.
+/// locale. The app language and region come first, then English, then the rest by name.
 /// In a section the voices go by name, Fixed Speed voices last.
 ///
 /// Prepared once per catalog: the grouping, both sorts, each voice's name and its search
@@ -180,10 +180,9 @@ struct AzureVoiceSections {
     private let prepared: [PreparedSection]
 
     init(voices: [AzureVoiceInfo], appLanguage: String) {
-        let preference = AzureVoicePreference(appLocale: appLanguage)
         var byLocale: [String: [AzureVoiceInfo]] = [:]
         for voice in voices { byLocale[voice.locale, default: []].append(voice) }
-        prepared = byLocale.map { locale, voices in
+        let sections = byLocale.map { locale, voices in
             let names = voices.map { AzureSetupText.voiceName($0, appLanguage: appLanguage) }
             let sorted = zip(voices, names).sorted { lhs, rhs in
                 if lhs.0.isFixedSpeed != rhs.0.isFixedSpeed { return !lhs.0.isFixedSpeed }
@@ -197,12 +196,7 @@ struct AzureVoiceSections {
             }
             return PreparedSection(locale: locale, title: Self.title(of: locale, voices: sorted), entries: entries)
         }
-        .map { section in (section, preference.rank(section.locale)) }
-        .sorted { lhs, rhs in
-            if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
-            return lhs.0.title.localizedStandardCompare(rhs.0.title) == .orderedAscending
-        }
-        .map(\.0)
+        prepared = AppLanguageOrder(appLanguage: appLanguage).sorted(sections, language: \.locale, title: \.title)
     }
 
     /// The sections of the voices that match `query` and `scope`, in the prepared order.

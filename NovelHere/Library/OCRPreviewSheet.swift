@@ -21,6 +21,8 @@ struct OCRPreviewSheet: View {
     let cancel: () -> Void
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.locale) private var locale
+    @State private var languages: [String] = []
     @State private var language: String?
     @State private var requestedPage: Int?
     @State private var retryCount = 0
@@ -58,11 +60,17 @@ struct OCRPreviewSheet: View {
                 Section {
                     Picker("Recognition Language", selection: $language) {
                         Text("Automatic").tag(String?.none)
-                        Text("English").tag(String?.some("en-US"))
-                        Text("Simplified Chinese").tag(String?.some("zh-Hans"))
-                        Text("Traditional Chinese").tag(String?.some("zh-Hant"))
+                        ForEach(languages, id: \.self) { tag in
+                            Text(verbatim: locale.localizedString(forIdentifier: tag) ?? tag)
+                                .tag(Optional(tag))
+                        }
                     }
+                    .pickerStyle(.navigationLink)
                     .disabled(didConfirm)
+                    .task {
+                        let supported = await Self.recognitionLanguages()
+                        languages = AppLanguageOrder().sorted(supported)
+                    }
                 }
 
                 if let preview {
@@ -122,6 +130,11 @@ struct OCRPreviewSheet: View {
         .task(id: request) {
             await refresh(request)
         }
+    }
+
+    @concurrent
+    private static func recognitionLanguages() async -> [String] {
+        (try? PDFOCRSettings.supportedLanguages()) ?? []
     }
 
     private func pageControls(_ preview: OCRPreviewData) -> some View {

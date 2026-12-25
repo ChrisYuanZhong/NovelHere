@@ -40,6 +40,8 @@ struct HeadingChapters {
         var parts: [(start: Int, length: Int)] = []
     }
 
+    static let standard = HeadingChapters()
+
     private let matchers: [(expression: NSRegularExpression, kind: ChapterRule.Kind)]
 
     init(rules: [ChapterRule] = ChapterRule.defaults) {
@@ -49,10 +51,11 @@ struct HeadingChapters {
         }
     }
 
-    func kind(of paragraph: PDFParagraph) -> ChapterRule.Kind? {
-        guard paragraph.length <= ChapterCut.maxTitleLength else { return nil }
-        let range = NSRange(location: 0, length: paragraph.length)
-        return matchers.first { $0.expression.firstMatch(in: paragraph.text, range: range) != nil }?.kind
+    func kind(of text: String) -> ChapterRule.Kind? {
+        let length = text.utf16.count
+        guard length <= ChapterCut.maxTitleLength else { return nil }
+        let range = NSRange(location: 0, length: length)
+        return matchers.first { $0.expression.firstMatch(in: text, range: range) != nil }?.kind
     }
 
     func spans(of paragraphs: [PDFParagraph]) -> [Span] {
@@ -81,7 +84,7 @@ struct HeadingChapters {
         }
 
         for (index, paragraph) in paragraphs.enumerated() {
-            if let kind = kind(of: paragraph) {
+            if let kind = kind(of: paragraph.text) {
                 // Some books print every heading twice; the repeat stays in the chapter as text.
                 let repeats = stretch.map { $0.paragraphCount == 1 && $0.kind != nil && $0.title == paragraph.text } ?? false
                 if !repeats {

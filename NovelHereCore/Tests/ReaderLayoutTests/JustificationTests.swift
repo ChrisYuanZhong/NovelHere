@@ -5,9 +5,8 @@ import Testing
 @testable import ReaderLayout
 
 /// Justified lines (`LineJustification`): a line's room is shared by its word spaces and the
-/// gaps beside CJK characters, never between the letters of a word, so every line but a
-/// paragraph's last is flush with the column; only a line with nothing to widen, or one
-/// that would scatter, keeps its natural spacing. The paragraphs are the tutorial books'
+/// gaps beside CJK characters, never between the letters of a word. A line too loose
+/// to justify keeps its natural spacing. The paragraphs are the tutorial books'
 /// (decision 123), where bold words and Latin words in Chinese text showed the problem.
 struct JustificationTests {
     static let appearance = ReaderAppearance(indentsFirstLine: false, justifies: true)
@@ -135,30 +134,44 @@ struct JustificationTests {
 
     // MARK: - The tutorial's paragraphs (the Chinese one as worded before decision 125, kept for its Latin words)
 
-    /// "the iPhone Settings app, tap" ended short before the bold "Accessibility", which
-    /// did not fit: CoreText letter-spaced it so far that it was left ragged. It is flush
-    /// now, its room in its four spaces.
-    @Test func anEnglishLineBeforeABoldWordIsFlush() {
+    /// The next bold word would force the preceding four spaces far past 133%.
+    @Test func anEnglishLineBeforeABoldWordKeepsItsNaturalSpacing() throws {
         let (frame, text) = Self.frame(
             "No Action button? Use Back Tap: in the iPhone <b>Settings</b> app, tap <b>Accessibility</b>, then "
                 + "<b>Touch</b>, then <b>Back Tap</b>. Choose <b>Double Tap</b> or <b>Triple Tap</b>, then scroll down "
                 + "to the <b>Shortcuts</b> section and pick yours. Now double-tap or triple-tap the back of your "
                 + "iPhone, whichever you chose. You can also add your shortcut to Control Center.",
             language: "en", appearance: ReaderAppearance(justifies: true))
-        #expect(Self.line(frame, text, endingWith: "app, tap") != nil)
-        Self.expectFlush(frame)
+        let index = try #require(Self.line(frame, text, endingWith: "app, tap"))
+        let line = frame.ctLines[index]
+        let natural = CTTypesetterCreateLine(CTTypesetterCreateWithAttributedString(text.string), CTLineGetStringRange(line))
+        #expect(Self.glyphPositions(line) == Self.glyphPositions(natural))
+        #expect(Self.visibleEnd(of: index, in: frame) < frame.textRect.maxX - 1)
         Self.expectNoLetterSpacing(frame, text)
     }
 
-    /// "aloud, sentence by sentence, and" was letter-spaced.
-    @Test func aLooseEnglishLineIsSpreadAtItsSpacesOnly() {
-        let (frame, text) = Self.frame(
-            "NovelHere reads your own e-books aloud, sentence by sentence, and highlights each sentence as it’s "
-                + "read. It opens DRM-free books in EPUB, TXT, PDF, MOBI, AZW3 and other formats.",
-            language: "en", appearance: ReaderAppearance(justifies: true))
-        #expect(Self.line(frame, text, endingWith: "sentence, and") != nil)
-        Self.expectFlush(frame)
-        Self.expectNoLetterSpacing(frame, text)
+    /// Measure the column from this font so the one space on the first line
+    /// needs exactly 32% or 34% extra. An untagged chapter uses the same limit.
+    @Test(arguments: ["en-US", ""])
+    func wordSpacingUsesTheFontsNaturalSpace(language: String) throws {
+        let (_, text) = Self.frame("Two words followed by more words.", language: language)
+        let typesetter = CTTypesetterCreateWithAttributedString(text.string)
+        let natural = CTTypesetterCreateLine(typesetter, CFRange(location: 0, length: 10))
+        let positions = Self.glyphPositions(natural)
+        let space = try #require(positions[4]) - (try #require(positions[3]))
+        for expansion: CGFloat in [0.32, 0.34] {
+            var spec = Fixture.phone
+            spec.size.width = spec.insets.left + spec.insets.right + LineJustification.visibleWidth(of: natural) + space * expansion
+            let frame = PageFrame(text: text, page: Page(range: 0..<text.length), spec: spec)
+            #expect(frame.lines[0].range == 0..<10)
+            let shown = Self.glyphPositions(frame.ctLines[0])
+            let added = try #require(Self.added(after: 3, shown: shown, natural: positions))
+            #expect(abs(added - (expansion < 0.33 ? space * expansion : 0)) < 0.01)
+            let mark = try #require(frame.highlightRects(for: 0..<9).first)
+            #expect(abs(mark.maxX - Self.visibleEnd(of: 0, in: frame)) < 0.5)
+            #expect(frame.offset(at: CGPoint(x: mark.maxX - 2, y: mark.midY)) == 8)
+            Self.expectNoLetterSpacing(frame, text)
+        }
     }
 
     /// "可以打开“目" ended short: 录”。 could not fit after it, nor ” or 。 begin a line.
@@ -236,9 +249,8 @@ struct JustificationTests {
         #expect(frame.offset(at: CGPoint(x: frame.lines[0].rect.maxX - 2, y: frame.lines[0].rect.midY)) == 1)
     }
 
-    /// Highlights follow the spread line: a sentence's rect ends where its last character's
-    /// glyph does.
-    @Test func aHighlightFollowsTheSpreadGlyphs() {
+    /// A loose line's highlight ends at the last visible glyph.
+    @Test func aHighlightFollowsTheNaturalGlyphs() {
         let (frame, text) = Self.frame(
             "NovelHere reads your own e-books aloud, sentence by sentence, and highlights each sentence as it’s "
                 + "read. It opens DRM-free books in EPUB, TXT, PDF, MOBI, AZW3 and other formats.",
@@ -247,6 +259,7 @@ struct JustificationTests {
             Issue.record("no line ends with sentence, and")
             return
         }
+        Self.expectNoLetterSpacing(frame, text)
         let line = frame.lines[index]
         let rects = frame.highlightRects(for: line.range.lowerBound..<(line.range.upperBound - 1))
         #expect(rects.count == 1)

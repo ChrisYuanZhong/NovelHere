@@ -16,6 +16,19 @@ public struct PDFOCRSettings: Sendable {
     /// Bounds each bitmap to at most 16 MB (RGBA), released after each page.
     public static let maxRenderPixels = 2_048
 
+    /// Ask the same Vision revision and recognition level used by preview and import.
+    public static func supportedLanguages() throws -> [String] {
+        try recognitionRequest().supportedRecognitionLanguages()
+    }
+
+    fileprivate static func recognitionRequest() -> VNRecognizeTextRequest {
+        let request = VNRecognizeTextRequest()
+        request.revision = VNRecognizeTextRequestRevision3
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        return request
+    }
+
     private let textlessPages: IndexSet?
 
     func needsRecognition(_ page: PDFPageText) -> Bool {
@@ -44,6 +57,23 @@ public enum PDFOCRError: Error, Sendable, Equatable {
 }
 
 enum PDFOCRReader {
+    /// Vision boxes measure ink, not font size. A line with descenders can look
+    /// larger than its neighbors. Estimate a single em for layout, retaining all
+    /// coordinates and leaving native PDF text and its formatting untouched.
+    static func normalizeBody(in pages: inout [PDFPageText]) throws {
+        let nativeSize = BodyProfile(pages: pages.filter { !$0.recognized }).size
+        let em = nativeSize > 0 ? nativeSize : BodyProfile(pages: pages).size
+        guard em > 0 else { return }
+        for index in pages.indices where pages[index].recognized {
+            try Task.checkCancellation()
+            for line in pages[index].lines.indices {
+                pages[index].lines[line].size = em
+                let length = pages[index].lines[line].text.utf16.count
+                pages[index].lines[line].spans = [PDFTextSpan(range: 0..<length, style: PDFTextStyle(size: em))]
+            }
+        }
+    }
+
     static func hasUsableText(_ page: PDFPageText) -> Bool {
         page.lines.contains { line in
             let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -72,10 +102,7 @@ enum PDFOCRReader {
                   let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw PDFOCRError.page(index) }
             bitmap = decoded
         } else { bitmap = try Self.bitmap(of: page, index: index) }
-        let request = VNRecognizeTextRequest()
-        request.revision = VNRecognizeTextRequestRevision3
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
+        let request = PDFOCRSettings.recognitionRequest()
         request.automaticallyDetectsLanguage = settings.language == nil
         if let language = settings.language { request.recognitionLanguages = [language] }
         // Continued processing on iOS may have no GPU entitlement. Select the CPU for

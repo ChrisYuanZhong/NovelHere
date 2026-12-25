@@ -26,12 +26,15 @@ import Foundation
 /// more typesetter per page or slice).
 ///
 /// A line with no such gap (one long word, a run of digits) keeps its natural spacing. So
-/// does a line whose gaps would each be wider than `maximumGapStretch` (a word or two before
-/// a long web address): spread that far it reads as scattered words, not a line. Lines with
+/// does an English line that would exceed the word spacing limit,
+/// or a CJK line that would exceed `maximumGapStretch`. Lines with
 /// right-to-left text are CoreText's, as before: left at their natural spacing when
 /// justification spreads them by more than `maximumRightToLeftJustification` em between
 /// glyphs.
 enum LineJustification {
+    /// InDesign's default maximum word spacing is 133% of the standard space.
+    /// https://helpx.adobe.com/indesign/desktop/format-and-style-text/tabs-indents-and-spacing/adjust-text-spacing.html
+    static let maximumWordSpaceExpansion: CGFloat = 0.33
     /// The most room a justified line gives each of its gaps, in em of the body font.
     static let maximumGapStretch: CGFloat = 3
     /// The most space CoreText's justification of a right-to-left line may add between two
@@ -51,8 +54,10 @@ enum LineJustification {
     /// The frame's lines (`frameLines`, of a frame of `string` whose typesetter is
     /// `typesetter`), each as it is shown.
     static func fit(
-        _ frameLines: [CTLine], of string: NSAttributedString, typesetter: CTTypesetter, em: CGFloat
+        _ frameLines: [CTLine], of string: NSAttributedString, typesetter: CTTypesetter, em: CGFloat, language: String?
     ) -> [(line: CTLine, fit: Fit)] {
+        // Untagged books (including OCR) may have no language even for English text.
+        let limitWordSpaces = language.map { Locale.Language(identifier: $0).languageCode == .english } ?? true
         let units = string.string as NSString
         var fitted: [(line: CTLine, fit: Fit)] = []
         var kerned: NSMutableAttributedString?
@@ -71,13 +76,25 @@ enum LineJustification {
                 continue
             }
             let gaps = self.gaps(in: units, range.location..<(range.location + range.length))
-            guard !gaps.isEmpty, spread / CGFloat(gaps.count) <= maximumGapStretch * em else {
+            guard !gaps.isEmpty else {
+                fitted.append((natural, .natural))
+                continue
+            }
+            let share = spread / CGFloat(gaps.count)
+            // For word-only justification measure the space in its own font, including
+            // any changes of face or size. Mixed CJK lines retain their shared gap limit.
+            let wordOnly = limitWordSpaces && gaps.allSatisfy { isWordSpace(firstScalar(of: units, at: $0.lowerBound)) }
+            let tooLoose = wordOnly ? gaps.contains { gap in
+                let width = CTLineGetOffsetForStringIndex(natural, gap.upperBound, nil)
+                    - CTLineGetOffsetForStringIndex(natural, gap.lowerBound, nil)
+                return share > width * maximumWordSpaceExpansion
+            } : share > maximumGapStretch * em
+            if tooLoose {
                 fitted.append((natural, .natural))
                 continue
             }
             let string = kerned ?? NSMutableAttributedString(attributedString: string)
             kerned = string
-            let share = Double(spread) / Double(gaps.count)
             // Gaps side by side (a run of Han characters) take one attribute run, which
             // CoreText sets faster than one per character.
             for run in joined(gaps) { addKern(share, to: string, in: run) }

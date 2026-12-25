@@ -56,6 +56,9 @@ struct AzureSetupPureTests {
         #expect(locales("zh-Hant-HK").first == "zh-HK")
         #expect(locales("zh-Hans-US").first == "zh-CN")
         #expect(locales("fr").first == "fr-FR")
+        #expect(Set(locales("fr").dropFirst().prefix(2)) == ["en-GB", "en-US"])
+        #expect(locales("zh-Hant-HK").prefix(3) == ["zh-HK", "zh-TW", "zh-CN"])
+        #expect(Set(locales("zh-Hans").dropFirst(3).prefix(2)) == ["en-GB", "en-US"])
     }
 
     @Test func fixedSpeedVoicesComeLastInTheirSection() {

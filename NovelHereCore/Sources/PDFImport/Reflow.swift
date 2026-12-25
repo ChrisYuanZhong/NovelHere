@@ -17,6 +17,7 @@ struct PDFParagraph: Sendable, Equatable {
 /// Joins a book's lines into paragraphs (decision 71).
 ///
 /// A new paragraph starts:
+/// - around a recognized text row matching a chapter rule, regardless of its width;
 /// - at a heading (a line markedly larger than the body) and after it; consecutive heading
 ///   lines of one size close together are one heading;
 /// - at and after a centered or right-aligned line;
@@ -87,6 +88,8 @@ struct Reflow {
         var kind: Kind
         var alignment: Alignment
         var em: Double
+        var recognized = false
+        var startsHeading = false
     }
 
     let profile: BodyProfile
@@ -131,7 +134,8 @@ struct Reflow {
 
         func feed(_ placed: Placed, ordinal: Int, indentExempt: Bool) {
             if let current = draft {
-                let forced = breaksBefore.contains(ordinal) || current.isLong
+                let forced = breaksBefore.contains(ordinal) || current.isLong || placed.startsHeading
+                    || (current.startsHeading && !Self.continuesPrintedLine(current.last, with: placed))
                 if forced || breaks(between: current.last, and: placed, indentExempt: indentExempt, list: current.list) {
                     finishReleasingNotes()
                 }
@@ -156,11 +160,14 @@ struct Reflow {
         for (pageIndex, page) in pages.enumerated() {
             try Task.checkCancellation()
             let layout = pageIndex < layouts.count ? layouts[pageIndex] : PageLayout(columns: [], lineGap: 0, pitch: 12)
-            let notesStart = footnotesStart(in: page.lines, layout: layout)
+            let notesStart = page.recognized ? nil : footnotesStart(in: page.lines, layout: layout)
             var dropCapBottom: Double?
             for (index, line) in page.lines.enumerated() {
                 defer { ordinal += 1 }
-                let placed = place(line, page: pageIndex, layout: layout)
+                var placed = place(line, page: pageIndex, layout: layout, recognized: page.recognized)
+                if page.recognized, index == 0 || !Self.sameRow(page.lines[index - 1].box, line.box) {
+                    placed.startsHeading = recognizedHeading(at: index, in: page, layout: layout)
+                }
                 if let notesStart, index >= notesStart {
                     heldNotes.append((placed, ordinal))
                     continue
@@ -209,12 +216,29 @@ struct Reflow {
         return (1...3).contains(line.text.prefix { $0.isASCII && $0.isNumber }.count)
     }
 
-    func place(_ line: PDFTextLine, page: Int, layout: PageLayout) -> Placed {
+    /// Vision can split a heading into several observations. Match the full printed
+    /// row before paragraph wrapping can absorb it into the surrounding prose.
+    private func recognizedHeading(at index: Int, in page: PDFPageText, layout: PageLayout) -> Bool {
+        let lines = page.lines
+        var end = index + 1
+        while end < lines.count, Self.sameRow(lines[end - 1].box, lines[end].box) { end += 1 }
+        if end == index + 1 {
+            return HeadingChapters.standard.kind(of: TextNormalizer.normalize(lines[index].text)) != nil
+        }
+        var row = Draft(first: place(lines[index], page: page.index, layout: layout, recognized: true), ordinal: index)
+        for line in lines[(index + 1)..<end] {
+            row.join(place(line, page: page.index, layout: layout, recognized: true), dehyphenator: dehyphenator)
+        }
+        guard let paragraph = row.paragraph(profile: profile)?.paragraph else { return false }
+        return HeadingChapters.standard.kind(of: paragraph.text) != nil
+    }
+
+    func place(_ line: PDFTextLine, page: Int, layout: PageLayout, recognized: Bool = false) -> Placed {
         let em = line.size > 0 ? line.size : (profile.size > 0 ? profile.size : 10)
         let column = layout.column(of: line.box, em: em)
         return Placed(
-            line: line, page: page, column: column, layout: layout, kind: kind(of: line),
-            alignment: alignment(of: line.box, in: column, em: em), em: em)
+            line: line, page: page, column: column, layout: layout, kind: recognized ? .body : kind(of: line),
+            alignment: alignment(of: line.box, in: column, em: em), em: em, recognized: recognized)
     }
 
     func kind(of line: PDFTextLine) -> Kind {
@@ -322,10 +346,12 @@ struct Reflow {
     /// The same printed line, cut in two by a wide space (PDFKit hands such a line over in
     /// pieces).
     static func continuesPrintedLine(_ previous: Placed, with next: Placed) -> Bool {
-        let a = previous.line.box
-        let b = next.line.box
+        previous.page == next.page && sameRow(previous.line.box, next.line.box)
+    }
+
+    static func sameRow(_ a: PDFBox, _ b: PDFBox) -> Bool {
         let overlap = min(a.maxY, b.maxY) - max(a.minY, b.minY)
-        return previous.page == next.page && overlap >= min(a.height, b.height) * 0.5 && b.minX >= a.maxX - 1
+        return overlap >= min(a.height, b.height) * 0.5 && b.minX >= a.maxX - 1
     }
 
     /// The line ends further from the right edge than the next line's first word needed:
@@ -356,6 +382,7 @@ private struct Draft {
     private var spans: [(range: Range<Int>, style: PDFTextStyle, isDropCap: Bool)] = []
     private(set) var last: Reflow.Placed
     let firstOrdinal: Int
+    let startsHeading: Bool
     private let kind: Reflow.Kind
     private var alignment: Reflow.Alignment
     private(set) var targets: [(ordinal: Int, offset: Int)] = []
@@ -374,6 +401,7 @@ private struct Draft {
     init(first: Reflow.Placed, ordinal: Int) {
         last = first
         firstOrdinal = ordinal
+        startsHeading = first.startsHeading
         kind = first.kind
         alignment = first.alignment
         firstLeft = first.line.box.minX
@@ -445,11 +473,18 @@ private struct Draft {
 
     private mutating func append(_ placed: Reflow.Placed) {
         lastLineStart = length
-        let isCap = placed.kind == .dropCap || placed.line.dropCap != nil
-        for (index, span) in placed.line.spans.enumerated() {
-            spans.append((
-                range: length + span.range.lowerBound..<length + span.range.upperBound, style: span.style,
-                isDropCap: isCap && index == 0))
+        if placed.recognized {
+            // Use OCR geometry for wrapping only. Preserve real inline styles from
+            // any native text on the other side of a page break.
+            alignment = .none
+            isSetOff = false
+        } else {
+            let isCap = placed.kind == .dropCap || placed.line.dropCap != nil
+            for (index, span) in placed.line.spans.enumerated() {
+                spans.append((
+                    range: length + span.range.lowerBound..<length + span.range.upperBound, style: span.style,
+                    isDropCap: isCap && index == 0))
+            }
         }
         text.append(placed.line.text)
         length += placed.line.text.utf16.count

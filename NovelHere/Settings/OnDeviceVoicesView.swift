@@ -176,29 +176,9 @@ struct OnDeviceVoicesView: View {
 
     private func reload() async {
         let fetched = await model.services.onDeviceVoices()
-        groups = Self.ordered(fetched).map { NamedGroup(name: Self.name(ofLanguage: $0.language), group: $0) }
-    }
-
-    /// Chinese first (NovelHere is made for Chinese books): Mandarin in the facade's order,
-    /// then Cantonese (PLAN 6.8: 中文（中国大陆）, 中文（台湾）, 粤语（香港）); then every other
-    /// language by its name.
-    private static func ordered(_ groups: [LocalVoiceGroup]) -> [LocalVoiceGroup] {
-        let mandarin = groups.filter { isChinese($0.language) && !isCantonese($0.language) }
-        let cantonese = groups.filter { isCantonese($0.language) }
-        let others = groups.filter { !isChinese($0.language) && !isCantonese($0.language) }.sorted {
-            name(ofLanguage: $0.language).localizedStandardCompare(name(ofLanguage: $1.language)) == .orderedAscending
-        }
-        return mandarin + cantonese + others
-    }
-
-    private static func isChinese(_ language: String) -> Bool {
-        Locale.Language(identifier: language).languageCode == .chinese
-    }
-
-    /// iOS files Cantonese voices under zh-HK, or under yue (yue-HK, yue-Hant-HK).
-    private static func isCantonese(_ language: String) -> Bool {
-        let tag = Locale.Language(identifier: language)
-        return tag.languageCode?.identifier == "yue" || (tag.languageCode == .chinese && tag.region?.identifier == "HK")
+        let named = fetched.map { NamedGroup(name: Self.name(ofLanguage: $0.language), group: $0) }
+        groups = AppLanguageOrder(appLanguage: AzureSetupText.voiceLocale)
+            .sorted(named, language: \.group.language, title: \.name)
     }
 
     /// The language as the app's language names it; Cantonese as Cantonese, as Settings
