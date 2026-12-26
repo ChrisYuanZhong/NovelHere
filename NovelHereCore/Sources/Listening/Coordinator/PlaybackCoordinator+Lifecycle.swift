@@ -9,13 +9,15 @@ extension PlaybackCoordinator {
     /// renderer) after `play` or an interruption's end is fed back as `playFailed`, so the
     /// machine returns to paused (after an interruption: paused and ready), and reported.
     func perform(_ input: LifecycleMachine.Input, requestedPlay: Bool = false) async throws(PlaybackError) {
-        let effects = lifecycle.handle(input, now: now, keepReadySeconds: preferences.keepReadySeconds)
+        // Resolve the start before the lifecycle changes the paused phase to playing.
+        let time = now
+        let start: SessionStart = switch input {
+        case .rejoin: .rejoin
+        case .play where requestedPlay: requestedSessionStart(at: time)
+        default: .automatic
+        }
+        let effects = lifecycle.handle(input, now: time, keepReadySeconds: preferences.keepReadySeconds)
         do throws(PlaybackError) {
-            let start: SessionStart = switch input {
-            case .rejoin: .rejoin
-            case .play where requestedPlay && preferences.playsWithOtherApps: .exclusiveFirst
-            default: .automatic
-            }
             try await execute(effects, givingWayToPause: input == .play || input == .rejoin, start: start)
         } catch {
             switch input {

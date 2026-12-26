@@ -222,7 +222,7 @@ import TTSPlanning
 
         let window = try #require(harness.coordinator.keepReadyDeadline)
         await harness.advance(to: window)
-        #expect(harness.coordinator.lifecycle.phase == .pausedCold)
+        #expect(harness.coordinator.lifecycle.phase.isPausedCold)
         _ = try await harness.coordinator.play()
         await harness.settle()
         #expect(harness.queue.first?.cloudRun?.plan.firstEntry == 1)

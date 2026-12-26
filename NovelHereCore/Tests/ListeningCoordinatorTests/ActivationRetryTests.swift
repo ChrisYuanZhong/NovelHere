@@ -110,7 +110,7 @@ import TTSPlanning
         // The window ends as after a pause.
         await harness.advance(to: 120)
         #expect(harness.tasks.held.isEmpty)
-        #expect(harness.coordinator.lifecycle.phase == .pausedCold)
+        #expect(harness.coordinator.lifecycle.phase.isPausedCold)
     }
 
     @Test func aPauseDuringTheRetriesEndsThem() async throws {
@@ -580,13 +580,13 @@ import TTSPlanning
         await harness.coordinator.handle(.enteredBackground)
         await harness.coordinator.pause()
         await harness.advance(to: 121)
-        #expect(harness.coordinator.lifecycle.phase == .pausedCold)
+        #expect(harness.coordinator.lifecycle.phase.isPausedCold)
         #expect(harness.tasks.held.isEmpty)
         harness.session.fail(with: Self.refused)
         await harness.coordinator.handle(.remoteCommand(.play))
         await harness.settle()
         #expect(harness.coordinator.activationRetry != nil)
-        #expect(harness.coordinator.lifecycle.phase == .pausedCold)
+        #expect(harness.coordinator.lifecycle.phase.isPausedCold)
         return harness
     }
 
@@ -653,7 +653,7 @@ import TTSPlanning
         let play = await refusedPlay(harness)
         #expect(harness.tasks.held.count == 2)
         await harness.advance(to: 120)
-        #expect(harness.coordinator.lifecycle.phase == .pausedCold)
+        #expect(harness.coordinator.lifecycle.phase.isPausedCold)
         #expect(harness.coordinator.activationRetry?.deadline == 120.7)
         #expect(harness.tasks.held.count == 1)
         harness.session.fail(with: nil)

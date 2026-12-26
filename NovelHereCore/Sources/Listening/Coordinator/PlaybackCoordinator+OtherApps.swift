@@ -9,7 +9,7 @@ import ListeningContracts
 /// primary audio (music, a video), or the book joins the app that interrupted it. Audio
 /// that mixes by itself (a game's ambient sound, a navigation prompt) is no reason.
 ///
-/// Explicit Play takes priority, then rechecks the other audio once the engine runs.
+/// After a long pause, explicit Play takes priority and rechecks audio once the engine runs.
 /// In the background the book does not take the output back by itself: the app in front may
 /// be silent only for now (a paused game), and a session that does not mix would stop it.
 struct SessionSharing: Equatable {
@@ -77,6 +77,22 @@ extension PlaybackCoordinator {
     // MARK: - Activating
 
     enum SessionStart { case automatic, rejoin, exclusiveFirst }
+
+    // A long background pause can prevent a mixed engine from restarting.
+    // Compare once at activation. No timer or audio change while paused.
+    static let shortPauseSeconds: TimeInterval = 4
+
+    func requestedSessionStart(at time: TimeInterval) -> SessionStart {
+        guard preferences.playsWithOtherApps else { return .automatic }
+        let pausedAt: TimeInterval?
+        switch lifecycle.phase {
+        case .pausedReady(let since), .pausedCold(let since): pausedAt = since
+        case .interrupted: pausedAt = interruptedSince
+        case .idle, .stopped, .playing: pausedAt = nil
+        }
+        guard let pausedAt, time - pausedAt > Self.shortPauseSeconds else { return .automatic }
+        return .exclusiveFirst
+    }
 
     func activateSession(start: SessionStart = .automatic) async throws(PlaybackError) {
         let mixes = switch start {

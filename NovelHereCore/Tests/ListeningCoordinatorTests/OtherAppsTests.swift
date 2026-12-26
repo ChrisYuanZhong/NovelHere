@@ -107,23 +107,33 @@ import Testing
         #expect(!harness.coordinator.isMixing)
     }
 
-    @Test(arguments: [OtherAudio.primary, .mixable])
-    func aPlayStartsExclusivelyThenJoinsAudioThatContinues(other: OtherAudio) async throws {
+    @Test func aFreshStartJoinsExistingMusic() async throws {
         let harness = Harness(preferences: Self.on)
-        harness.session.setOtherAudio(other)
+        harness.session.setOtherAudio(.primary)
         await harness.store(chapter: 0, [0..<3, 3..<6])
         await harness.start()
         _ = try await harness.openAndPlay()
-        #expect(harness.session.modes == [false, true])
-        let steps = harness.log.all.filter { $0.hasPrefix("session.activate") || $0 == "renderer.play" }
+        #expect(harness.session.modes == [true])
+        #expect(harness.coordinator.snapshot.state != .paused)
+    }
+
+    @Test(arguments: [OtherAudio.primary, .mixable])
+    func longPlayStartsExclusivelyThenJoinsAudioThatContinues(other: OtherAudio) async throws {
+        let harness = try await playing()
+        await harness.coordinator.pause()
+        await harness.advance(by: 8)
+        harness.session.setOtherAudio(other)
+        let initial = harness.log.all.count
+        _ = try await harness.coordinator.play()
+        let steps = harness.log.all.dropFirst(initial).filter { $0.hasPrefix("session.activate") || $0 == "renderer.play" }
         #expect(steps == ["session.activate", "renderer.play", "session.activate(mixing)"])
         #expect(entries(harness, .sessionActivated).last?.mixes == true)
-        #expect(harness.coordinator.snapshot.state != .paused)
     }
 
     @Test func musicPausedByExclusiveActivationLeavesTheBookExclusive() async throws {
         let harness = try await playing()
         await harness.coordinator.pause()
+        await harness.advance(by: 8)
         harness.session.setOtherAudio(.primary)
         harness.session.hold()
         let play = Task { @MainActor in try await harness.coordinator.play() }
@@ -138,6 +148,7 @@ import Testing
     @Test func aRefusedMixDoesNotCancelSuccessfulPlayback() async throws {
         let harness = try await playing()
         await harness.coordinator.pause()
+        await harness.advance(by: 8)
         harness.session.setOtherAudio(.primary)
         harness.session.refuse(mixing: true, with: .activationFailed(code: 561_015_905))
         try await harness.coordinator.togglePlayPause()
@@ -147,13 +158,40 @@ import Testing
         #expect(await harness.renderer.isEngineRunning)
     }
 
-    @Test func aLongControlPauseStartsExclusiveThenMixes() async throws {
+    @Test(arguments: [0.5, 3.99, 4.0, 4.01, 8.0, 25.0], [false, true])
+    func onlyLongPausesTakePriority(seconds: Double, toggle: Bool) async throws {
         let harness = try await beside()
-        try await harness.coordinator.togglePlayPause()
-        await harness.advance(by: 8)
-        try await harness.coordinator.togglePlayPause()
-        #expect(harness.session.modes == [false, true, false, true])
+        await harness.coordinator.pause()
+        await harness.advance(by: seconds)
+        #expect(harness.session.modes == [false, true])
+        if toggle { try await harness.coordinator.togglePlayPause() }
+        else { _ = try await harness.coordinator.play() }
+        let expected = seconds > 4 ? [false, true, false, true] : [false, true, true]
+        #expect(harness.session.modes == expected)
+        // A cold resume queues fresh audio and plays when the renderer starts it.
+        try #require(!harness.queue.isEmpty)
+        await harness.play(item: 0)
         #expect(harness.coordinator.snapshot.state == .playing)
+    }
+
+    @Test func releasingBuffersEarlyDoesNotTurnAShortPauseIntoALongOne() async throws {
+        let harness = try await beside()
+        await harness.coordinator.pause()
+        harness.tasks.expireLast()
+        await harness.waitUntil { harness.coordinator.lifecycle.phase.isPausedCold }
+        await harness.advance(by: 2)
+        try await harness.coordinator.togglePlayPause()
+        #expect(harness.session.modes == [false, true, true])
+    }
+
+    @Test(arguments: [2.0, 8.0])
+    func disabledMixingAlwaysResumesExclusively(seconds: Double) async throws {
+        let harness = try await playing(ListeningPreferences())
+        await harness.coordinator.pause()
+        harness.session.setOtherAudio(.primary)
+        await harness.advance(by: seconds)
+        try await harness.coordinator.togglePlayPause()
+        #expect(harness.session.modes == [false, false])
     }
 
     @Test func offAPlayStopsTheMusic() async throws {
@@ -263,12 +301,13 @@ import Testing
         _ = try await harness.coordinator.play()
         #expect(harness.renderer.calls.contains(.play))
         #expect(await harness.renderer.isEngineRunning)
-        #expect(harness.session.modes == [false, true, false, true])
+        #expect(harness.session.modes == [false, true, true])
     }
 
     @Test func aMixedEngineFailureReleasesTheSessionBeforeTheNextControlPlay() async throws {
         let harness = try await beside()
         try await harness.coordinator.togglePlayPause()
+        await harness.advance(by: 8)
         harness.session.refuse(
             mixing: false, with: .activationFailed(code: PlaybackCoordinator.cannotInterruptOthersCode))
         harness.renderer.failPlay(with: .engineStartFailed(code: 2_003_329_396))
@@ -596,6 +635,7 @@ import Testing
         await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
         #expect(harness.session.modes == [false, true])
         await harness.coordinator.pause()
+        await harness.advance(by: 8)
         _ = try await harness.coordinator.play()
         #expect(harness.session.modes == [false, true, false])
     }

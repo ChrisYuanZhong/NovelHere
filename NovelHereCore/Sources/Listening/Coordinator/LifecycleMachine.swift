@@ -34,7 +34,7 @@ struct LifecycleMachine: Sendable, Equatable {
         /// Paused, within the grace window: background task held, decoded audio kept.
         case pausedReady(since: TimeInterval)
         /// Paused past the grace window: everything needed to resume is on disk.
-        case pausedCold
+        case pausedCold(since: TimeInterval)
         /// Interrupted by the system while playing; `userPaused`: a pause command came
         /// during the interruption, so its end does not resume.
         case interrupted(userPaused: Bool)
@@ -128,13 +128,13 @@ struct LifecycleMachine: Sendable, Equatable {
         case .system(let event):
             return handle(event, now: now, keepReadySeconds: keepReadySeconds)
         case .graceWindowElapsed:
-            guard phase.isPausedReady else { return [] }
-            phase = .pausedCold
+            guard case .pausedReady(let since) = phase else { return [] }
+            phase = .pausedCold(since: since)
             return [.releaseDecodedAudio, .endBackgroundTask]
         case .backgroundTaskExpired:
             // The task is ended first, at once; past the window there is nothing to keep.
-            guard phase.isPausedReady else { return [.endBackgroundTask] }
-            phase = .pausedCold
+            guard case .pausedReady(let since) = phase else { return [.endBackgroundTask] }
+            phase = .pausedCold(since: since)
             return [.endBackgroundTask, .cancelGraceWindow, .releaseDecodedAudio]
         case .playFailed:
             guard phase == .playing else { return [] }
@@ -148,7 +148,7 @@ struct LifecycleMachine: Sendable, Equatable {
                 phase = .pausedReady(since: now)
                 return [.publishNowPlaying, .beginBackgroundTask, .armGraceWindow(seconds: max(keepReadySeconds, 0))]
             case .none:
-                phase = .pausedCold
+                phase = .pausedCold(since: now)
             case .some(let before):
                 phase = before
             }

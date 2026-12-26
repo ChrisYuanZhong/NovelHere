@@ -12,6 +12,13 @@ import TTSPlanning
 // calls of the renderer, the session, Now Playing and the background tasks also go to one
 // shared log, so a test can check the order across them.
 
+extension LifecycleMachine.Phase {
+    var isPausedCold: Bool {
+        if case .pausedCold = self { return true }
+        return false
+    }
+}
+
 final class CallLog: Sendable {
     private let entries = Mutex<[String]>([])
 

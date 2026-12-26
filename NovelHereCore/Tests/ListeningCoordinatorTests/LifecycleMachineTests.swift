@@ -77,7 +77,7 @@ import Testing
         var machine = Self.playing()
         _ = machine.handle(.pause, now: 5, keepReadySeconds: 20)
         #expect(machine.handle(.graceWindowElapsed, now: 25, keepReadySeconds: 20) == [.releaseDecodedAudio, .endBackgroundTask])
-        #expect(machine.phase == .pausedCold)
+        #expect(machine.phase.isPausedCold)
         #expect(machine.handle(.graceWindowElapsed, now: 30, keepReadySeconds: 20).isEmpty)
     }
 
@@ -127,7 +127,7 @@ import Testing
         #expect(machine.handle(.graceWindowElapsed, now: 26.2, keepReadySeconds: 20) == [
             .releaseDecodedAudio, .endBackgroundTask,
         ])
-        #expect(machine.phase == .pausedCold)
+        #expect(machine.phase.isPausedCold)
     }
 
     /// The system interrupts again while a refused resume is retried: an interruption of
@@ -273,7 +273,7 @@ import Testing
         let effects = machine.handle(.backgroundTaskExpired, now: 15, keepReadySeconds: 20)
         #expect(effects.first == .endBackgroundTask)
         #expect(effects.contains(.releaseDecodedAudio))
-        #expect(machine.phase == .pausedCold)
+        #expect(machine.phase.isPausedCold)
     }
 
     @Test func everyBackgroundTaskBegunIsEnded() {

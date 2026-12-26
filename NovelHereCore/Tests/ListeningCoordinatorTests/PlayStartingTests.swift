@@ -205,7 +205,7 @@ import Testing
         #expect(harness.session.deactivations == 2)
         // Past the window, the session is still the paused book's.
         await harness.advance(by: 30)
-        #expect(harness.coordinator.lifecycle.phase == .pausedCold)
+        #expect(harness.coordinator.lifecycle.phase.isPausedCold)
         await harness.coordinator.releaseSessionAfterSample()
         #expect(harness.session.deactivations == 2)
     }
