@@ -46,7 +46,6 @@ extension PlaybackCoordinator {
             interruptedSince = nil
             let play = interruptedPlay
             interruptedPlay = nil
-            if recommended { claimAudioSoon(interruptionEnded: true) }
             let resumes = shouldResume && lifecycle.phase == .interrupted(userPaused: false)
             do throws(PlaybackError) {
                 try await perform(.system(.interruptionEnded(shouldResume: shouldResume)))
@@ -68,6 +67,9 @@ extension PlaybackCoordinator {
                     if let play { reportFailedPlay(play.request, error: error) }
                 }
             }
+            // A refused rejoin leaves us interrupted until the system resume above.
+            // Schedule the ownership check only once playback has had a chance to restart.
+            if recommended { claimAudioSoon(interruptionEnded: true) }
         case .routeChanged(let change):
             let route = await dependencies.session.route()
             if lifecycle.phase == .playing { wasPlayingOnSpeaker = route.ports == [.speaker] }

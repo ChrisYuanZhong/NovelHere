@@ -56,6 +56,8 @@ public enum OtherAudio: Int, Sendable, Equatable {
 /// - Neither traps; `activate` throws instead.
 public protocol AudioSessionControlling: Sendable {
     func activate(mixesWithOthers: Bool, diagnostics: any DiagnosticsSink) async throws(AudioSessionError)
+    /// Undo a refused automatic mix without activating the interrupted session.
+    func restoreExclusiveConfiguration(diagnostics: any DiagnosticsSink) async
     func deactivate(diagnostics: any DiagnosticsSink) async
     /// The current output route.
     func route() async -> AudioRoute

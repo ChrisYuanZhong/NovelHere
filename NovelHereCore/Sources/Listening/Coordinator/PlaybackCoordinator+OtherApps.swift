@@ -75,6 +75,11 @@ extension PlaybackCoordinator {
         do throws(PlaybackError) {
             try await activateSession(mixing: mixes)
         } catch {
+            // iOS can accept the category change but deny activation during an alarm.
+            // Restore the interrupted book's configuration without starting playback.
+            if start == .rejoin, !isMixing {
+                await dependencies.session.restoreExclusiveConfiguration(diagnostics: dependencies.diagnostics)
+            }
             // The other app was not heard, but its session is there: beside it.
             guard !mixes, preferences.playsWithOtherApps,
                   error == .sessionActivationFailed(code: Self.cannotInterruptOthersCode)

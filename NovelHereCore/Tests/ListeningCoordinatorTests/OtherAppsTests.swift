@@ -507,6 +507,20 @@ import Testing
         #expect(!harness.coordinator.isMixing)
     }
 
+    @Test func refusedAutomaticMixRestoresExclusiveConfigurationWithoutActivating() async throws {
+        let harness = try await playing()
+        await harness.coordinator.handle(.enteredBackground)
+        harness.log.clear()
+        harness.session.refuse(mixing: true, with: .activationFailed(code: PlaybackCoordinator.cannotInterruptOthersCode))
+        await harness.coordinator.handle(.interruptionBegan())
+        #expect(harness.log.all.filter { $0.hasPrefix("session.") } == ["session.activate(mixing)", "session.restoreExclusive"])
+        #expect(harness.coordinator.lifecycle.phase == .interrupted(userPaused: false))
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        #expect(harness.session.modes == [true, false])
+        #expect(!harness.coordinator.isMixing)
+        #expect(harness.coordinator.snapshot.state == .playing)
+    }
+
     @Test func callInterruptingMixedPlaybackWaitsForSystemResume() async throws {
         let harness = try await beside()
         harness.session.setSpeechDeferred(true)
@@ -586,6 +600,30 @@ import Testing
         await harness.advance(by: 8)
         _ = try await harness.coordinator.play()
         #expect(harness.session.modes == [false, true, false])
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func systemResumeAfterRefusedRejoinRechecksOwnership(alreadyMixed: Bool, otherResumed: Bool) async throws {
+        let harness = try await playing()
+        await harness.coordinator.handle(.enteredBackground)
+        if alreadyMixed { await harness.coordinator.handle(.interruptionBegan()) }
+        let refusal = AudioSessionError.activationFailed(code: PlaybackCoordinator.cannotInterruptOthersCode)
+        harness.session.refuse(mixing: true, with: refusal)
+        await harness.coordinator.handle(.interruptionBegan())
+        #expect(harness.coordinator.lifecycle.phase == .interrupted(userPaused: false))
+        #expect(harness.log.all.contains("session.restoreExclusive") == !alreadyMixed)
+        harness.session.refuse(mixing: true, with: nil)
+        // The timer can also block the first exclusive activation after dismissal.
+        if !alreadyMixed { harness.session.refuse(mixing: false, with: refusal) }
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(harness.coordinator.isMixing)
+        harness.session.refuse(mixing: false, with: nil)
+        if otherResumed { harness.session.setOtherAudio(.primary) }
+        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
+        #expect(harness.coordinator.isMixing == otherResumed)
+        #expect(harness.coordinator.claimDeadline == nil)
+        #expect(harness.coordinator.snapshot.state == .playing)
     }
 
     /// The system says that the other app is done with the output: then in the background too.

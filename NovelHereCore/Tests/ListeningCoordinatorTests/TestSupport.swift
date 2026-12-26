@@ -392,6 +392,8 @@ final class RecordingSession: AudioSessionControlling {
 
     var heldCount: Int { holding.withLock { $0.held.count } }
 
+    func restoreExclusiveConfiguration(diagnostics: any DiagnosticsSink) async { log.append("session.restoreExclusive") }
+
     func deactivate(diagnostics: any DiagnosticsSink) async {
         log.append("session.deactivate")
         counts.withLock { $0.deactivations += 1 }

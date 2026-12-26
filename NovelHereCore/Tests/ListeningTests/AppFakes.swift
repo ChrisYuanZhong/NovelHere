@@ -17,6 +17,8 @@ final class RecordingSession: AudioSessionControlling {
         counts.withLock { $0.activations += 1 }
     }
 
+    func restoreExclusiveConfiguration(diagnostics: any DiagnosticsSink) async {}
+
     func deactivate(diagnostics: any DiagnosticsSink) async {
         counts.withLock { $0.deactivations += 1 }
     }
@@ -310,6 +312,8 @@ final class GatedSession: AudioSessionControlling {
             try? await Task.sleep(for: .milliseconds(1))
         }
     }
+
+    func restoreExclusiveConfiguration(diagnostics: any DiagnosticsSink) async {}
 
     func deactivate(diagnostics: any DiagnosticsSink) async {}
 

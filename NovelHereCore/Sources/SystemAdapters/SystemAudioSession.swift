@@ -71,6 +71,24 @@ public struct SystemAudioSession: AudioSessionControlling {
         }
     }
 
+    public func restoreExclusiveConfiguration(diagnostics: any DiagnosticsSink) async {
+        let state = await UIApplication.shared.applicationState.rawValue
+        let session = AVAudioSession.sharedInstance()
+        guard session.category == .playback, session.mode == .spokenAudio,
+              session.categoryOptions.contains(.mixWithOthers) else { return }
+        let before = Self.configuration(session)
+        var failure: NSError?
+        do {
+            try session.setCategory(.playback, mode: .spokenAudio, policy: .default, options: [])
+        } catch {
+            failure = error as NSError
+        }
+        var entry = LifecycleDiagnostic(.sessionOperation, code: failure?.code, mixes: false)
+        entry.sessionOperation = .init(stage: .category, before: before, after: Self.configuration(session),
+                                       applicationState: state, error: failure)
+        diagnostics.record(.lifecycle(entry))
+    }
+
     public func deactivate(diagnostics: any DiagnosticsSink) async {
         let state = await UIApplication.shared.applicationState.rawValue
         let session = AVAudioSession.sharedInstance()
