@@ -1,4 +1,5 @@
 import AppIntents
+import CoreModel
 import Listening
 import ListeningContracts
 import ListeningCoordinator
@@ -32,18 +33,26 @@ struct GoToChapterIntent: AudioPlaybackIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
+        let offset = chapter?.offset ?? 0
         let chapter = chapter.map { (bookID: $0.bookID, index: $0.index) }
         let number = number
         // Nil when the move gave way to a later command of the listener's: done, nothing said.
         let found = try await IntentFailure.quietlyIfGaveWay {
             try await provider.perform(.goToChapter) { services throws(IntentFailure) -> ChapterTarget? in
                 // The titles are read only for a number: an entity names its chapter itself.
-                var titles: [String] = []
-                if chapter == nil, number != nil { titles = try await ChapterTarget.titles(ofOpenBookIn: services) }
-                guard let target = try ChapterTarget(
+                var entries: [TOCEntry] = []
+                if chapter == nil, number != nil { entries = try await ChapterTarget.entries(ofOpenBookIn: services) }
+                guard var target = try ChapterTarget(
                     chapter: chapter, number: number, openBookID: services.coordinator.snapshot.book?.bookID,
-                    openBookTitles: titles)
+                    openBookTitles: entries.map(\.title))
                 else { return nil }
+                if chapter == nil {
+                    let entry = entries[target.index]
+                    target.index = entry.chapterIndex
+                    target.offset = entry.utf16Offset
+                } else {
+                    target.offset = offset
+                }
                 try await target.go(services)
                 return target
             }

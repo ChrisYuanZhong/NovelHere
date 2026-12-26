@@ -29,6 +29,11 @@ extension ScrollReaderController {
             )
             return
         }
+        if let navigation = reader.pdfNavigation,
+           let entry = navigation.entry(at: reader.currentStoredPosition) {
+            reader.jump(to: entry.position, isStored: true, mark: nil, keepControls: true)
+            return
+        }
         refreshJoins()
         let start = ScrollChapterStart.chapter(of: chapter, joins: joins, toc: reader.book?.toc ?? [])
         guard let offset = geometry.chapterStartTarget(of: start, in: strip, columns: blockColumns) else {

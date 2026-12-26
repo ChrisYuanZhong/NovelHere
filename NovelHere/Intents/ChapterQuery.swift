@@ -1,3 +1,4 @@
+import CoreModel
 import AppIntents
 import BookLibrary
 import Foundation
@@ -23,7 +24,7 @@ struct ChapterQuery: EntityStringQuery {
             if outlines[place.bookID] == nil {
                 outlines[place.bookID] = try await Self.chapters(of: place.bookID, in: services)
             }
-            if let chapter = outlines[place.bookID]?.first(where: { $0.index == place.index }) {
+            if let chapter = outlines[place.bookID]?.first(where: { $0.index == place.index && $0.offset == place.offset }) {
                 found.append(chapter)
             }
         }
@@ -60,6 +61,14 @@ struct ChapterQuery: EntityStringQuery {
             throw .playback(.bookUnavailable(.storage))
         } catch {
             return []
+        }
+        if let navigation = outline.pdfNavigation {
+            return navigation.entries.compactMap { entry in
+                guard outline.chapters.indices.contains(entry.chapterIndex) else { return nil }
+                var chapter = outline.chapters[entry.chapterIndex]
+                chapter.title = entry.title
+                return ChapterEntity(bookID: bookID, chapter: chapter, offset: entry.utf16Offset)
+            }
         }
         return outline.chapters.map { ChapterEntity(bookID: bookID, chapter: $0) }
     }

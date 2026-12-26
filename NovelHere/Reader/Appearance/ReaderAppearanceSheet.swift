@@ -93,7 +93,7 @@ struct ReaderAppearanceSheet: View {
                     }
                 }
                 if let book = reader.book, book.format == .pdf {
-                    PDFContentsSetting(book: book).id(book.id)
+                    PDFContentsSetting(book: book, reader: reader).id(book.id)
                         .task(id: book.id) {
                             pdfFormattingAvailable = await model.services.library.offersBookFormatting(for: book)
                         }
@@ -322,17 +322,16 @@ extension ReaderNavigating {
 
 
 /// Stored separately from the global reading appearance.
-enum PDFContentsPreference {
-    static func key(_ bookID: String) -> String { "pdfAutomaticContents." + bookID }
-}
-
 private struct PDFContentsSetting: View {
     let book: BookRecord
     @Environment(AppModel.self) private var model
     @AppStorage private var automatic: Bool
     @State private var hasBookmarks: Bool?
 
-    init(book: BookRecord) {
+    let reader: ReaderModel
+
+    init(book: BookRecord, reader: ReaderModel) {
+        self.reader = reader
         self.book = book
         _automatic = AppStorage(wrappedValue: false, PDFContentsPreference.key(book.id))
     }
@@ -341,6 +340,7 @@ private struct PDFContentsSetting: View {
         Section {
             Toggle("Automatically Detect Table of Contents", isOn: hasBookmarks == false ? .constant(true) : $automatic)
                 .disabled(hasBookmarks != true)
+                .onChange(of: automatic) { Task { await reader.refreshPDFNavigation() } }
         } footer: {
             if hasBookmarks == false {
                 Text("This PDF has no usable bookmarks. Its table of contents is detected automatically.")

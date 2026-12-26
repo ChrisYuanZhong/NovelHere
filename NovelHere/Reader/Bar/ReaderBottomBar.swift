@@ -296,20 +296,20 @@ struct ReaderBottomBar: View {
 
     private var previousChapter: some View {
         chapterButton("Previous Chapter", systemImage: "chevron.backward", towardLeading: true) {
-            reader.goToChapter(reader.chapterIndex - 1)
+            reader.stepChapter(-1)
         }
         .disabled(!hasPreviousChapter)
     }
 
     private var nextChapter: some View {
         chapterButton("Next Chapter", systemImage: "chevron.forward", towardLeading: false) {
-            reader.goToChapter(reader.chapterIndex + 1)
+            reader.stepChapter(1)
         }
         .disabled(!hasNextChapter)
     }
 
-    private var hasPreviousChapter: Bool { isReading && reader.chapterIndex > 0 }
-    private var hasNextChapter: Bool { isReading && reader.chapterIndex + 1 < reader.chapterCount }
+    private var hasPreviousChapter: Bool { isReading && reader.adjacentChapter(-1) != nil }
+    private var hasNextChapter: Bool { isReading && reader.adjacentChapter(1) != nil }
 
     /// A glass circle pushed out past its edge of the screen while scrubbing, on the same
     /// spring as the morph; under Reduce Motion it dissolves in place instead.
@@ -513,8 +513,8 @@ struct ReaderBottomBar: View {
                 Button("Now Playing") { showsPlayer(nil) }
             }
             if !showsChapterButtons {
-                if hasPreviousChapter { Button("Previous Chapter") { reader.goToChapter(reader.chapterIndex - 1) } }
-                if hasNextChapter { Button("Next Chapter") { reader.goToChapter(reader.chapterIndex + 1) } }
+                if hasPreviousChapter { Button("Previous Chapter") { reader.stepChapter(-1) } }
+                if hasNextChapter { Button("Next Chapter") { reader.stepChapter(1) } }
             }
         }
 

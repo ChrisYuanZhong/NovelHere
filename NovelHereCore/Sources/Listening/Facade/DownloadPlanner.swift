@@ -303,7 +303,8 @@ extension NovelHereServices {
         let starts = choice.starts.compactMap { placed -> DownloadPlan.Start? in
             let characters = book.charactersToEnd(from: placed.position)
             guard characters > 0 else { return nil }
-            let title = outline.chapters.first { $0.index == placed.position.chapterIndex }?.title ?? ""
+            let title = outline.pdfNavigation.map { $0.entry(at: placed.position)?.title ?? "" }
+                ?? outline.chapters.first { $0.index == placed.position.chapterIndex }?.title ?? ""
             return DownloadPlan.Start(
                 kind: placed.kind, position: placed.position, chapterTitle: title, updatedAt: placed.updatedAt,
                 restOfBookCharacters: characters, restOfBookSeconds: pace.listeningSeconds(forCharacters: characters))

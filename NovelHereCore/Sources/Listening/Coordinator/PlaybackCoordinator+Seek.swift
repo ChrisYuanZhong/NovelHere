@@ -22,6 +22,25 @@ extension PlaybackCoordinator {
         // step or a chapter button moves from the place read to, wherever the reader went
         // since the playhead was last put there.
         await performPlaceAtReadingPlace()
+        if request.unit == .chapter, request.amount != 0, let navigation = book?.outline.pdfNavigation,
+           let place = book?.storedPosition(of: playhead)?.position {
+            let steps = Int(clamping: request.amount.magnitude)
+            let forward = Self.isForward(request)
+            if let entry = navigation.entry(at: place, step: forward ? steps : -steps) {
+                try await performSeek(to: entry.position)
+                return
+            }
+            // Match the usual chapter-step boundaries without falling back to
+            // the physical bookmarks when the detected list runs out.
+            if forward {
+                if let last = navigation.entries.last, last.position > place {
+                    try await performSeek(to: last.position)
+                }
+            } else if let first = navigation.entries.first, place >= first.position {
+                try await performSeek(to: first.position)
+            }
+            return
+        }
         if lifecycle.phase == .playing {
             openTrace(.seek)
             await follow()

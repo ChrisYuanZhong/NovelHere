@@ -90,6 +90,7 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
     var isScrubbing = false
     /// The chapter being scrubbed.
     var scrubChapter: Int?
+    var scrubSection: Range<Int>?
     /// The page step waiting for the turn in flight (the latest reached during it).
     var pendingScrubPage: Int?
     /// The finger lifted during a scrub's turn: the scrub ends once the turn does (`moved`).

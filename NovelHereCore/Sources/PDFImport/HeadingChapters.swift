@@ -58,7 +58,50 @@ struct HeadingChapters {
         return matchers.first { $0.expression.firstMatch(in: text, range: range) != nil }?.kind
     }
 
-    func spans(of paragraphs: [PDFParagraph]) -> [Span] {
+    // Scans frequently lose dot leaders and attach the page number to the title.
+    // Require a cluster of references, never discard a heading just for ending in a digit.
+    // Keep the original paragraphs (including offsets) for reading and search.
+    static func printedContents(in rows: [PDFParagraph]) -> IndexSet {
+        var excluded = IndexSet()
+        var marker: Int?
+        var references: [Int] = []
+        var numberedRows = 0
+        func finish() {
+            if let first = references.first, let last = references.last,
+               references.count >= 3, marker != nil || numberedRows >= 3 || (excluded.last.map { first - $0 <= 2 } ?? false),
+               references.count * 4 >= last - first + 1 {
+                excluded.insert(integersIn: (marker ?? first)...last)
+            }
+            references.removeAll(keepingCapacity: true)
+            numberedRows = 0
+            marker = nil
+        }
+        for (i, row) in rows.enumerated() {
+            let line = row.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty { continue }
+            if row.length <= 40, ["目录", "目錄", "目次", "contents", "tableofcontents", "sommaire", "inhalt", "índice", "indice"]
+                .contains(line.lowercased().filter { !$0.isWhitespace }) {
+                finish()
+                marker = i
+                continue
+            }
+            if row.length > 100 || line.last.map({ "。！？!?；;.".contains($0) }) == true {
+                finish()
+                continue
+            }
+            guard line.last?.isNumber == true, line.contains(where: \.isLetter),
+                  line.reversed().drop(while: \.isNumber).contains(where: \.isNumber) || marker != nil || line.contains("..")
+                    || excluded.last.map({ i - $0 <= 4 }) == true else { continue }
+            if let last = references.last, i - last > 16 { finish() }
+            references.append(i)
+            if line.first?.isNumber == true || line.contains("..") || line.contains("…") || line.contains("•")
+                || line.contains("··") || Self.standard.kind(of: line) != nil { numberedRows += 1 }
+        }
+        finish()
+        return excluded
+    }
+
+    func spans(of paragraphs: [PDFParagraph], excluding printedContents: IndexSet = []) -> [Span] {
         var spans: [Span] = []
         var stretch: Stretch?
 
@@ -84,7 +127,7 @@ struct HeadingChapters {
         }
 
         for (index, paragraph) in paragraphs.enumerated() {
-            if let kind = kind(of: paragraph.text) {
+            if !printedContents.contains(index), let kind = kind(of: paragraph.text) {
                 // Some books print every heading twice; the repeat stays in the chapter as text.
                 let repeats = stretch.map { $0.paragraphCount == 1 && $0.kind != nil && $0.title == paragraph.text } ?? false
                 if !repeats {

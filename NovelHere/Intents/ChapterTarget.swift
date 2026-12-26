@@ -12,10 +12,11 @@ import ListeningShared
 nonisolated struct ChapterTarget: Equatable {
     var bookID: String
     var index: Int
+    var offset = 0
 
     /// Nil when neither a chapter nor a number is given (the intent asks for one).
     /// - Parameter openBookTitles: the chapter titles of the open book, in order; read only
-    ///   for a number (`titles(ofOpenBookIn:)`).
+    ///   for a number (`entries(ofOpenBookIn:)`).
     /// - Throws: `.playback(.noBookOpen)` for a number with no book open;
     ///   `.chapterNotFound` for a number no chapter of the open book has.
     init?(
@@ -38,10 +39,11 @@ nonisolated struct ChapterTarget: Equatable {
 
     /// The chapter titles of the book open for listening, in order; none with no book open.
     @MainActor
-    static func titles(ofOpenBookIn services: NovelHereServices) async throws(IntentFailure) -> [String] {
+    static func entries(ofOpenBookIn services: NovelHereServices) async throws(IntentFailure) -> [TOCEntry] {
         guard let bookID = services.coordinator.snapshot.book?.bookID else { return [] }
         do throws(BookTextError) {
-            return try await services.library.outline(bookID: bookID).chapters.map(\.title)
+            let outline = try await services.library.outline(bookID: bookID)
+            return outline.pdfNavigation?.entries ?? outline.chapters.map { TOCEntry(title: $0.title, chapterIndex: $0.index) }
         } catch {
             throw .playback(.bookUnavailable(error))
         }
@@ -55,15 +57,15 @@ nonisolated struct ChapterTarget: Equatable {
         let coordinator = services.coordinator
         let snapshot = coordinator.snapshot
         if snapshot.book?.bookID == bookID {
-            let start = TextPosition(chapterIndex: index)
+            let start = TextPosition(chapterIndex: index, utf16Offset: offset)
             try await IntentFailure.command { () async throws(PlaybackError) in try await coordinator.seek(to: start) }
             return
         }
         let wasAudible = AppModel.isAudible(snapshot.state)
         let bookID = bookID
-        let index = index
+        let start = TextPosition(chapterIndex: index, utf16Offset: offset)
         try await IntentFailure.command { () async throws(PlaybackError) in
-            try await coordinator.open(bookID: bookID, at: .chapter(index))
+            try await coordinator.open(bookID: bookID, at: .text(start))
             if wasAudible { try await coordinator.play() }
         }
     }

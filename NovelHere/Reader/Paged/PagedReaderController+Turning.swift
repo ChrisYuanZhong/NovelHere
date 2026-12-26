@@ -213,6 +213,7 @@ extension PagedReaderController {
         guard !isOfOldText(shown) else { return }
         if isAttached { reader.surfaceVisibleTextChanged() }
         if !page.keepsAnchor || anchor == nil { anchor = shown.position }
+        if reader.pdfNavigation != nil { page.updateFooter() }
         if let mark = pendingMark, mark.chapter == shown.chapter.index {
             pendingMark = nil
             page.flash(mark.range)

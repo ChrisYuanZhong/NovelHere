@@ -13,14 +13,16 @@ struct ChapterEntity: AppEntity {
     let bookID: String
     /// 0-based, as the library counts.
     let index: Int
+    let offset: Int
     /// The title, or "Chapter N" for a chapter without one.
     @Property(title: "Chapter Title") var title: String
     /// The number the title gives ("第3章" is 3); nil for a cover or a volume page.
     @Property(title: "Chapter Number") var number: Int?
 
-    init(bookID: String, chapter: ChapterOutline) {
+    init(bookID: String, chapter: ChapterOutline, offset: Int = 0) {
+        self.offset = offset
         let naming = ChapterNaming(index: chapter.index, title: chapter.title)
-        id = Self.id(bookID: bookID, index: chapter.index)
+        id = Self.id(bookID: bookID, index: chapter.index) + (offset == 0 ? "" : "@\(offset)")
         self.bookID = bookID
         index = chapter.index
         self.title = naming.spoken(in: .current)
@@ -36,12 +38,14 @@ struct ChapterEntity: AppEntity {
     }
 
     /// The book and chapter index an id names; nil for anything else.
-    static func place(of id: String) -> (bookID: String, index: Int)? {
-        guard let slash = id.lastIndex(of: "/"), let index = Int(id[id.index(after: slash)...]), index >= 0 else {
-            return nil
-        }
+    static func place(of id: String) -> (bookID: String, index: Int, offset: Int)? {
+        guard let slash = id.lastIndex(of: "/") else { return nil }
+        let parts = id[id.index(after: slash)...].split(separator: "@", omittingEmptySubsequences: false)
+        guard parts.count <= 2, let first = parts.first, let index = Int(first), index >= 0 else { return nil }
+        let offset = parts.count == 2 ? Int(parts[1]) ?? -1 : 0
+        guard offset >= 0 else { return nil }
         let bookID = String(id[..<slash])
-        return bookID.isEmpty ? nil : (bookID, index)
+        return bookID.isEmpty ? nil : (bookID, index, offset)
     }
 
     /// Search: the text is the number the chapter's title gives, or for a chapter whose

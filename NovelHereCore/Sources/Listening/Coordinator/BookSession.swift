@@ -7,7 +7,7 @@ import TTSPlanning
 /// and the latest `ChapterAudio` it has seen of each chapter. Only the chapters around the
 /// playhead and the queue are kept (`keep(only:)`).
 struct BookSession {
-    let outline: BookOutline
+    var outline: BookOutline
     var chapters: [Int: PreparedChapter] = [:] {
         didSet { contentRevision &+= 1 }
     }

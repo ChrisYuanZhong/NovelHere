@@ -180,6 +180,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     var isScrubbing = false
     /// The chapter scrubbed: the place's at the hold (for a long TXT chapter, the part).
     var scrubChapter: Int?
+    var scrubSection: Range<Int>?
     /// The offset the scrub began at, relative to the scrubbed chapter's block origin (joins
     /// above move origins), which its range includes.
     var scrubHold: CGFloat?

@@ -1,3 +1,4 @@
+import CoreModel
 import BookLibrary
 import Foundation
 import Listening
@@ -51,7 +52,7 @@ final class BookSearch {
         let chapterIndex: Int
         let title: String
         var hits: [SearchHit]
-        var id: Int { chapterIndex }
+        var id: TextPosition { hits[0].position }
     }
 
     /// The search field's text.
@@ -204,7 +205,7 @@ final class BookSearch {
         let isFirst = holdsEarlierResults || hitCount == 0
         var shown = isFirst ? [] : chapters
         for hit in batch {
-            if shown.last?.chapterIndex == hit.chapterIndex {
+            if shown.last?.chapterIndex == hit.chapterIndex, shown.last?.title == hit.chapterTitle {
                 shown[shown.count - 1].hits.append(hit)
             } else {
                 shown.append(ChapterHits(chapterIndex: hit.chapterIndex, title: hit.chapterTitle, hits: [hit]))

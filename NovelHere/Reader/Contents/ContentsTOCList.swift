@@ -86,9 +86,8 @@ struct ContentsTOCList: View {
             }
         }
         .task(id: book.id) {
-            if book.format == .pdf, UserDefaults.standard.bool(forKey: PDFContentsPreference.key(book.id)),
-               await model.services.library.hasPDFBookmarks(book) {
-                detected = try? await model.services.library.automaticContents(for: book)
+            if book.format == .pdf {
+                detected = try? await model.services.library.outline(bookID: book.id).pdfNavigation?.entries
             }
             guard book.toc.isEmpty, let outline = try? await model.services.library.outline(bookID: book.id) else { return }
             chapterList = outline.chapters.map { TOCEntry(title: $0.title, chapterIndex: $0.index) }

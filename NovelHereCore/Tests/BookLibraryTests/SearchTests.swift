@@ -507,7 +507,7 @@ import TTSPlanning
         let chapters = [String(repeating: "啊", count: 700), String(repeating: "啊", count: 700), "啊"]
         let stream = BookLibrary.searchStream(
             query: "啊", outline: { () async throws(BookTextError) in Self.outline(chapters) },
-            chapter: { (index: Int) async throws(BookTextError) in ChapterContent(title: "", text: chapters[index]) })
+            chapter: { (index: Int) async throws(BookTextError) in ShownChapter(stored: ChapterContent(title: "", text: chapters[index])) })
         var hits: [SearchHit] = []
         await #expect(throws: BookSearchError.hitLimitReached(limit: 1_000)) {
             for try await hit in stream { hits.append(hit) }
@@ -526,7 +526,7 @@ import TTSPlanning
             chapter: { (index: Int) async throws(BookTextError) in
                 reads.withLock { $0.append(index) }
                 if index == 1 { await gate.wait() }
-                return ChapterContent(title: "", text: chapters[index])
+                return ShownChapter(stored: ChapterContent(title: "", text: chapters[index]))
             })
         let firstHit = Mutex<SearchHit?>(nil)
         let consumer = Task {

@@ -1106,3 +1106,17 @@ struct ScrollGeometryTests {
         #expect(geometry.clamped(1_000, in: setup.strip) == 1_000)
     }
 }
+
+extension ScrollGeometryTests {
+    @Test func detectedSectionScrubsBetweenItsOwnFirstAndLastLines() throws {
+        let setup = one
+        let section = try #require(geometry.chapterRange(
+            of: 0, in: setup.strip, columns: setup.columns, section: 200..<700))
+        let full = try #require(geometry.chapterRange(of: 0, in: setup.strip, columns: setup.columns))
+        #expect(section.lowerBound == full.lowerBound + 20 * 30)
+        #expect(section.upperBound == full.upperBound - 30 * 30)
+        let short = try #require(geometry.chapterRange(
+            of: 0, in: setup.strip, columns: setup.columns, section: 200..<210))
+        #expect(ScrollGeometry.fits(short))
+    }
+}

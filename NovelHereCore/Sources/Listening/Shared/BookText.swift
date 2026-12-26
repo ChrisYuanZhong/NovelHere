@@ -82,6 +82,7 @@ public struct BookOutline: Sendable, Equatable {
     public var metadata: BookMetadata
     public var format: BookFormat
     public var toc: [TOCEntry]
+    public var pdfNavigation: PDFNavigation?
     /// In index order, 0..<chapterCount.
     public var chapters: [ChapterOutline]
 

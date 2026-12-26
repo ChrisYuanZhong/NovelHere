@@ -344,11 +344,15 @@ struct ScrollGeometry: Equatable {
     /// (where `place` already names this chapter), or the chapter's last lines above the
     /// band's bottom. Nil while the chapter is not in the strip.
     func chapterRange(
-        of chapter: Int, in strip: ScrollStrip, columns: [Int: ChapterColumn], including holding: CGFloat? = nil
+        of chapter: Int, in strip: ScrollStrip, columns: [Int: ChapterColumn], section: Range<Int>? = nil, including holding: CGFloat? = nil
     ) -> ClosedRange<CGFloat>? {
         guard let block = strip.block(chapter: chapter), let column = columns[chapter] else { return nil }
-        var lower = clamped((block.stripY(column.top) - lead).rounded(), in: strip)
-        var upper = clamped((block.stripY(column.bottom) + tail - screen).rounded(), in: strip)
+        let first = section.flatMap { column.lineIndex(containing: $0.lowerBound) }
+        let last = section.flatMap { column.lineIndex(containing: max(0, $0.upperBound - 1)) }
+        let top = first.map { column.lines[$0].top } ?? column.top
+        let bottom = last.map { column.lines[$0].bottom } ?? column.bottom
+        var lower = clamped((block.stripY(top) - lead).rounded(), in: strip)
+        var upper = clamped((block.stripY(bottom) + tail - screen).rounded(), in: strip)
         if let holding {
             lower = min(lower, holding)
             upper = max(upper, holding)

@@ -1,3 +1,4 @@
+import ListeningShared
 import BookLibrary
 import CoreModel
 import Listening
@@ -35,7 +36,9 @@ struct BookmarkRow: View {
                 let shown = await chapters.chapter(
                     bookmark.position.chapterIndex, of: bookmark.bookID, in: model.services.library, textVersion: textVersion)
             else { return }
-            chapter = (shown.content.title, Self.snippet(of: shown, atStored: bookmark.position.utf16Offset))
+            let outline = try? await model.services.library.outline(bookID: bookmark.bookID)
+            let title = outline?.pdfNavigation.map { $0.entry(at: bookmark.position)?.title ?? "" } ?? shown.content.title
+            chapter = (title, Self.snippet(of: shown, atStored: bookmark.position.utf16Offset))
         }
     }
 

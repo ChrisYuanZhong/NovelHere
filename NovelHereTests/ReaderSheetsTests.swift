@@ -50,7 +50,7 @@ struct ReaderSheetsTests {
     func earlierResultsStayUntilTheNewSearchHasItsOwn(error: BookSearchError?) async {
         let search = BookSearch()
         await search.run("a", hits: Self.stream([Self.hit(1), Self.hit(2)]))
-        #expect(search.chapters.map(\.id) == [1, 2])
+        #expect(search.chapters.map(\.chapterIndex) == [1, 2])
         #expect(search.hitCount == 2)
         #expect(search.status == .finished)
 
@@ -60,12 +60,12 @@ struct ReaderSheetsTests {
             defer { next = nil }
             if next != nil {
                 #expect(search.status == .searching)
-                #expect(search.chapters.map(\.id) == [1, 2])
+                #expect(search.chapters.map(\.chapterIndex) == [1, 2])
                 #expect(search.hitCount == 2)
             }
             return next
         })
-        #expect(search.chapters.map(\.id) == [3])
+        #expect(search.chapters.map(\.chapterIndex) == [3])
         #expect(search.hitCount == 1)
         #expect(search.resultsShown == 2)
 
@@ -89,7 +89,7 @@ struct ReaderSheetsTests {
             if next != nil { #expect(search.resultsLimit == 1) }
             return next
         })
-        #expect(search.chapters.map(\.id) == [2])
+        #expect(search.chapters.map(\.chapterIndex) == [2])
         #expect(search.resultsLimit == nil)
 
         await search.run("a", hits: Self.stream([Self.hit(1)], error: .hitLimitReached(limit: 1)))

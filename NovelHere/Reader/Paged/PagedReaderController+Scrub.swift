@@ -25,17 +25,28 @@ import UIKit
 // finger can drag a turn. Nothing is reported or saved until the scrub ends, with one report
 // and one save.
 extension PagedReaderController {
+    func sectionInfo(_ shown: PageViewController.ShownPage) -> (title: String, range: Range<Int>?) {
+        let chapter = shown.chapter.chapter
+        guard let navigation = reader.pdfNavigation else { return (chapter.title, nil) }
+        let offset = anchor.flatMap { $0.chapterIndex == chapter.index && shown.holds($0.utf16Offset) ? $0.utf16Offset : nil }
+            ?? shown.position.utf16Offset
+        let place = TextPosition(chapterIndex: chapter.index, utf16Offset: chapter.map.stored(fromShown: offset))
+        return (navigation.entry(at: place)?.title ?? "", navigation.range(at: place, map: chapter.map))
+    }
+
     /// The chapter on screen as the scrubber sees it: nil while no page is drawn or a
     /// finger is turning one.
     func scrubSpan() -> ScrubSpan? {
         guard !isUserTurning, let shown = current?.shown, let pagination = shown.chapter.pagination else { return nil }
-        return .pages(chapter: shown.chapter.index, pagination: pagination, shown: shown.page.range)
+        return ScrubSpan.sectionPages(chapter: shown.chapter.index, pagination: pagination, shown: shown.page.range,
+                                      section: isScrubbing ? scrubSection : sectionInfo(shown).range).span
     }
 
     func beginScrub() {
         guard !isScrubbing, let shown = current?.shown else { return }
         isScrubbing = true
         scrubChapter = shown.chapter.index
+        scrubSection = sectionInfo(shown).range
         pendingScrubPage = nil
         endsScrubAfterTurn = nil
         current?.closeMenu()
@@ -67,6 +78,8 @@ extension PagedReaderController {
         }
         isScrubbing = false
         scrubChapter = nil
+        let sectionStart = scrubSection?.lowerBound
+        scrubSection = nil
         pendingScrubPage = nil
         pageController.dataSource = turn == .none ? nil : self
         guard let current else { return }
@@ -74,7 +87,15 @@ extension PagedReaderController {
         if !isAnimatingTurn {
             pageController.setViewControllers([current], direction: .forward, animated: false)
         }
-        if moved { current.keepsAnchor = false }
+        if moved {
+            // The first page can also show the end of the preceding section.
+            if let sectionStart, let shown = current.shown, shown.holds(sectionStart) {
+                anchor = TextPosition(chapterIndex: shown.chapter.index, utf16Offset: sectionStart)
+                current.keepsAnchor = true
+            } else {
+                current.keepsAnchor = false
+            }
+        }
         settle(current)
         layOutDeferred()
     }
@@ -118,7 +139,8 @@ extension PagedReaderController {
         pendingScrubPage = nil
         guard let chapter = scrubChapter, let pagination = chapters[chapter]?.pagination, !pagination.pages.isEmpty
         else { return }
-        let page = pagination.pages[min(max(index, 0), pagination.pages.count - 1)]
+        let base = scrubSection.flatMap { pagination.pageIndex(containing: $0.lowerBound) } ?? 0
+        let page = pagination.pages[min(max(base + index, 0), pagination.pages.count - 1)]
         let target = PageTarget.containing(chapter: chapter, offset: page.range.lowerBound)
         if current?.shows(target, in: chapters) == true { return }
         #if DEBUG

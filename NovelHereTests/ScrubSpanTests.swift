@@ -83,3 +83,17 @@ struct ScrubSpanTests {
         #expect(partial.accessibilityValue == String(localized: "Page \(12)"))
     }
 }
+
+extension ScrubSpanTests {
+    @Test func detectedSectionUsesOnlyItsPages() {
+        let pagination = Self.pagination(count: 9, length: 900)
+        let result = ScrubSpan.sectionPages(chapter: 3, pagination: pagination, shown: 400..<500, section: 245..<610)
+        #expect(result.base == 2)
+        #expect(result.span.position == 2)
+        #expect(result.span.pageCount == 5)
+        #expect(result.span.reachable == 4)
+        let exact = ScrubSpan.sectionPages(chapter: 3, pagination: pagination, shown: 400..<500, section: 400..<500)
+        #expect(exact.span.pageCount == 1)
+        #expect(exact.span.reachable == 0)
+    }
+}

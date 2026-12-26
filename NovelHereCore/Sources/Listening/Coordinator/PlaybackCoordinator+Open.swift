@@ -113,8 +113,14 @@ extension PlaybackCoordinator {
             return (place.chapter, place.offset, false)
         case .chapterStart:
             let stored = try await storedPosition(bookID: outline.bookID)
-            if let chapter = stored.flatMap({ Self.resumePlace(of: $0, in: outline)?.chapter }) { return (chapter, nil, true) }
-            return (await readingProgress(in: outline)?.chapter ?? first, nil, true)
+            var place = stored.flatMap { Self.resumePlace(of: $0, in: outline) }
+            if place == nil { place = await readingProgress(in: outline) }
+            guard let place else { return (first, nil, true) }
+            let position = TextPosition(chapterIndex: place.chapter, utf16Offset: place.offset ?? 0)
+            if let entry = outline.pdfNavigation?.entry(at: position) {
+                return (entry.chapterIndex, entry.utf16Offset, true)
+            }
+            return (place.chapter, nil, true)
         case .bookStart:
             return (first, nil, true)
         case .chapter(let index):

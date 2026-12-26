@@ -16,6 +16,7 @@ final class ShelfProgress {
     /// whole book with the book's length last; empty until read.
     @Observable
     final class Outline {
+        fileprivate(set) var navigation: PDFNavigation?
         fileprivate(set) var titles: [String] = []
         fileprivate(set) var starts: [Int] = []
         /// The untitled chapters' numbers ("Part N", as the contents number them).
@@ -55,12 +56,13 @@ final class ShelfProgress {
     /// Reads the book's chapters unless they are known for this import of it. A book whose
     /// outline cannot be read shows the chapter's number only.
     func load(_ book: BookRecord, from library: BookLibrary) async {
-        if outline(for: book.id).importedAt == book.importedAt { return }
+        if book.format != .pdf, outline(for: book.id).importedAt == book.importedAt { return }
         guard let read = try? await library.outline(bookID: book.id) else { return }
         let contents = await Self.contents(of: read)
         // A re-import meanwhile started a load of its own, which this one must not overwrite.
         guard !Task.isCancelled else { return }
         store(contents, of: book.id, importedAt: book.importedAt)
+        outline(for: book.id).navigation = read.pdfNavigation
     }
 
     @concurrent
@@ -97,7 +99,7 @@ final class ShelfProgress {
             return String(localized: "Chapter \(position.chapterIndex + 1)")
         }
         let chapter = ChapterLabel.name(
-            outline.titles[position.chapterIndex], index: position.chapterIndex, parts: outline.untitled)
+            outline.navigation.map { $0.entry(at: position)?.title ?? "" } ?? outline.titles[position.chapterIndex], index: position.chapterIndex, parts: outline.untitled)
         let reached = outline.starts[position.chapterIndex] + position.utf16Offset
         let share = min(max(Double(reached) / Double(total), 0), 1)
         return chapter + " · " + share.formatted(.percent.precision(.fractionLength(0)))

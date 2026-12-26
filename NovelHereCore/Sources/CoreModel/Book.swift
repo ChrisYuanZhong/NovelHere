@@ -224,3 +224,37 @@ public enum BookImportError: Error, Equatable, Sendable {
     case chapterOutOfRange(Int)
     case resourceNotFound(String)
 }
+
+/// Logical PDF sections refer to immutable stored positions. A section can start
+/// inside a storage chapter, or run through several storage chapters.
+public struct PDFNavigation: Equatable, Sendable {
+    public let entries: [TOCEntry]
+
+    public init?(_ entries: [TOCEntry]) {
+        guard !entries.isEmpty else { return nil }
+        self.entries = entries.sorted { $0.position < $1.position }
+    }
+
+    public func index(at place: TextPosition) -> Int {
+        var low = 0, high = entries.count
+        while low < high {
+            let mid = (low + high) / 2
+            if entries[mid].position <= place { low = mid + 1 } else { high = mid }
+        }
+        return low - 1 // before the first heading
+    }
+
+    public func entry(at place: TextPosition, step: Int = 0) -> TOCEntry? {
+        let (i, overflow) = index(at: place).addingReportingOverflow(step)
+        return !overflow && entries.indices.contains(i) ? entries[i] : nil
+    }
+
+    /// The part of this section inside a single laid-out chapter.
+    public func range(at place: TextPosition, map: OffsetMap) -> Range<Int> {
+        let start = entry(at: place)
+        let end = entry(at: place, step: 1)
+        let lower = start?.chapterIndex == place.chapterIndex ? start?.utf16Offset ?? 0 : 0
+        let upper = end?.chapterIndex == place.chapterIndex ? end?.utf16Offset ?? map.storedLength : map.storedLength
+        return map.shown(fromStored: lower..<upper)
+    }
+}

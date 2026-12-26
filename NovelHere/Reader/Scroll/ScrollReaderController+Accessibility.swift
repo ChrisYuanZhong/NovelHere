@@ -78,7 +78,7 @@ extension ScrollReaderController: ScrollReadingSource {
         let length = Double(max(chapter?.text.length ?? 1, 1))
         let share = shownFraction(of: place.chapterIndex) ?? Double(place.utf16Offset) / length
         let status = ScrollStatus.text(
-            title: from != place.chapterIndex ? chapter?.title : nil, share: share,
+            title: reader.pdfNavigation == nil ? (from != place.chapterIndex ? chapter?.title : nil) : reader.chapterTitle, share: share,
             step: Double(visible?.count ?? 1) / length, last: lastScrollStatus)
         lastScrollStatus = status
         UIAccessibility.post(notification: .pageScrolled, argument: status)

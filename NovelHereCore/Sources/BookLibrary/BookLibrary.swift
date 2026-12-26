@@ -138,7 +138,7 @@ public actor BookLibrary: BookTextSource {
     /// book's, so that a source opened across it is not kept.
     var openingSources: [String: Task<(any BookSource)?, Never>] = [:]
     var detectedPDFContents = RecentlyUsed<String, [TOCEntry]>(budget: 4)
-    var outlines = RecentlyUsed<String, BookOutline>(budget: BookLibrary.outlineLimit)
+    var outlines = RecentlyUsed<String, (outline: BookOutline, automatic: Bool)>(budget: BookLibrary.outlineLimit)
     /// Every rule, as `ReplacementRuleSource` last returned them; nil until loaded and after
     /// `rulesChanged`.
     var loadedRules: [ReplacementRule]?
@@ -425,7 +425,11 @@ public actor BookLibrary: BookTextSource {
     // MARK: - BookTextSource
 
     public func outline(bookID: String) async throws(BookTextError) -> BookOutline {
-        if let kept = outlines.value(for: bookID) { return kept }
+        let key = PDFContentsPreference.key(bookID)
+        if let kept = outlines.value(for: bookID),
+           kept.outline.format != .pdf || kept.automatic == UserDefaults.standard.bool(forKey: key) {
+            return kept.outline
+        }
         let book: BookRecord?
         let chapters: [ChapterSummary]
         do {
@@ -435,8 +439,22 @@ public actor BookLibrary: BookTextSource {
             throw .storage
         }
         guard let book else { throw .unknownBook }
-        let outline = BookOutline(book, chapters: chapters)
-        outlines.insert(outline, for: bookID, cost: 1)
+        var outline = BookOutline(book, chapters: chapters)
+        let automatic = book.format == .pdf && UserDefaults.standard.bool(forKey: key)
+        if book.format == .pdf {
+            let embedded = await hasPDFBookmarks(book)
+            if embedded && automatic {
+                guard let entries = try? await automaticContents(for: book) else { return outline }
+                outline.toc = entries
+            }
+            if !embedded || outline.toc != book.toc {
+                outline.pdfNavigation = PDFNavigation(outline.toc)
+            }
+            // Import, deletion and preference changes can all happen across the awaits.
+            guard (try? catalog.book(id: bookID)) == book, automatic == UserDefaults.standard.bool(forKey: key)
+            else { return outline }
+        }
+        outlines.insert((outline, automatic), for: bookID, cost: 1)
         return outline
     }
 

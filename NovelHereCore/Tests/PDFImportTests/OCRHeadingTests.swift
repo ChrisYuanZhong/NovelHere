@@ -139,3 +139,19 @@ import Testing
         #expect(try contents.chapter(at: 1).styleRuns == [.init(range: 0..<9, kind: .heading(level: 1))])
     }
 }
+
+extension OCRHeadingTests {
+    @Test func printedContentsWithMissingLeadersAndPageNumbers() throws {
+        let prefix = "目录\n第1章数据管理•\n1.1引言\n1.2概念2\n1.3框架15\n第2章数据伦理28\n第3章数据治理43\n3.1引言43\n"
+        let body = "第1章 数据管理\n1.1 引言\n正文。\n第2章 数据伦理\n正文。\n第3章 数据治理\n3.1 引言\n正文。"
+        let entries = PDFBook.detectedEntries(in: prefix + body, chapterIndex: 1)
+        #expect(entries.map(\.title) == ["第1章 数据管理", "1.1 引言", "第2章 数据伦理", "第3章 数据治理", "3.1 引言"])
+        #expect(entries.first?.utf16Offset == prefix.utf16.count)
+        #expect(PDFBook.detectedEntries(in: prefix, chapterIndex: 0).isEmpty)
+    }
+
+    @Test func contentsWithoutLabelAndShortRealChapters() {
+        let text = "Chapter 1 Dawn ... 4\nChapter 2 Dusk ... 9\nChapter 3 Night ... 12\nChapter 1\nMorning.\nChapter 2\nEvening.\nChapter 3\nMidnight."
+        #expect(PDFBook.detectedEntries(in: text, chapterIndex: 0).map(\.title) == ["Chapter 1", "Chapter 2", "Chapter 3"])
+    }
+}

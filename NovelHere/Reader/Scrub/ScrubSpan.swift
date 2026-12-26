@@ -33,6 +33,24 @@ struct ScrubSpan: Equatable {
         chapterIndex == chapter && reachable > 0 && !fitsReadingBand
     }
 
+    /// Heading boundaries need not coincide with page breaks. Include both
+    /// boundary pages so no text becomes unreachable.
+    static func sectionPages(chapter: Int, pagination: Pagination, shown: Range<Int>, section: Range<Int>?) -> (span: ScrubSpan, base: Int) {
+        let full = pages(chapter: chapter, pagination: pagination, shown: shown)
+        guard let section, !section.isEmpty, let current = pagination.index(of: shown),
+              let first = pagination.pageIndex(containing: section.lowerBound), first <= current else { return (full, 0) }
+        let last = pagination.pageIndex(containing: section.upperBound - 1)
+        let end = max(current, last ?? (pagination.pages.count - 1))
+        var span = full
+        span.startIsFinal = true
+        span.endIsFinal = last != nil
+        span.position = Double(current - first)
+        span.reachable = Double(end - first)
+        span.upperBound = span.reachable
+        span.pageCount = last == nil ? nil : end - first + 1
+        return (span, first)
+    }
+
     /// The span of a paged chapter with the page `shown` (its text range) on screen.
     static func pages(chapter: Int, pagination: Pagination, shown: Range<Int>) -> ScrubSpan {
         let pages = pagination.pages

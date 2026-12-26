@@ -45,6 +45,7 @@ extension ScrollReaderController {
 
     func beginScrub() {
         guard !isScrubbing, let chapter = placeChapter, let block = strip.block(chapter: chapter) else { return }
+        scrubSection = sectionRange(of: chapter)
         isScrubbing = true
         scrubChapter = chapter
         scrubTarget = nil
@@ -80,6 +81,7 @@ extension ScrollReaderController {
         scrollView.panGestureRecognizer.isEnabled = true
         isScrubbing = false
         scrubChapter = nil
+        scrubSection = nil
         scrubHold = nil
         scrubTarget = nil
         scrubGlide = nil
@@ -100,6 +102,15 @@ extension ScrollReaderController {
 
     // MARK: - The range
 
+    func sectionRange(of chapter: Int) -> Range<Int>? {
+        if isScrubbing { return scrubSection }
+        guard let navigation = reader.pdfNavigation, let map = blocks[chapter]?.chapter.map,
+              let place = keepsAnchor ? anchor : livePlace ?? anchor, place.chapterIndex == chapter else { return nil }
+        let stored = TextPosition(chapterIndex: chapter, utf16Offset: map.stored(fromShown: place.utf16Offset))
+        return navigation.range(at: stored, map: map)
+    }
+
+
     /// The scrubbed (or the place's) chapter's range, including the offset the scrub began
     /// at; at rest, the offset now, when it is within a screen of the chapter (a reading top
     /// in its lead, or in the previous chapter's tail where the place is this chapter's
@@ -108,13 +119,13 @@ extension ScrollReaderController {
         guard let geometry, let block = strip.block(chapter: chapter) else { return nil }
         if isScrubbing {
             return geometry.chapterRange(
-                of: chapter, in: strip, columns: blockColumns, including: scrubHold.map { block.origin + $0 })
+                of: chapter, in: strip, columns: blockColumns, section: sectionRange(of: chapter), including: scrubHold.map { block.origin + $0 })
         }
-        guard let plain = geometry.chapterRange(of: chapter, in: strip, columns: blockColumns) else { return nil }
+        guard let plain = geometry.chapterRange(of: chapter, in: strip, columns: blockColumns, section: sectionRange(of: chapter)) else { return nil }
         let offset = scrollView.contentOffset.y
         let outside = max(plain.lowerBound - offset, offset - plain.upperBound, 0)
         guard outside > 0, outside <= geometry.screen else { return plain }
-        return geometry.chapterRange(of: chapter, in: strip, columns: blockColumns, including: offset)
+        return geometry.chapterRange(of: chapter, in: strip, columns: blockColumns, section: sectionRange(of: chapter), including: offset)
     }
 
     /// The chapter's shown fraction (design.md §1.6), the measure of the scrubber's label,
@@ -122,7 +133,7 @@ extension ScrollReaderController {
     /// where the text is in its range (all of it for a chapter that fits the band); while it
     /// is not, the range covers only what is laid out, so the place's share of its text.
     func shownFraction(of chapter: Int, rangeFraction: Double, range: ClosedRange<CGFloat>) -> Double {
-        guard let column = blockColumns[chapter], !column.isComplete else {
+        guard reader.pdfNavigation == nil, let column = blockColumns[chapter], !column.isComplete else {
             return ScrollGeometry.fits(range) ? 1 : rangeFraction
         }
         guard let place = livePlace, place.chapterIndex == chapter else { return rangeFraction }

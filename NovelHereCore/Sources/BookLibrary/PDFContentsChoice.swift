@@ -3,6 +3,10 @@ import Foundation
 import ListeningContracts
 import PDFImport
 
+public enum PDFContentsPreference {
+    public static func key(_ bookID: String) -> String { "pdfAutomaticContents." + bookID }
+}
+
 extension BookLibrary {
     @concurrent
     public nonisolated func hasPDFBookmarks(_ book: BookRecord) async -> Bool {
@@ -12,7 +16,7 @@ extension BookLibrary {
         return PDFBook.matchesBookmarks(at: url, stored: book.toc)
     }
 
-    /// Only requested by the contents sheet after the reader opts in.
+    /// Used by all navigation surfaces after the reader opts in.
     public func automaticContents(for book: BookRecord) async throws -> [TOCEntry] {
         guard book.format == .pdf else { return book.toc }
         if let entries = detectedPDFContents.value(for: book.id) { return entries }

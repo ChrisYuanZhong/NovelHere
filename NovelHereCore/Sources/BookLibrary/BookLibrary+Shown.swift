@@ -41,8 +41,8 @@ extension BookLibrary {
     /// The shown content of a chapter for `search`: made if need be, never kept, so that a
     /// search through the whole book leaves the chapters the reader holds where they are.
     /// The person who typed the query waits for it: `.interactive`.
-    func searchedChapter(bookID: String, index: Int) async throws(BookTextError) -> ChapterContent {
-        try await servedChapter(bookID: bookID, index: index, keeping: false, urgency: .interactive).chapter.shown.content
+    func searchedChapter(bookID: String, index: Int) async throws(BookTextError) -> ShownChapter {
+        try await servedChapter(bookID: bookID, index: index, keeping: false, urgency: .interactive).chapter.shown
     }
 
     /// True while the chapter is being made under the book's text rules, or waits its turn

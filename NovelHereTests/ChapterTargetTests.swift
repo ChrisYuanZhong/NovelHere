@@ -8,6 +8,13 @@ struct ChapterTargetTests {
     /// The test book's first files: a cover, front matter and a volume page before 第1章.
     private let titles = ["封面", "制作说明", "书籍简介", "第一卷 《黄雀》", "第1章 开场", "第2章 猫咪", "第3章 时间"]
 
+    @Test func sectionIdentifierKeepsTheStoredOffset() throws {
+        let place = try #require(ChapterEntity.place(of: "book/2@389"))
+        #expect(place.index == 2)
+        #expect(place.offset == 389)
+        #expect(ChapterEntity.place(of: "book/2@-1") == nil)
+    }
+
     @Test func aChapterEntityNamesItsBookAndIndex() throws {
         let target = try ChapterTarget(chapter: ("b", 3), number: 9, openBookID: "a", openBookTitles: titles)
         #expect(target?.bookID == "b")

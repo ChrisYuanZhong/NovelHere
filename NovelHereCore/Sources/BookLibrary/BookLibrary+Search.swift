@@ -62,7 +62,7 @@ extension BookLibrary {
     public nonisolated func search(bookID: String, query: String) -> AsyncThrowingStream<SearchHit, Error> {
         Self.searchStream(
             query: query, outline: { () async throws(BookTextError) -> BookOutline in try await self.outline(bookID: bookID) },
-            chapter: { (index: Int) async throws(BookTextError) -> ChapterContent in
+            chapter: { (index: Int) async throws(BookTextError) -> ShownChapter in
                 try await self.searchedChapter(bookID: bookID, index: index)
             })
     }
@@ -70,7 +70,7 @@ extension BookLibrary {
     /// `search` over any source of chapters (tests pace the reads).
     static func searchStream(
         query: String, outline: @escaping @Sendable () async throws(BookTextError) -> BookOutline,
-        chapter: @escaping @Sendable (Int) async throws(BookTextError) -> ChapterContent
+        chapter: @escaping @Sendable (Int) async throws(BookTextError) -> ShownChapter
     ) -> AsyncThrowingStream<SearchHit, Error> {
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: SearchHit.self, throwing: Error.self)
         guard let search = TextSearch(query: query) else {
@@ -91,7 +91,7 @@ extension BookLibrary {
 
     private static func run(
         _ search: TextSearch, outline: @Sendable () async throws(BookTextError) -> BookOutline,
-        chapter read: @Sendable (Int) async throws(BookTextError) -> ChapterContent,
+        chapter read: @Sendable (Int) async throws(BookTextError) -> ShownChapter,
         into continuation: AsyncThrowingStream<SearchHit, Error>.Continuation
     ) async throws(BookSearchError) {
         let book: BookOutline
@@ -104,17 +104,19 @@ extension BookLibrary {
         let words = WordSegmenter()
         for chapter in book.chapters {
             if Task.isCancelled { return }
-            let content: ChapterContent
+            let content: ShownChapter
             do throws(BookTextError) {
                 content = try await read(chapter.index)
             } catch {
                 throw .text(error)
             }
-            let units = Array(content.text.utf16)
+            let units = Array(content.content.text.utf16)
             for match in search.matches(in: units, limit: searchHitLimit - delivered) {
                 let snippet = TextSearch.snippet(of: match, in: units, words: words)
+                let position = TextPosition(chapterIndex: chapter.index, utf16Offset: content.offsets.stored(fromShown: match.lowerBound))
+                let title = book.pdfNavigation.map { $0.entry(at: position)?.title ?? "" } ?? chapter.title
                 continuation.yield(SearchHit(
-                    chapterIndex: chapter.index, chapterTitle: chapter.title, utf16Range: match,
+                    chapterIndex: chapter.index, chapterTitle: title, utf16Range: match,
                     snippet: snippet.text, snippetMatch: snippet.match))
                 delivered += 1
             }

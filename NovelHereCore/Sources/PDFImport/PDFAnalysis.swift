@@ -162,7 +162,11 @@ enum PDFAnalysis {
     // MARK: Chapters from TXT's rules
 
     static func headingContents(_ paragraphs: [PDFParagraph]) -> PDFContents {
-        let spans = HeadingChapters.standard.spans(of: paragraphs)
+        let printed = HeadingChapters.printedContents(in: paragraphs)
+        var paragraphs = paragraphs
+        // Enrichment also examines the first paragraph of an untitled span.
+        for index in printed { paragraphs[index].scannedHeading = false }
+        let spans = HeadingChapters.standard.spans(of: paragraphs, excluding: printed)
         let chapters = spans.map { span in
             PDFContents.Chapter(
                 title: span.title, paragraphs: span.start..<span.end,

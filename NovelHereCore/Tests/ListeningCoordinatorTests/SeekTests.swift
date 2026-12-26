@@ -265,3 +265,30 @@ import TTSPlanning
         #expect(harness.scheduler.lastDemand?.activity == .idle)
     }
 }
+
+extension SeekTests {
+    @Test func detectedPDFChapterStepsUseStoredHeadingOffsets() async throws {
+        let harness = await Self.harness()
+        let coordinator = try #require(harness.coordinator)
+        try await coordinator.open(bookID: Fixture.bookID)
+        var outline = try #require(coordinator.book?.outline)
+        let chapter = await harness.chapter(0)
+        let start = chapter.sentences[3].storedRange.lowerBound
+        outline.format = .pdf
+        outline.toc = [
+            TOCEntry(title: "Chapter 1", chapterIndex: 0),
+            TOCEntry(title: "1.1 First", level: 1, chapterIndex: 0, utf16Offset: start),
+            TOCEntry(title: "Chapter 2", chapterIndex: 1)
+        ]
+        outline.pdfNavigation = PDFNavigation(outline.toc)
+        await coordinator.updatePDFNavigation(outline)
+        #expect(coordinator.snapshot.chapterTitle == "Chapter 1")
+        try await seek(harness, 1, .chapter)
+        #expect(harness.highlighted == harness.sentence(0, 3))
+        #expect(coordinator.snapshot.chapterTitle == "1.1 First")
+        try await seek(harness, 1, .chapter)
+        #expect(coordinator.snapshot.chapterTitle == "Chapter 2")
+        try await seek(harness, 1, .chapter, .backward)
+        #expect(coordinator.snapshot.chapterTitle == "1.1 First")
+    }
+}

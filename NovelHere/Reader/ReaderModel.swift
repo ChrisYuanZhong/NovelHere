@@ -34,7 +34,38 @@ final class ReaderModel {
     private(set) var phase = Phase.opening
     /// The chapter on screen.
     private(set) var chapterIndex = 0
-    private(set) var chapterTitle = ""
+    private var physicalTitle = ""
+    private(set) var pdfNavigation: PDFNavigation?
+    private var navigationPlace = TextPosition(chapterIndex: 0)
+    private var navigationRevision = 0
+
+    var chapterTitle: String {
+        pdfNavigation.map { $0.entry(at: navigationPlace)?.title ?? "" } ?? physicalTitle
+    }
+
+    func refreshPDFNavigation() async {
+        guard book?.format == .pdf else { return }
+        navigationRevision += 1
+        let revision = navigationRevision
+        guard let outline = try? await app.services.library.outline(bookID: bookID),
+              revision == navigationRevision, !Task.isCancelled else { return }
+        pdfNavigation = outline.pdfNavigation
+        (surface as? PagedReaderController)?.current?.updateFooter()
+        surfaceSpanChanged(surface?.scrubSpan())
+        await app.services.coordinator.updatePDFNavigation(outline)
+    }
+
+    func adjacentChapter(_ step: Int) -> TextPosition? {
+        if let pdfNavigation { return pdfNavigation.entry(at: navigationPlace, step: step)?.position }
+        let index = chapterIndex + step
+        return (0..<chapterCount).contains(index) ? TextPosition(chapterIndex: index) : nil
+    }
+
+    func stepChapter(_ step: Int) {
+        guard let target = adjacentChapter(step) else { return }
+        if target.utf16Offset == 0 { goToChapter(target.chapterIndex) }
+        else { jump(to: target, isStored: true, mark: nil, keepControls: true) }
+    }
     var isChromeVisible = false
     // The pace is a preference, but starting is local to this open book.
     var autoTurning = false
@@ -325,6 +356,7 @@ final class ReaderModel {
         app.services.coordinator.setReaderPlayStart(
             { [weak self] stoppedAt in await self?.coordinatorPlayStart(stoppedAt: stoppedAt) }, bookID: bookID)
         followBookmarks()
+        if book?.format == .pdf { Task { await refreshPDFNavigation() } }
         // Before any chapter is read: no change of the text falls between a read and this.
         followTextChanges(await app.services.library.changes())
         let isOpenHere = app.playing.book?.bookID == bookID
@@ -622,7 +654,8 @@ final class ReaderModel {
         let stored = offsets.map { ReaderTextRemap.stored(place, in: $0) } ?? (place == self.place ? storedPlace : nil) ?? place
         setPlace(place, stored: stored)
         chapterIndex = place.chapterIndex
-        chapterTitle = title
+        physicalTitle = title
+        navigationPlace = stored
         visibleOffsets = visible
         visibleStored = offsets.map { ReaderTextRemap.storedSpan(of: visible, in: $0) } ?? visible
         // The reading progress moves with the user's moves and with following while heard,
@@ -743,11 +776,11 @@ extension ReaderModel: ReaderNavigating {
     /// from), so that the reader knows the place in both texts while the chapter comes; a
     /// chapter's start is the same in both and is shown at once. A later jump, or a chapter
     /// button, overtakes one still waiting.
-    private func jump(to position: TextPosition, isStored: Bool, mark: Range<Int>?) {
+    func jump(to position: TextPosition, isStored: Bool, mark: Range<Int>?, keepControls: Bool = false) {
         userMovedText("jump")
         // The controls go, so the place jumped to (a page's first line, a marked search
         // hit) is not under the top bar.
-        isChromeVisible = false
+        if !keepControls { isChromeVisible = false }
         overtakeWaitingMoves()
         guard position.utf16Offset > 0 else {
             setPlace(position, stored: position)

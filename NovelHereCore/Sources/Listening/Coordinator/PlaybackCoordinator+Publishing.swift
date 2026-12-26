@@ -398,9 +398,22 @@ extension PlaybackCoordinator {
         playheadText() ?? heldShownPlace?.text
     }
 
+    public func updatePDFNavigation(_ outline: BookOutline) async {
+        guard book?.bookID == outline.bookID, outline.format == .pdf else { return }
+        book?.outline.pdfNavigation = outline.pdfNavigation
+        book?.outline.toc = outline.toc
+        publishSnapshot()
+        await publishNowPlaying(force: true)
+    }
+
     /// The playhead chapter's title (the outline lists the chapters in index order).
     private var playheadChapterTitle: String? {
         guard let chapters = book?.outline.chapters, chapters.indices.contains(playhead.chapterIndex) else { return nil }
+        if let navigation = book?.outline.pdfNavigation {
+            let place = book?.storedPosition(of: playhead)?.position ?? unplacedTextAnchor?.position.position
+                ?? TextPosition(chapterIndex: playhead.chapterIndex)
+            return navigation.entry(at: place)?.title ?? ""
+        }
         return chapters[playhead.chapterIndex].title
     }
 

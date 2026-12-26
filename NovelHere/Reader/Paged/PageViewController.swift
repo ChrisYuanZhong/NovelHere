@@ -121,12 +121,13 @@ final class PageViewController: UIViewController {
 
     /// The page's number in its chapter: known once the pages before it are, the count once
     /// all are.
-    private func updateFooter() {
+    func updateFooter() {
         guard let shown, let host, let pagination = shown.chapter.pagination else { return }
-        let index = pagination.index(of: shown.page.range)
-        let number = pagination.pages.first?.range.lowerBound == 0 ? index.map { $0 + 1 } : nil
+        let info = host.sectionInfo(shown)
+        let span = ScrubSpan.sectionPages(chapter: shown.chapter.index, pagination: pagination, shown: shown.page.range,
+                                          section: info.range).span
         footer.show(
-            title: shown.chapter.chapter.title, page: number, of: pagination.isComplete ? pagination.pages.count : nil,
+            title: info.title, page: span.position.map { Int($0) + 1 }, of: span.pageCount,
             color: host.footerColor)
     }
 
@@ -152,11 +153,13 @@ final class PageViewController: UIViewController {
 
     /// "Page n of N", for VoiceOver as the page turns; nil while the number is not known.
     var pageAnnouncement: String? {
-        guard let shown, let pagination = shown.chapter.pagination, pagination.pages.first?.range.lowerBound == 0,
-            let index = pagination.index(of: shown.page.range)
-        else { return nil }
-        guard pagination.isComplete else { return String(localized: "Page \(index + 1)") }
-        return String(localized: "Page \(index + 1) of \(pagination.pages.count)")
+        guard let shown, let pagination = shown.chapter.pagination else { return nil }
+        let span = ScrubSpan.sectionPages(chapter: shown.chapter.index, pagination: pagination, shown: shown.page.range,
+                                          section: host?.sectionInfo(shown).range).span
+        guard let position = span.position else { return nil }
+        let index = Int(position)
+        guard let count = span.pageCount else { return String(localized: "Page \(index + 1)") }
+        return String(localized: "Page \(index + 1) of \(count)")
     }
 
     /// The theme's page, and the footer in its text's color.
