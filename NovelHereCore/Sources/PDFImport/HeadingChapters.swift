@@ -8,7 +8,7 @@ import TXTImport
 /// `ChapterCut.maxChapterLength` is cut at paragraph ends into parts of about
 /// `ChapterCut.splitLength`, untitled text (before the first heading, or a whole book
 /// without headings) gets untitled parts, and `ChapterCut.contentsListMinimum` or more
-/// headings in a row with nothing between them (a printed contents page) are one untitled
+/// headings in a row with nothing between them (a printed contents page) are one named
 /// front-matter stretch. The sizes are TXT's, so the integrator can treat the parts as it
 /// treats a TXT book's (`TXTBook.continuations(chapterCount:toc:)`).
 struct HeadingChapters {
@@ -16,7 +16,7 @@ struct HeadingChapters {
         /// Paragraph indices, end exclusive.
         var start: Int
         var end: Int
-        /// The heading paragraph, or "" for text before the first heading and for a contents list.
+        /// The heading paragraph, or "" for text before the first heading.
         var title: String
         var level: Int
         /// 1-based position among the parts a long stretch was cut into.
@@ -58,50 +58,7 @@ struct HeadingChapters {
         return matchers.first { $0.expression.firstMatch(in: text, range: range) != nil }?.kind
     }
 
-    // Scans frequently lose dot leaders and attach the page number to the title.
-    // Require a cluster of references, never discard a heading just for ending in a digit.
-    // Keep the original paragraphs (including offsets) for reading and search.
-    static func printedContents(in rows: [PDFParagraph]) -> IndexSet {
-        var excluded = IndexSet()
-        var marker: Int?
-        var references: [Int] = []
-        var numberedRows = 0
-        func finish() {
-            if let first = references.first, let last = references.last,
-               references.count >= 3, marker != nil || numberedRows >= 3 || (excluded.last.map { first - $0 <= 2 } ?? false),
-               references.count * 4 >= last - first + 1 {
-                excluded.insert(integersIn: (marker ?? first)...last)
-            }
-            references.removeAll(keepingCapacity: true)
-            numberedRows = 0
-            marker = nil
-        }
-        for (i, row) in rows.enumerated() {
-            let line = row.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if line.isEmpty { continue }
-            if row.length <= 40, ["目录", "目錄", "目次", "contents", "tableofcontents", "sommaire", "inhalt", "índice", "indice"]
-                .contains(line.lowercased().filter { !$0.isWhitespace }) {
-                finish()
-                marker = i
-                continue
-            }
-            if row.length > 100 || line.last.map({ "。！？!?；;.".contains($0) }) == true {
-                finish()
-                continue
-            }
-            guard line.last?.isNumber == true, line.contains(where: \.isLetter),
-                  line.reversed().drop(while: \.isNumber).contains(where: \.isNumber) || marker != nil || line.contains("..")
-                    || excluded.last.map({ i - $0 <= 4 }) == true else { continue }
-            if let last = references.last, i - last > 16 { finish() }
-            references.append(i)
-            if line.first?.isNumber == true || line.contains("..") || line.contains("…") || line.contains("•")
-                || line.contains("··") || Self.standard.kind(of: line) != nil { numberedRows += 1 }
-        }
-        finish()
-        return excluded
-    }
-
-    func spans(of paragraphs: [PDFParagraph], excluding printedContents: IndexSet = []) -> [Span] {
+    func spans(of paragraphs: [PDFParagraph], printed: PrintedContents) -> [Span] {
         var spans: [Span] = []
         var stretch: Stretch?
 
@@ -122,12 +79,16 @@ struct HeadingChapters {
                 spans.append(Span(
                     start: part.start, end: end, title: finished.title, level: 0, part: index + 1, partCount: parts.count,
                     headingParagraph: index == 0 ? finished.headingParagraph : nil, length: part.length,
-                    kind: finished.kind))
+                    isContentsList: printed.titles[finished.start] != nil, kind: finished.kind))
             }
         }
 
         for (index, paragraph) in paragraphs.enumerated() {
-            if !printedContents.contains(index), let kind = kind(of: paragraph.text) {
+            if let title = printed.titles[index] {
+                close()
+                stretch = Stretch(title: title, kind: nil, headingParagraph: PrintedContents.isCaption(paragraph.text) ? index : nil,
+                                  start: index, end: index)
+            } else if !printed.rows.contains(index), let kind = kind(of: paragraph.text) {
                 // Some books print every heading twice; the repeat stays in the chapter as text.
                 let repeats = stretch.map { $0.paragraphCount == 1 && $0.kind != nil && $0.title == paragraph.text } ?? false
                 if !repeats {
@@ -159,7 +120,7 @@ struct HeadingChapters {
     }
 
     /// A run of headings with no text between them (a printed contents page) becomes one
-    /// untitled stretch, joined to the untitled text before it.
+    /// contents chapter, retaining an immediately preceding printed caption.
     private static func foldingContentsLists(_ spans: [Span], paragraphs: [PDFParagraph]) -> [Span] {
         func isBareHeading(_ span: Span) -> Bool {
             span.kind != nil && span.partCount == 1 && span.end - span.start == 1
@@ -175,14 +136,20 @@ struct HeadingChapters {
                 index = stop
                 continue
             }
-            var list = Span(
-                start: spans[index].start, end: spans[end - 1].end, title: "", level: 0, part: 1, partCount: 1,
-                headingParagraph: nil, length: spans[index..<end].reduce(0) { $0 + $1.length } + (end - index - 1),
+            let first = spans[index].start
+            let hasCaption = first > 0 && PrintedContents.isCaption(paragraphs[first - 1].text)
+            let start = hasCaption ? first - 1 : first
+            let stop = spans[end - 1].end
+            let list = Span(
+                start: start, end: stop, title: hasCaption ? paragraphs[start].text : String(localized: "Contents"),
+                level: 0, part: 1, partCount: 1, headingParagraph: hasCaption ? start : nil,
+                length: paragraphs[start..<stop].reduce(-1) { $0 + $1.length + 1 },
                 isContentsList: true, kind: nil)
-            if let front = folded.last, front.title.isEmpty, front.partCount == 1 {
-                list.start = front.start
-                list.length += front.length + 1
+            if hasCaption, var front = folded.last, front.end == first {
                 folded.removeLast()
+                front.end -= 1
+                front.length -= paragraphs[start].length + 1
+                if front.start < front.end { folded.append(front) }
             }
             folded.append(list)
             index = end

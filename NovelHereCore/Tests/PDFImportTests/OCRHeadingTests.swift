@@ -145,13 +145,54 @@ extension OCRHeadingTests {
         let prefix = "目录\n第1章数据管理•\n1.1引言\n1.2概念2\n1.3框架15\n第2章数据伦理28\n第3章数据治理43\n3.1引言43\n"
         let body = "第1章 数据管理\n1.1 引言\n正文。\n第2章 数据伦理\n正文。\n第3章 数据治理\n3.1 引言\n正文。"
         let entries = PDFBook.detectedEntries(in: prefix + body, chapterIndex: 1)
-        #expect(entries.map(\.title) == ["第1章 数据管理", "1.1 引言", "第2章 数据伦理", "第3章 数据治理", "3.1 引言"])
-        #expect(entries.first?.utf16Offset == prefix.utf16.count)
-        #expect(PDFBook.detectedEntries(in: prefix, chapterIndex: 0).isEmpty)
+        #expect(entries.map(\.title) == ["目录", "第1章 数据管理", "1.1 引言", "第2章 数据伦理", "第3章 数据治理", "3.1 引言"])
+        #expect(entries.dropFirst().first?.utf16Offset == prefix.utf16.count)
+        #expect(PDFBook.detectedEntries(in: prefix, chapterIndex: 0).map(\.title) == ["目录"])
     }
 
     @Test func contentsWithoutLabelAndShortRealChapters() {
         let text = "Chapter 1 Dawn ... 4\nChapter 2 Dusk ... 9\nChapter 3 Night ... 12\nChapter 1\nMorning.\nChapter 2\nEvening.\nChapter 3\nMidnight."
-        #expect(PDFBook.detectedEntries(in: text, chapterIndex: 0).map(\.title) == ["Chapter 1", "Chapter 2", "Chapter 3"])
+        #expect(PDFBook.detectedEntries(in: text, chapterIndex: 0).map(\.title) == ["Contents", "Chapter 1", "Chapter 2", "Chapter 3"])
+    }
+}
+
+extension OCRHeadingTests {
+    @Test func contentsCaptionIsPreservedAcrossWritingSystems() {
+        let lists = [
+            ("目 錄", "第一章 開始 ⋯ １\n第二章 歸來 ⋯ １４"),
+            ("目次", "はじめに　１\n終わりに　２６"),
+            ("목차", "여는 글 3\n닫는 글 17"),
+            ("TABLE DES MATIÈRES", "Préface iv\nPremière partie ix"),
+            ("Inhaltsverzeichnis", "Einleitung 3\nSchluss 23"),
+            ("Índice general", "Introducción 2\nConclusión 32"),
+            ("Оглавление", "Предисловие 2\nГлава первая 7"),
+            ("المحتويات", "مقدمة ٣\nخاتمة ٤٩"),
+            ("جدول المحتويات", "٣ ـــــ مقدمة\n٤٩ ـــــ خاتمة"),
+            ("תוכן העניינים", "הקדמה 4\nסיום 44"),
+            ("विषय सूची", "परिचय २\nअंत ४३"),
+            ("İÇİNDEKİLER", "Önsöz 1\nSonuç 9")
+        ]
+        for (caption, list) in lists {
+            let front = "Title 📘\n"
+            let prefix = front + caption + "\n" + list + "\n"
+            let entries = PDFBook.detectedEntries(in: prefix + "Chapter 1\nHere is the story.", chapterIndex: 2)
+            #expect(entries.map(\.title) == [caption, "Chapter 1"])
+            #expect(entries.first?.utf16Offset == front.utf16.count)
+            #expect(entries.last?.utf16Offset == prefix.utf16.count)
+        }
+    }
+
+    @Test func plainHeadingsAreNotPageReferences() {
+        let text = "Contents\nChapter 10\nDaybreak.\nChapter 11\nNightfall.\nChapter 12\nThe end."
+        #expect(PDFBook.detectedEntries(in: text, chapterIndex: 0).map(\.title) == ["Chapter 10", "Chapter 11", "Chapter 12"])
+    }
+}
+
+extension OCRHeadingTests {
+    @Test func repeatedCaptionsAndWrappedRowsRemainOneChapter() {
+        let wrapped = String(repeating: "long row ", count: 15)
+        let list = "目录\n第1章 春天1\n第2章 夏天21\n目录\n第3章 秋天41\n第4章 冬天61\n" + wrapped + "\n致谢83\n附录：84"
+        let entries = PDFBook.detectedEntries(in: list + "\n第1章 春天\n正文。", chapterIndex: 0)
+        #expect(entries.map(\.title) == ["目录", "第1章 春天"])
     }
 }

@@ -109,7 +109,7 @@ import TXTImport
     }
 
     /// Without an outline, TXT's chapter rules find the chapters; a printed contents page
-    /// (headings with nothing between them) is one untitled front-matter chapter.
+    /// (headings with nothing between them) is one named front-matter chapter.
     @Test func headingRulesWithoutAnOutline() throws {
         let titles = ["Chapter 1 The Harbor", "Chapter 2 The Ledger", "Chapter 3 The Storm"]
         let writer = try PDFWriter()
@@ -124,12 +124,12 @@ import TXTImport
         try PDFFixtures.withBook(writer.finish()) { book in
             #expect(book.chapterCount == 4)
             let chapters = try (0..<book.chapterCount).map { try book.chapter(at: $0) }
-            #expect(chapters.map(\.title) == [""] + titles)
+            #expect(chapters.map(\.title) == ["Contents"] + titles)
             #expect(chapters[0].text == (["Contents"] + titles).joined(separator: "\n"))
             #expect(chapters[0].isFrontMatter)
             #expect(chapters[2].text == ([titles[1]] + SampleText.english.dropFirst(1).prefix(3)).joined(separator: "\n"))
             #expect(chapters[2].styleRuns.contains { $0.range == 0..<titles[1].utf16.count && $0.kind == .heading(level: 1) })
-            #expect(book.toc.map(\.title) == [""] + titles)
+            #expect(book.toc.map(\.title) == ["Contents"] + titles)
             #expect(book.toc.map(\.chapterIndex) == [0, 1, 2, 3])
             #expect(TXTBook.continuations(chapterCount: book.chapterCount, toc: book.toc) == [false, false, false, false])
         }
@@ -180,9 +180,9 @@ import TXTImport
         }
         for outlined in [cover, frontMatter] {
             try PDFFixtures.withBook(outlined) { book in
-                #expect(book.chapterCount == 4)
-                #expect(book.toc.map(\.title) == [""] + titles)
-                let chapter = try book.chapter(at: 2)
+                #expect(book.chapterCount == 5)
+                #expect(book.toc.map(\.title) == ["", "Contents"] + titles)
+                let chapter = try book.chapter(at: 3)
                 #expect(chapter.text == ([titles[1]] + SampleText.english).joined(separator: "\n"))
             }
         }

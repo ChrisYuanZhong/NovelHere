@@ -22,7 +22,7 @@ enum ScanHeadings {
         for var entry in contents.toc {
             let index = entry.chapterIndex
             let span = contents.chapters[index].paragraphs
-            guard entry.utf16Offset == 0, let first = span.first, contents.paragraphs[first].scannedHeading,
+            guard !contents.chapters[index].isFrontMatter, entry.utf16Offset == 0, let first = span.first, contents.paragraphs[first].scannedHeading,
                   HeadingChapters.standard.kind(of: contents.paragraphs[first].text) != nil else {
                 result.append(entry)
                 continue

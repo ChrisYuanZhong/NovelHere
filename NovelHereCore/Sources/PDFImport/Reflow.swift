@@ -229,6 +229,7 @@ struct Reflow {
         if end == index + 1 {
             let text = TextNormalizer.normalize(lines[index].text)
             return HeadingChapters.standard.kind(of: text) != nil || ScanHeadings.path(text) != nil
+            || PrintedContents.isCaption(text)
         }
         var row = Draft(first: place(lines[index], page: page.index, layout: layout, recognized: true), ordinal: index)
         for line in lines[(index + 1)..<end] {
@@ -236,6 +237,7 @@ struct Reflow {
         }
         guard let paragraph = row.paragraph(profile: profile)?.paragraph else { return false }
         return HeadingChapters.standard.kind(of: paragraph.text) != nil || ScanHeadings.path(paragraph.text) != nil
+            || PrintedContents.isCaption(paragraph.text)
     }
 
     func place(_ line: PDFTextLine, page: Int, layout: PageLayout, recognized: Bool = false) -> Placed {
