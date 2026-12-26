@@ -1,5 +1,6 @@
 #if os(iOS)
 import AVFAudio
+import CallKit
 import UIKit
 import ListeningContracts
 import ListeningCoordinator
@@ -94,6 +95,14 @@ public struct SystemAudioSession: AudioSessionControlling {
 
     public func route() async -> AudioRoute {
         Self.route(of: AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType))
+    }
+
+    @MainActor private static let calls = CXCallObserver()
+
+    /// Prompt style is a system hint, not a Siri identifier. Avoid speaking
+    /// over microphone use, short-prompt requests, and ringing or ongoing calls.
+    @MainActor public func shouldDeferSpeech() async -> Bool {
+        AVAudioSession.sharedInstance().promptStyle != .normal || Self.calls.calls.contains { !$0.hasEnded }
     }
 
     /// The hint is true for apps whose audio does not mix; a navigation prompt and a game's

@@ -40,7 +40,7 @@ final class ServicesProvider {
         model.mirrorSnapshotNow()
         // A failed start can leave the stored value unchanged. In that case
         // request a correction to the system's optimistic toggle as well.
-        if let actual = AppModel.controlIsPlaying(model.nowPlaying), actual != expected {
+        if AppModel.controlIsPlaying(model.nowPlaying) != expected {
             BookControlState.reload()
         }
     }

@@ -22,7 +22,7 @@ struct TogglePlayPauseIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
     static func usesLivePlayer(_ snapshot: NowPlayingSnapshot) -> Bool {
         guard let open = snapshot.book?.bookID else { return false }
         return open == snapshot.activeBookID || AppModel.isAudible(snapshot.state)
-            || snapshot.isPlayStarting || snapshot.isPlayWaiting || snapshot.isCheckingForMix
+            || snapshot.isPlayStarting || snapshot.isPlayWaiting
     }
 
     @MainActor

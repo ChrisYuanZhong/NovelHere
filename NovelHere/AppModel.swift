@@ -385,7 +385,8 @@ extension AppModel {
         playing.update(snapshot)
         // A queued UI snapshot can predate the intent's final refresh.
         let latest = launchedServices?.coordinator.snapshot ?? snapshot
-        if let active = Self.controlIsPlaying(latest), active != publishedPlayback,
+        let active = Self.controlIsPlaying(latest)
+        if active != publishedPlayback,
            (try? BookControlState.shared.publish(active)) != nil {
             publishedPlayback = active
         }
@@ -398,9 +399,8 @@ extension AppModel {
 extension AppModel {
     /// The widget toggles confirmed playback. In-app buttons can also cancel
     /// a pending Play, so their optimistic Pause offer does not apply here.
-    static func controlIsPlaying(_ snapshot: NowPlayingSnapshot) -> Bool? {
-        if snapshot.isCheckingForMix && snapshot.state == .paused { return nil }
-        return isAudible(snapshot.state)
+    static func controlIsPlaying(_ snapshot: NowPlayingSnapshot) -> Bool {
+        isAudible(snapshot.state)
     }
 }
 

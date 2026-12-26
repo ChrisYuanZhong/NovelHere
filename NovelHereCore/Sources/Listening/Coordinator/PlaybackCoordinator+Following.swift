@@ -313,7 +313,7 @@ extension PlaybackCoordinator {
     func armTimer() {
         let next = [
             boundaryDeadline, stayRefreshDeadline, graceDeadline, keepReadyDeadline, fade?.deadline, sleepTimer?.deadline,
-            traceDeadline, noticeDeadline, activationRetry?.deadline, rejoin?.deadline, claimDeadline,
+            traceDeadline, noticeDeadline, activationRetry?.deadline, claimDeadline,
         ].compactMap { $0 }.min()
         guard next != armedDeadline else { return }
         timerTask?.cancel()
@@ -357,7 +357,6 @@ extension PlaybackCoordinator {
             try? await perform(.graceWindowElapsed)
         }
         if let deadline = activationRetry?.deadline, deadline <= now { await runDueActivationRetry() }
-        if let deadline = rejoin?.deadline, deadline <= now { await runDueRejoin() }
         if let deadline = claimDeadline, deadline <= now {
             // Entering background cancels foreground hints. Only a recommended
             // interruption end can schedule a claim while already backgrounded.

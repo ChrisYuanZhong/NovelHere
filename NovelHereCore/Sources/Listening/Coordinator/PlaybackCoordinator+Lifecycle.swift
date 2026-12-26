@@ -13,7 +13,7 @@ extension PlaybackCoordinator {
         let time = now
         let start: SessionStart = switch input {
         case .rejoin: .rejoin
-        case .play where requestedPlay: requestedSessionStart(at: time)
+        case .play where requestedPlay: await requestedSessionStart(at: time)
         default: .automatic
         }
         let effects = lifecycle.handle(input, now: time, keepReadySeconds: preferences.keepReadySeconds)
@@ -34,7 +34,6 @@ extension PlaybackCoordinator {
         }
         if lifecycle.phase.isQuiet, isInBackground { mayHaveBeenSuspended = true }
         if lifecycle.phase != .playing { claimDeadline = nil }
-        if lifecycle.phase != .interrupted(userPaused: false) { await endRejoin() }
         publishKeepAlive()
     }
 

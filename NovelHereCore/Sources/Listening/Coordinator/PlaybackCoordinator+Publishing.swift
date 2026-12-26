@@ -248,7 +248,6 @@ extension PlaybackCoordinator {
         }
         snapshot.isPlayWaiting = playWaits(for: snapshot.chapterWait)
         snapshot.isPlayStarting = playStarts
-        snapshot.isCheckingForMix = rejoin?.attempts == 0
         snapshot.isWaitWorded = wordsWait(in: snapshot.state)
         guard snapshot != currentSnapshot else { return }
         currentSnapshot = snapshot

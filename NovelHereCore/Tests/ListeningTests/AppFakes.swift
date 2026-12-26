@@ -23,6 +23,7 @@ final class RecordingSession: AudioSessionControlling {
 
     func route() async -> AudioRoute { AudioRoute(ports: [.speaker]) }
 
+    func shouldDeferSpeech() async -> Bool { false }
     func otherAudio() async -> OtherAudio { .none }
 
     var activations: Int { counts.withLock { $0.activations } }
@@ -314,6 +315,7 @@ final class GatedSession: AudioSessionControlling {
 
     func route() async -> AudioRoute { AudioRoute(ports: [.speaker]) }
 
+    func shouldDeferSpeech() async -> Bool { false }
     func otherAudio() async -> OtherAudio { .none }
 }
 

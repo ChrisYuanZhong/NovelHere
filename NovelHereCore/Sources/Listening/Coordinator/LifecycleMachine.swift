@@ -76,8 +76,7 @@ struct LifecycleMachine: Sendable, Equatable {
         /// interruption of playback, and its end resumes by the usual rules. A play is
         /// retried from a stop too.
         case retryInterrupted
-        /// Playback the system interrupted goes on together with the app that interrupted it
-        /// (`Rejoin`).
+        /// Playback the system interrupted goes on together with the app that interrupted it.
         case rejoin
         /// The session or the renderer refused `rejoin`.
         case rejoinFailed

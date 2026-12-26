@@ -408,6 +408,9 @@ final class RecordingSession: AudioSessionControlling {
     private let reads = Mutex(0)
     var otherAudioReads: Int { reads.withLock { $0 } }
 
+    private let deferred = Mutex(false)
+    func setSpeechDeferred(_ value: Bool) { deferred.withLock { $0 = value } }
+    func shouldDeferSpeech() async -> Bool { deferred.withLock { $0 } }
     func otherAudio() async -> OtherAudio {
         reads.withLock { $0 += 1 }
         return others.withLock { $0 }

@@ -59,6 +59,8 @@ public protocol AudioSessionControlling: Sendable {
     func deactivate(diagnostics: any DiagnosticsSink) async
     /// The current output route.
     func route() async -> AudioRoute
+    /// Whether automatic spoken playback should wait for a call or a voice interaction.
+    func shouldDeferSpeech() async -> Bool
     /// What the other apps play now.
     func otherAudio() async -> OtherAudio
 }

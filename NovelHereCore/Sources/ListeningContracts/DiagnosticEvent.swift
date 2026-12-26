@@ -440,7 +440,7 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         /// refused during a resume's retries does not end them: they go on for it, logged
         /// as `activationRetryScheduled`.)
         case activationRetryCanceled
-        /// Play with Other Apps (decision 151), playback interrupted: what the other apps
+        /// Legacy interruption checks, kept for older diagnostic logs: what the other apps
         /// play, looked at before the book joins them. `code` 0 nothing, 1 only audio that
         /// mixes with any app's, 2 primary audio (music, a video); `seconds` since the
         /// interruption began; `attempt` is the one-based check number.
@@ -450,8 +450,8 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         /// The book goes on together with the app that interrupted it: `seconds` since the
         /// interruption began, `attempt` is the one-based check number.
         case rejoinedOtherAudio
-        /// The interruption continues. `code` is the number of checks made,
-        /// `seconds` since it began.
+        /// The interruption continues. Code 0 means skipped, 1 means activation or playback failed.
+        /// In builds through 340 the code counted timed checks.
         case rejoinEnded
         /// The book has the output to itself again, and with it the Lock Screen and the
         /// headphones' buttons.

@@ -364,9 +364,6 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     /// a Pause is given, and when the play fails. Only the buttons go by it: it is no sign
     /// of a wait, and says nothing of what is listened to.
     public var isPlayStarting = false
-    /// While the first mixed restart check is pending, a paused snapshot is
-    /// provisional. External controls can keep their last confirmed value.
-    public var isCheckingForMix = false
     /// `state` has been `.loading` or `.waitingForNetwork` for long enough to be worth a
     /// word (`PlaybackCoordinator.waitWordShownAfter`); false in any other state.
     public var isWaitWorded = false

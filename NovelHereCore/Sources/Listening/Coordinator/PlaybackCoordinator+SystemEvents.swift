@@ -26,15 +26,12 @@ extension PlaybackCoordinator {
                 interruptedPlay = retry.play.map { InterruptedPlay(request: $0, error: retry.error) }
             }
             try? await perform(retry != nil ? .retryInterrupted : .system(event))
-            if deactivation.reason != nil && deactivation.reason != 0 {
-                await endRejoin()
-            }
             if wasPlaying || retry != nil {
                 mayResumeOnSpeaker = wasPlayingOnSpeaker && route.ports == [.speaker]
                 interruptedSince = now
                 clearWaiting()
                 stayed.setAudible(false, now: now)
-                await beginRejoin(after: deactivation.reason, wasPlaying: wasPlaying)
+                if wasPlaying { await rejoinIfSafe(deactivation, route: route) }
             }
             // A disconnect can arrive separately after the original interruption.
             // Treat it like unplugging headphones, even if iOS later recommends resuming.
@@ -46,14 +43,6 @@ extension PlaybackCoordinator {
                 && (route.ports.isEmpty || (route.ports.contains(.speaker) && !mayResumeOnSpeaker))
             let shouldResume = !unsafeOutput && (recommended || resumesAnyway(lasted: lasted, route: route))
             record(.sessionInterruptionEnded, code: recommended ? 1 : shouldResume ? 2 : 0, seconds: lasted, route: route)
-            // A recommendation against an ordinary resume must never start exclusive
-            // audio. Keep an existing video check alive only on the original safe path.
-            if !recommended, !shouldResume, isInBackground, interruptedPlay == nil,
-               let pending = rejoin, pending.isTimely(at: now), pending.allows(route),
-               lifecycle.phase == .interrupted(userPaused: false) {
-                rejoin?.endedWithoutResume = true
-                return
-            }
             interruptedSince = nil
             let play = interruptedPlay
             interruptedPlay = nil

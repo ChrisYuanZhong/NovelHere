@@ -28,41 +28,6 @@ struct SessionSharing: Equatable {
     }
 }
 
-/// Keep the fast first check, then sample only silence at whole seconds from
-/// the interruption. Skip missed deadlines instead of replaying them in a burst.
-struct Rejoin {
-    static let delay: TimeInterval = 0.3
-    static let window: TimeInterval = 5
-    let since: TimeInterval
-    let isFromPhone: Bool
-    let token: UInt64
-    let allowsSilentJoin: Bool
-    // A negative recommendation can arrive before the video is detectable.
-    // Finish the interruption as paused if the remaining checks find no primary audio.
-    var endedWithoutResume = false
-    var attempts = 0
-    var offset = Self.delay
-    var deadline: TimeInterval { since + offset }
-
-    // Allow timer jitter on the final scheduled check, never a late first check.
-    func isTimely(at time: TimeInterval) -> Bool {
-        let elapsed = time - since
-        return elapsed < Self.window || (offset == Self.window && elapsed < Self.window + 0.25)
-    }
-
-    mutating func scheduleNext(after time: TimeInterval) -> Bool {
-        let next = (time - since).rounded(.down) + 1
-        guard next <= Self.window else { return false }
-        offset = next
-        return true
-    }
-
-    /// Whether the book may be heard on `route` beside the other app.
-    func allows(_ route: AudioRoute) -> Bool {
-        !route.ports.isEmpty && !route.isTwoWay && (isFromPhone || !route.ports.contains(.speaker))
-    }
-}
-
 extension PlaybackCoordinator {
     /// `AVAudioSessionErrorCodeCannotInterruptOthers` (`'!int'`): a session that does not mix
     /// may not stop another app's audio from the background.
@@ -71,23 +36,23 @@ extension PlaybackCoordinator {
     /// Grace period for a stop hint while already in the foreground, e.g. between songs.
     static let claimDelaySeconds: TimeInterval = 5
 
-    /// The `code` of `backgroundTaskBegan` / `Ended` / `Expired` for the bounded audio checks.
-    static let rejoinTaskCode = 2
-
     // MARK: - Activating
 
-    enum SessionStart { case automatic, rejoin, exclusiveFirst }
+    enum SessionStart { case automatic, rejoin, manualMix, exclusiveFirst }
 
     // A long background pause can prevent a mixed engine from restarting.
     // Compare once at activation. No timer or audio change while paused.
     static let shortPauseSeconds: TimeInterval = 4
 
-    func requestedSessionStart(at time: TimeInterval) -> SessionStart {
+    func requestedSessionStart(at time: TimeInterval) async -> SessionStart {
         guard preferences.playsWithOtherApps else { return .automatic }
+        // Explicit playback may accompany a call or voice interaction, even after a long pause.
+        if await dependencies.session.shouldDeferSpeech() { return .manualMix }
+        if await dependencies.session.route().isTwoWay { return .manualMix }
         let pausedAt: TimeInterval?
         switch lifecycle.phase {
         case .pausedReady(let since), .pausedCold(let since): pausedAt = since
-        case .interrupted: pausedAt = interruptedSince
+        case .interrupted: return .manualMix
         case .idle, .stopped, .playing: pausedAt = nil
         }
         guard let pausedAt, time - pausedAt > Self.shortPauseSeconds else { return .automatic }
@@ -97,7 +62,7 @@ extension PlaybackCoordinator {
     func activateSession(start: SessionStart = .automatic) async throws(PlaybackError) {
         let mixes = switch start {
         case .automatic: await sharing(.audioBeforeActivation).mixes
-        case .rejoin: true
+        case .rejoin, .manualMix: true
         case .exclusiveFirst: false
         }
         // The interrupted engine was attached to exclusive output. Build against
@@ -112,7 +77,7 @@ extension PlaybackCoordinator {
             else { throw error }
             try await activateSession(mixing: true)
         }
-        if start == .rejoin, let rejoin, !rejoin.allows(await dependencies.session.route()) {
+        if start == .rejoin, !(await mayRejoin(on: dependencies.session.route())) {
             // Activation itself can move the output. Stop before starting the renderer.
             await deactivateSession()
             throw .gaveWay
@@ -197,6 +162,10 @@ extension PlaybackCoordinator {
         var sharing = await sharing(.audioClaimChecked)
         if interruptionEnded { sharing.isInBackground = false }
         guard !sharing.mixes else { return }
+        if sharing.isAllowed {
+            if await dependencies.session.shouldDeferSpeech() { return }
+            if await dependencies.session.route().isTwoWay { return }
+        }
         do throws(PlaybackError) {
             do throws(PlaybackError) {
                 try await activateSession(mixing: false)
@@ -215,106 +184,32 @@ extension PlaybackCoordinator {
 
     // MARK: - Going on beside the app that interrupted
 
-    /// Playback was interrupted (`performHandle`): looks for the other app's audio.
-    ///
-    /// - Parameter reason: `SessionDeactivation.reason`; only another app's session (0, or
-    ///   nil when the system gave none) is one to join.
-    func beginRejoin(after reason: Int?, wasPlaying: Bool) async {
-        guard preferences.playsWithOtherApps, !isMixing, reason ?? 0 == 0, let since = interruptedSince,
-              lifecycle.phase == .interrupted(userPaused: false)
-        else { return }
-        await endRejoin()
-        rejoinTokens &+= 1
-        let token = rejoinTokens
-        rejoinTask = await dependencies.backgroundTasks.begin(onExpiration: { [weak self] in
-            Task { @MainActor in await self?.rejoinTaskExpired(token) }
-        })
-        if rejoinTask != nil { record(.backgroundTaskBegan, code: Self.rejoinTaskCode) }
-        rejoin = Rejoin(
-            since: since, isFromPhone: mayResumeOnSpeaker, token: token,
-            allowsSilentJoin: wasPlaying && reason == 0)
-        armTimer()
+    /// Check again after activation because the audio route can change during the switch.
+    private func mayRejoin(on route: AudioRoute) async -> Bool {
+        guard !route.ports.isEmpty, !route.isTwoWay,
+              mayResumeOnSpeaker || !route.ports.contains(.speaker) else { return false }
+        return !(await dependencies.session.shouldDeferSpeech())
     }
 
-    /// Retry detection only. Never retry an activation refusal or join a navigation prompt.
-    func runDueRejoin() async {
-        guard var pending = rejoin, pending.deadline <= now else { return }
-        guard pending.isTimely(at: now), lifecycle.phase == .interrupted(userPaused: false) else {
-            await endRejoin()
+    /// One attempt inside the interruption handler. The interrupting session may
+    /// be silent, and the app may not yet have received its background event.
+    func rejoinIfSafe(_ deactivation: SessionDeactivation, route: AudioRoute) async {
+        guard preferences.playsWithOtherApps, deactivation.source != 1,
+              deactivation.reason ?? 0 == 0, lifecycle.phase == .interrupted(userPaused: false),
+              let since = interruptedSince else { return }
+        guard await mayRejoin(on: route) else {
+            record(.rejoinEnded, code: 0, route: route)
             return
         }
-        let other = await dependencies.session.otherAudio()
-        let route = await dependencies.session.route()
-        let seconds = now - pending.since
-        pending.attempts += 1
-        rejoin = pending
-        record(.otherAudioChecked, code: other.rawValue, seconds: seconds, route: route, attempt: pending.attempts)
-        guard pending.allows(route), pending.isTimely(at: now) else {
-            await endRejoin()
-            return
-        }
-        // A paused video can activate and immediately release its session before
-        // the first check. Only continue a book that was actually playing, in
-        // mixed mode, on a safe route. Never infer playback from silence alone.
-        let silentTakeover = other == .none && pending.allowsSilentJoin && isInBackground
-            && interruptedPlay == nil && pending.attempts == 1 && seconds <= Rejoin.window
-        if other == .none, !silentTakeover, pending.scheduleNext(after: now) {
-            rejoin = pending
-            armTimer()
-            return
-        }
-        guard other == .primary || silentTakeover else {
-            await endRejoin()
-            return
-        }
-        let play = interruptedPlay
         do throws(PlaybackError) {
-            // A successful transition also releases the background task.
             try await perform(.rejoin)
         } catch {
-            await endRejoin()
+            record(.rejoinEnded, code: 1, route: await dependencies.session.route())
             return
         }
         interruptedSince = nil
-        interruptedPlay = nil
-        record(.rejoinedOtherAudio, seconds: seconds, attempt: pending.attempts)
+        record(.rejoinedOtherAudio, seconds: now - since, attempt: 1)
         lastError = nil
-        await resumeAfterInterruption(forPlay: play != nil)
-        if play != nil { await carryOutRefusedPlay() }
-    }
-
-    func endRejoin() async {
-        guard let ended = rejoin else { return }
-        rejoin = nil
-        if ended.endedWithoutResume {
-            interruptedSince = nil
-            if case .interrupted = lifecycle.phase {
-                try? await perform(.system(.interruptionEnded(shouldResume: false)))
-            }
-        }
-        armTimer()
-        if lifecycle.phase != .playing { record(.rejoinEnded, code: ended.attempts, seconds: now - ended.since) }
-        await endRejoinTask()
-    }
-
-    /// The task is taken out before it is ended, so it ends once.
-    private func endRejoinTask() async {
-        guard let task = rejoinTask else { return }
-        rejoinTask = nil
-        await dependencies.backgroundTasks.end(task)
-        record(.backgroundTaskEnded, code: Self.rejoinTaskCode)
-    }
-
-    /// The system is about to end the app: the task is ended at once, without waiting for
-    /// the gate, and no look can run in a suspended process.
-    private func rejoinTaskExpired(_ token: UInt64) async {
-        guard rejoin?.token == token, rejoinTask != nil else { return }
-        record(.backgroundTaskExpired, code: Self.rejoinTaskCode)
-        await endRejoinTask()
-        await gate.run {
-            guard self.rejoin?.token == token else { return }
-            await self.endRejoin()
-            await self.refreshOutputs()
-        }
+        await resumeAfterInterruption(forPlay: false)
     }
 }

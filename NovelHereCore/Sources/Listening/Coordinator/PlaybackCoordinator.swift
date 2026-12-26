@@ -353,12 +353,6 @@ public final class PlaybackCoordinator {
     var wasPlayingOnSpeaker = false
     /// Retained after the check finishes, for the system's later resumption notification.
     var mayResumeOnSpeaker = false
-    /// Playback another app interrupted, about to go on together with it.
-    var rejoin: Rejoin?
-    /// The background task `rejoin` holds while it lasts; nil when the system granted none.
-    var rejoinTask: BackgroundTaskID?
-    /// The last `Rejoin.token` given out.
-    var rejoinTokens: UInt64 = 0
     /// When a book that mixes takes the output for itself, unless another app is heard then.
     var claimDeadline: TimeInterval?
     /// An existing item gets no second started event. Confirm that its samples advance.
