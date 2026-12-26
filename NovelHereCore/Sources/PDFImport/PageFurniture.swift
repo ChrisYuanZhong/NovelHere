@@ -306,14 +306,18 @@ enum PageNumberPattern {
     /// spelled with the same letters ("mild", "civil", "dim") are not, nor are large values
     /// ("mix" is 1009), which no page number takes.
     static func isRomanNumeral(_ word: Substring) -> Bool {
-        guard (1...9).contains(word.count) else { return false }
+        romanValue(word) != nil
+    }
+
+    static func romanValue(_ word: Substring) -> Int? {
+        guard (1...9).contains(word.count) else { return nil }
         let upper = word.uppercased()
-        guard word == upper || word == word.lowercased() else { return false }
+        guard word == upper || word == word.lowercased() else { return nil }
         let values: [Character: Int] = ["I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000]
         var total = 0
         var largest = 0
         for character in upper.reversed() {
-            guard let value = values[character] else { return false }
+            guard let value = values[character] else { return nil }
             if value < largest {
                 total -= value
             } else {
@@ -321,8 +325,8 @@ enum PageNumberPattern {
                 largest = value
             }
         }
-        guard (1...400).contains(total) else { return false }
-        return romanNumeral(total) == upper
+        guard (1...400).contains(total) else { return nil }
+        return romanNumeral(total) == upper ? total : nil
     }
 
     /// The canonical spelling of 1...3999.

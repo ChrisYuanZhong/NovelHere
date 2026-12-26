@@ -12,6 +12,7 @@ struct PDFParagraph: Sendable, Equatable {
     var headingSize: Double?
     /// A complete OCR row matching a chapter or numbered section pattern.
     var scannedHeading = false
+    var printedLink: PrintedLink?
     /// UTF-16 length of `text`.
     var length: Int
 }
@@ -96,6 +97,7 @@ struct Reflow {
 
     let profile: BodyProfile
     let dehyphenator: Dehyphenator
+    var printedLinks: [Int: PrintedLink] = [:]
 
     // MARK: Running
 
@@ -128,6 +130,7 @@ struct Reflow {
             }
             var body = paragraph.paragraph
             body.scannedHeading = finished.startsHeading
+            body.printedLink = printedLinks[finished.firstOrdinal]
             result.paragraphs.append(body)
             result.firstLines.append(finished.firstOrdinal)
         }
@@ -172,6 +175,7 @@ struct Reflow {
                 if page.recognized, index == 0 || !Self.sameRow(page.lines[index - 1].box, line.box) {
                     placed.startsHeading = recognizedHeading(at: index, in: page, layout: layout)
                 }
+                if printedLinks[ordinal] != nil { placed.startsHeading = true }
                 if let notesStart, index >= notesStart {
                     heldNotes.append((placed, ordinal))
                     continue

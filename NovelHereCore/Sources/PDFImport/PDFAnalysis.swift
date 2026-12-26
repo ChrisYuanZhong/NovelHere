@@ -35,6 +35,7 @@ struct PDFContents: Sendable {
     var headingLevels: [Double: Int]
     /// Pages with no text once running heads, footers and page numbers are gone.
     var usesBookmarks = false
+    var linkedContents: [TOCEntry]?
     var textlessPages = IndexSet()
     var textlessPageRatio: Double
 
@@ -97,6 +98,7 @@ enum PDFAnalysis {
         for index in pages.indices where !furniture[index].isEmpty {
             pages[index].lines = pages[index].lines.enumerated().filter { !furniture[index].contains($0.offset) }.map(\.element)
         }
+        let links = try PrintedLinks.analyze(&pages)
         let profile = BodyProfile(pages: pages)
         try Task.checkCancellation()
 
@@ -111,7 +113,8 @@ enum PDFAnalysis {
         let lineTexts = pages.flatMap { $0.lines.map(\.text) }
         let vocabulary = try Dehyphenator.vocabulary(of: lineTexts)
         let reflow = Reflow(
-            profile: profile, dehyphenator: Dehyphenator(bookWords: vocabulary.words, bookCompounds: vocabulary.compounds))
+            profile: profile, dehyphenator: Dehyphenator(bookWords: vocabulary.words, bookCompounds: vocabulary.compounds),
+            printedLinks: links)
         // Over every page: a PDF of more than `PDFBook.maxPages` pages is refused (`.tooLong`).
         let textless = pages.filter(\.lines.isEmpty).count
         let textlessRatio = pages.isEmpty ? 1 : Double(textless) / Double(pages.count)
@@ -132,7 +135,13 @@ enum PDFAnalysis {
         } else {
             contents = headingContents(try reflow.run(pages: pages, layouts: layouts).paragraphs)
         }
-        if !contents.usesBookmarks, pages.contains(where: \.recognized) { ScanHeadings.enrich(&contents) }
+        if contents.usesBookmarks {
+            if !reflow.printedLinks.isEmpty {
+                contents.linkedContents = PDFBook.remappedEntries(contents.paragraphs, starts: contents.chapters.map { $0.paragraphs.lowerBound })
+            }
+        } else if !reflow.printedLinks.isEmpty || pages.contains(where: \.recognized) {
+            ScanHeadings.enrich(&contents)
+        }
         contents.textlessPages = IndexSet(pages.lazy.filter(\.lines.isEmpty).map(\.index))
         contents.textlessPageRatio = textlessRatio
         let sizes = Set(contents.paragraphs.compactMap(\.headingSize)).sorted(by: >)

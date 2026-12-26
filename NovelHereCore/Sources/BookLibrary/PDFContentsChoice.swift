@@ -9,6 +9,17 @@ public enum PDFContentsPreference {
 
 extension BookLibrary {
     @concurrent
+    private static func detect(_ stored: StoredPDFContents, onlyLinked: Bool) async throws -> [TOCEntry] {
+        try stored.detected(onlyLinked: onlyLinked)
+    }
+
+    func needsLegacyLinking(_ book: BookRecord) -> Bool {
+        guard let source = sourceFileURL(of: book) else { return false }
+        let marker = source.deletingLastPathComponent().appendingPathComponent("pdf-contents-mode")
+        return (try? String(contentsOf: marker, encoding: .utf8)) != "automatic-linked"
+    }
+
+    @concurrent
     public nonisolated func hasPDFBookmarks(_ book: BookRecord) async -> Bool {
         guard book.format == .pdf, let url = sourceFileURL(of: book) else { return false }
         let marker = url.deletingLastPathComponent().appendingPathComponent("pdf-contents-mode")
@@ -17,16 +28,25 @@ extension BookLibrary {
     }
 
     /// Used by all navigation surfaces after the reader opts in.
-    public func automaticContents(for book: BookRecord) async throws -> [TOCEntry] {
+    public func automaticContents(for book: BookRecord, onlyLinked: Bool = false) async throws -> [TOCEntry] {
         guard book.format == .pdf else { return book.toc }
         if let entries = detectedPDFContents.value(for: book.id) { return entries }
-        var entries: [TOCEntry] = []
+        if let source = sourceFileURL(of: book) {
+            let url = source.deletingLastPathComponent().appendingPathComponent("pdf-linked-contents")
+            if let data = try? Data(contentsOf: url), let links = try? JSONDecoder().decode([TOCEntry].self, from: data),
+               !links.isEmpty {
+                detectedPDFContents.insert(links, for: book.id, cost: 1)
+                return links
+            }
+        }
+        var stored = StoredPDFContents()
         for index in 0..<book.chapterCount {
             try Task.checkCancellation()
             let text = try storedContent(bookID: book.id, index: index).text
-            entries += PDFBook.detectedEntries(in: text, chapterIndex: index)
+            stored.append(text)
             await Task.yield()
         }
+        let entries = try await Self.detect(stored, onlyLinked: onlyLinked)
         try Task.checkCancellation()
         guard try catalog.book(id: book.id) == book else { return book.toc }
         let result = entries.isEmpty ? book.toc : entries

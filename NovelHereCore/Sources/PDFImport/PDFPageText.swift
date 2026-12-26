@@ -71,6 +71,7 @@ struct PDFTextLine: Sendable, Hashable, Codable {
     /// edge, so the line is no indented paragraph start, and neither are the lines beside
     /// the cap.
     var dropCap: PDFBox?
+    var recognitionConfidence: Float?
 
     init(text: String, box: PDFBox, spans: [PDFTextSpan], size: Double? = nil, dropCap: PDFBox? = nil) {
         self.text = text

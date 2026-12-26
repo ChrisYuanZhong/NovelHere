@@ -70,3 +70,47 @@ extension PDFContentsChoiceTests {
         #expect(navigation.range(at: entries[0].position, map: .identity(length: 80)) == 8..<52)
     }
 }
+
+extension PDFContentsChoiceTests {
+    @Test func printedLinksSurviveRelaunchWithoutReplacingBookmarks() async throws {
+        let fixture = try LibraryFixture()
+        let bytes = try SimplePDF.text(pages: [
+            ["Contents", "The Northern Road ... 4", "Crossing the Lake ... 12", "The Southern Road ... 27"],
+            ["The Northern Road", "Morning came.", "Crossing the Lake", "Evening fell."],
+            ["The Southern Road", "They returned."]
+        ])
+        let original = try #require(PDFDocument(data: bytes))
+        let pdf = PDFDocument()
+        for i in 0..<original.pageCount {
+            pdf.insert(try #require(original.page(at: i)?.copy() as? PDFPage), at: i)
+        }
+        let root = PDFOutline()
+        for i in 1...2 {
+            let bookmark = PDFOutline()
+            bookmark.label = "Bookmark \(i)"
+            bookmark.destination = PDFDestination(page: try #require(pdf.page(at: i)), at: CGPoint(x: 0, y: 600))
+            root.insertChild(bookmark, at: i - 1)
+        }
+        pdf.outlineRoot = root
+        let url = try fixture.write(try #require(pdf.dataRepresentation()), named: "Roads.pdf")
+        let book = try await fixture.library.importBook(from: url).book
+        let key = PDFContentsPreference.key(book.id)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        #expect(book.toc.map(\.title) == ["Bookmark 1", "Bookmark 2"])
+        let source = try #require(fixture.library.sourceFileURL(of: book))
+        let cache = source.deletingLastPathComponent().appendingPathComponent("pdf-linked-contents")
+        #expect(FileManager.default.fileExists(atPath: cache.path))
+        UserDefaults.standard.set(true, forKey: key)
+        let library = fixture.relaunched()
+        let outline = try await library.outline(bookID: book.id)
+        #expect(outline.toc.map(\.title) == ["Contents", "The Northern Road", "Crossing the Lake", "The Southern Road"])
+        for entry in outline.toc {
+            let chapter = try await library.storedContent(bookID: book.id, index: entry.chapterIndex)
+            #expect((chapter.text as NSString).substring(from: entry.utf16Offset).hasPrefix(entry.title))
+        }
+        try FileManager.default.removeItem(at: cache)
+        #expect(try await fixture.relaunched().outline(bookID: book.id).toc == outline.toc)
+        UserDefaults.standard.set(false, forKey: key)
+        #expect(try await library.outline(bookID: book.id).toc == book.toc)
+    }
+}

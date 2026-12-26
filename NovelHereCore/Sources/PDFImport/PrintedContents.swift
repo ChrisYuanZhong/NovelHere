@@ -35,7 +35,8 @@ struct PrintedContents {
         text.utf16.count <= 64 && captions.contains(key(text))
     }
 
-    private struct Reference {
+    struct Reference {
+        let title: String
         let index: Int
         let page: Int
         let leader: Bool
@@ -44,10 +45,10 @@ struct PrintedContents {
 
     // Handle decimal digits from any script, OCR-glued numbers, and Roman front
     // matter. Never count a bare chapter number (e.g. "Chapter 12") as a page.
-    private static func reference(_ text: String, at index: Int) -> Reference? {
+    static func reference(_ text: String, at index: Int) -> Reference? {
         let line = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
         guard let last = line.last else { return nil }
-        guard last.isWholeNumber || "ivxlIVXL".contains(last) || line.first?.isWholeNumber == true else { return nil }
+        guard last.isWholeNumber || "ivxlcdIVXLCD".contains(last) || line.first?.isWholeNumber == true else { return nil }
         let leader = ["..", "…", "⋯", "··", "••", "——", "--", "ــ", "．．"].contains { line.contains($0) }
         let value: Int
         let prefix: Substring
@@ -63,17 +64,12 @@ struct PrintedContents {
             prefix = line.dropFirst(digits.count)
             value = digits.reduce(0) { $0 * 10 + ($1.wholeNumberValue ?? 0) }
         } else {
-            let roman = line.reversed().prefix { "ivxlIVXL".contains($0) }
+            let roman = line.reversed().prefix { "ivxlcdIVXLCD".contains($0) }
             guard !roman.isEmpty, roman.count <= 8 else { return nil }
             prefix = line.dropLast(roman.count)
             guard leader || prefix.last?.isWhitespace == true else { return nil }
-            var previous = 0, total = 0
-            for letter in roman {
-                let digit = ["i": 1, "v": 5, "x": 10, "l": 50][letter.lowercased()] ?? 0
-                total += digit < previous ? -digit : digit
-                previous = digit
-            }
-            value = total
+            guard let number = PageNumberPattern.romanValue(line.suffix(roman.count)) else { return nil }
+            value = number
         }
         guard value > 0, prefix.contains(where: \.isLetter) else { return nil }
         let numbered = prefix.contains(where: \.isNumber)
@@ -81,10 +77,28 @@ struct PrintedContents {
             let label = prefix.trimmingCharacters(in: .whitespaces)
             guard label.last?.isPunctuation == true || HeadingChapters.standard.kind(of: label) != nil else { return nil }
         }
-        return Reference(index: index, page: value, leader: leader, numbered: numbered)
+        let title = prefix.trimmingCharacters(in: CharacterSet(charactersIn: ".．…⋯•·—-ـ：: ").union(.whitespaces))
+        return Reference(title: title, index: index, page: value, leader: leader, numbered: numbered)
     }
 
     init(_ paragraphs: [PDFParagraph]) {
+        if paragraphs.contains(where: { $0.printedLink != nil }) {
+            for (i, paragraph) in paragraphs.enumerated() {
+                if case .contents(let title) = paragraph.printedLink {
+                    rows.insert(i)
+                    titles[i] = title
+                }
+            }
+            return
+        }
+        detect(count: paragraphs.count) { paragraphs[$0].text }
+    }
+
+    init(rows: [PrintedLinks.Row]) {
+        detect(count: rows.count) { rows[$0].text }
+    }
+
+    private mutating func detect(count: Int, text: (Int) -> String) {
         var marker: Int?
         var references: [Reference] = []
         func finish() {
@@ -101,13 +115,14 @@ struct PrintedContents {
             guard leaders >= 2 || (ordered * 2 >= references.count - 1 &&
                 (marker != nil || continuation || numbered >= 3)) else { return }
             if !continuation {
-                titles[start] = marker.map { paragraphs[$0].text } ?? String(localized: "Contents")
+                titles[start] = marker.map(text) ?? String(localized: "Contents")
             }
             rows.insert(integersIn: start...last.index)
         }
-        for (i, paragraph) in paragraphs.enumerated() {
-            guard paragraph.length <= 100 else { finish(); continue }
-            let line = paragraph.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        for i in 0..<count {
+            let raw = text(i)
+            guard raw.utf16.count <= 100 else { finish(); continue }
+            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let last = line.last else { continue }
             if Self.isCaption(line) {
                 finish()

@@ -181,6 +181,9 @@ public final class PDFBook: BookSource {
         (try? analyzed())?.toc ?? []
     }
 
+    /// Automatic destinations in the stored coordinates of a bookmarked PDF.
+    public var linkedContents: [TOCEntry]? { (try? analyzed())?.linkedContents }
+
     /// The selected destinations came from the PDF outline.
     public var usesBookmarks: Bool { (try? analyzed())?.usesBookmarks ?? false }
 

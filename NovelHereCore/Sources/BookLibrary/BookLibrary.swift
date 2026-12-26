@@ -443,8 +443,8 @@ public actor BookLibrary: BookTextSource {
         let automatic = book.format == .pdf && UserDefaults.standard.bool(forKey: key)
         if book.format == .pdf {
             let embedded = await hasPDFBookmarks(book)
-            if embedded && automatic {
-                guard let entries = try? await automaticContents(for: book) else { return outline }
+            if embedded ? automatic : needsLegacyLinking(book) {
+                guard let entries = try? await automaticContents(for: book, onlyLinked: !embedded) else { return outline }
                 outline.toc = entries
             }
             if !embedded || outline.toc != book.toc {

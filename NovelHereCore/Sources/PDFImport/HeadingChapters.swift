@@ -88,7 +88,10 @@ struct HeadingChapters {
                 close()
                 stretch = Stretch(title: title, kind: nil, headingParagraph: PrintedContents.isCaption(paragraph.text) ? index : nil,
                                   start: index, end: index)
-            } else if !printed.rows.contains(index), let kind = kind(of: paragraph.text) {
+            } else if case .heading(let title, 0) = paragraph.printedLink {
+                close()
+                stretch = Stretch(title: title, kind: .chapter, headingParagraph: index, start: index, end: index)
+            } else if paragraph.printedLink == nil, !printed.rows.contains(index), let kind = kind(of: paragraph.text) {
                 // Some books print every heading twice; the repeat stays in the chapter as text.
                 let repeats = stretch.map { $0.paragraphCount == 1 && $0.kind != nil && $0.title == paragraph.text } ?? false
                 if !repeats {
@@ -123,7 +126,7 @@ struct HeadingChapters {
     /// contents chapter, retaining an immediately preceding printed caption.
     private static func foldingContentsLists(_ spans: [Span], paragraphs: [PDFParagraph]) -> [Span] {
         func isBareHeading(_ span: Span) -> Bool {
-            span.kind != nil && span.partCount == 1 && span.end - span.start == 1
+            paragraphs[span.start].printedLink == nil && span.kind != nil && span.partCount == 1 && span.end - span.start == 1
         }
         var folded: [Span] = []
         var index = 0

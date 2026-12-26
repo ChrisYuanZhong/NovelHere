@@ -157,7 +157,8 @@ enum PDFOCRReader {
             let style = PDFTextStyle(size: max(1, rect.height))
             var builder = LineBuilder()
             builder.append(candidate.string, pageRange: NSRange(location: 0, length: candidate.string.utf16.count), style: style)
-            if let (line, _) = builder.finish(box: rect) {
+            if var (line, _) = builder.finish(box: rect) {
+                line.recognitionConfidence = candidate.confidence
                 characters += line.text.utf16.count
                 guard characters <= PDFPageReader.maxCharactersPerPage, lines.count < PDFPageReader.maxLinesPerPage else {
                     throw PDFOCRError.page(index)

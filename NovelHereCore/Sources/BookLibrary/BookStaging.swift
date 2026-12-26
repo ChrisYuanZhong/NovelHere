@@ -38,7 +38,10 @@ struct BookStaging {
             try storeCover(of: source, in: directory)
             try LibraryFiles.write(Data(sourceHash.utf8), to: BookFiles.sourceHashFile(in: directory))
             if let pdf = source.book as? PDFBook {
-                let mode = pdf.usesBookmarks ? "embedded" : "automatic"
+                let mode = pdf.usesBookmarks ? "embedded" : "automatic-linked"
+                if let entries = pdf.linkedContents, let data = try? JSONEncoder().encode(entries) {
+                    try LibraryFiles.write(data, to: directory.appendingPathComponent("pdf-linked-contents"))
+                }
                 try LibraryFiles.write(Data(mode.utf8), to: directory.appendingPathComponent("pdf-contents-mode"))
             }
             if source.recognized {
