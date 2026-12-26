@@ -226,6 +226,33 @@ import Testing
         #expect(entries(harness, .sessionActivated).last?.mixes == nil)
     }
 
+    @Test(arguments: [2.0, 780.0])
+    func remoteResumeKeepsTheNextPauseDespiteStaleAudioHints(seconds: Double) async throws {
+        let harness = try await playing()
+        harness.session.setRoute(.init(ports: [.bluetoothA2DP]))
+        await harness.coordinator.handle(.routeChanged(.other))
+        await harness.coordinator.handle(.enteredBackground)
+        await harness.coordinator.handle(.remoteCommand(.pause))
+        await harness.advance(by: seconds)
+        harness.session.setOtherAudio(.primary)
+        await harness.coordinator.handle(.remoteCommand(.play))
+        try #require(!harness.queue.isEmpty)
+        await harness.play(item: 0)
+        #expect(harness.session.modes == [false, false])
+        #expect(!harness.coordinator.isMixing)
+        #expect(harness.coordinator.snapshot.state == .playing)
+        await harness.coordinator.handle(.remoteCommand(.pause))
+        #expect(harness.coordinator.snapshot.state == .paused)
+    }
+
+    @Test func systemToggleStillMixesDuringACall() async throws {
+        let harness = try await playing()
+        harness.session.setSpeechDeferred(true)
+        await harness.coordinator.handle(.interruptionBegan(.init(source: 2, reason: 0)))
+        await harness.coordinator.handle(.remoteCommand(.togglePlayPause))
+        #expect(harness.session.modes == [false, true])
+    }
+
     /// From the background the system refuses a session that would stop another app's: beside
     /// it then, in the same play.
     @Test func aPlayThatMayNotInterruptJoins() async throws {

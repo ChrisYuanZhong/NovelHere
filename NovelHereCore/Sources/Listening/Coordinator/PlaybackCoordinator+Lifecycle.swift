@@ -8,12 +8,12 @@ extension PlaybackCoordinator {
     /// Feeds the machine and carries out its effects. A start that fails (session or
     /// renderer) after `play` or an interruption's end is fed back as `playFailed`, so the
     /// machine returns to paused (after an interruption: paused and ready), and reported.
-    func perform(_ input: LifecycleMachine.Input, requestedPlay: Bool = false) async throws(PlaybackError) {
+    func perform(_ input: LifecycleMachine.Input, requestedPlay: PlayRequest? = nil) async throws(PlaybackError) {
         // Resolve the start before the lifecycle changes the paused phase to playing.
         let time = now
         let start: SessionStart = switch input {
         case .rejoin: .rejoin
-        case .play where requestedPlay: await requestedSessionStart(at: time)
+        case .play where requestedPlay != nil: await requestedSessionStart(at: time, remote: requestedPlay?.remoteCode != nil)
         default: .automatic
         }
         let effects = lifecycle.handle(input, now: time, keepReadySeconds: preferences.keepReadySeconds)

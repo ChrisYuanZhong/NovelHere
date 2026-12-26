@@ -155,7 +155,7 @@ extension PlaybackCoordinator {
         // CarPlay, whose Play it would ignore (`RemoteGate`, decisions 68, 91).
         if isOpenBookActive { showsNowPlaying = true }
         do throws(PlaybackError) {
-            try await perform(.play, requestedPlay: true)
+            try await perform(.play, requestedPlay: request)
         } catch {
             // `'!pla'`: tried again shortly (`ActivationRetry`), and reported only if that
             // fails too; the caller waits for it (`pendingPlayOutcome`).

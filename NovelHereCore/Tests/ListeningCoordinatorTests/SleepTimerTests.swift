@@ -30,6 +30,43 @@ import TTSPlanning
         SleepTimerStatus(setting: .minutes(minutes), secondsLeft: left, isCounting: counting)
     }
 
+    /// Both paths of the reader's Read from Here action must keep the original countdown.
+    @Test(arguments: [false, true], [false, true])
+    func readFromHerePreservesRemainingMinutes(otherBook: Bool, listeningOnly: Bool) async throws {
+        var preferences = ListeningPreferences(playsWithOtherApps: true)
+        preferences.sleepTimerCountsListeningOnly = listeningOnly
+        let harness = await Self.harness(preferences: preferences)
+        harness.session.setOtherAudio(.primary)
+        let other = "second book"
+        harness.text.add(bookID: other, metadata: BookMetadata(title: "Book", author: nil, language: "zh-CN"),
+                         chapters: [Fixture.chapter(0, paragraphs: [2])])
+        let chapter = try await harness.text.chapter(bookID: other, index: 0)
+        let piece = Fixture.piece(chapter, sentences: 0..<2)
+        harness.pieces.add(piece)
+        harness.setAudio(Fixture.audio(chapter, stored: [piece]))
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.coordinator.setSleepTimer(.minutes(20))
+        await harness.advance(by: 180)
+        if otherBook {
+            let target = TextPosition(chapterIndex: 0, utf16Offset: 0)
+            _ = try await harness.coordinator.play(bookID: other, at: .text(target))
+        } else {
+            try await harness.coordinator.seek(to: TextPosition(chapterIndex: 1, utf16Offset: 0))
+            _ = try await harness.coordinator.play()
+        }
+        try #require(!harness.queue.isEmpty)
+        await harness.play(item: 0)
+        #expect(harness.coordinator.snapshot.activeBookID == (otherBook ? other : Fixture.bookID))
+        #expect(harness.coordinator.snapshot.sleepTimer?.secondsLeft == 1020)
+        await harness.coordinator.handle(.enteredBackground)
+        await harness.advance(by: 1020)
+        #expect(harness.lifecycleEvents.contains(.sleepTimerFired))
+        await harness.advance(by: JoinPolicy.fadeOutSeconds + 0.01)
+        #expect(harness.coordinator.snapshot.state == .paused)
+        #expect(harness.coordinator.snapshot.sleepTimer == nil)
+    }
+
     @Test func minutesFadeOutThenPause() async throws {
         let harness = await Self.harness()
         _ = try await harness.openAndPlay()

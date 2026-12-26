@@ -38,13 +38,13 @@ extension PlaybackCoordinator {
 
     // MARK: - Activating
 
-    enum SessionStart { case automatic, rejoin, manualMix, exclusiveFirst }
+    enum SessionStart { case automatic, rejoin, manualMix, remoteExclusive, exclusiveFirst }
 
     // A long background pause can prevent a mixed engine from restarting.
     // Compare once at activation. No timer or audio change while paused.
     static let shortPauseSeconds: TimeInterval = 4
 
-    func requestedSessionStart(at time: TimeInterval) async -> SessionStart {
+    func requestedSessionStart(at time: TimeInterval, remote: Bool) async -> SessionStart {
         guard preferences.playsWithOtherApps else { return .automatic }
         // Explicit playback may accompany a call or voice interaction, even after a long pause.
         if await dependencies.session.shouldDeferSpeech() { return .manualMix }
@@ -55,6 +55,10 @@ extension PlaybackCoordinator {
         case .interrupted: return .manualMix
         case .idle, .stopped, .playing: pausedAt = nil
         }
+        // A system Play was routed to us while we owned Now Playing. Keep that
+        // session for the next Pause even if an alarm left a stale audio hint.
+        // Explicit mixed starts above and the cannot-interrupt fallback still win.
+        if remote, !isMixing { return .remoteExclusive }
         guard let pausedAt, time - pausedAt > Self.shortPauseSeconds else { return .automatic }
         return .exclusiveFirst
     }
@@ -63,7 +67,7 @@ extension PlaybackCoordinator {
         let mixes = switch start {
         case .automatic: await sharing(.audioBeforeActivation).mixes
         case .rejoin, .manualMix: true
-        case .exclusiveFirst: false
+        case .remoteExclusive, .exclusiveFirst: false
         }
         // The interrupted engine was attached to exclusive output. Build against
         // the mixed session after activation without losing the queued sentence.

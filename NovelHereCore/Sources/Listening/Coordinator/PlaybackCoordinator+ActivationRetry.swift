@@ -252,7 +252,7 @@ extension PlaybackCoordinator {
         activationRetry = retry
         activationAttempt = retry.attempts
         do throws(PlaybackError) {
-            try await perform(.play, requestedPlay: retry.play != nil)
+            try await perform(.play, requestedPlay: retry.play)
         } catch {
             activationAttempt = 0
             // A Pause was given meanwhile: it ends the retries at its turn.
