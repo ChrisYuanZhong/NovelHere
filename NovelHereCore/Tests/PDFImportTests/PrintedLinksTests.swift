@@ -4,6 +4,13 @@ import Testing
 @testable import PDFImport
 
 struct PrintedLinksTests {
+    private func stripMargins(_ pages: inout [PDFPageText]) {
+        let dropped = PageFurniture.furniture(in: pages, bodySize: 10)
+        for i in pages.indices {
+            pages[i].lines = pages[i].lines.enumerated().filter { !dropped[i].contains($0.offset) }.map(\.element)
+        }
+    }
+
     @Test func legacyChaptersKeepOffsetsWithMergedRowsAndWrongPageNumbers() throws {
         var stored = StoredPDFContents()
         stored.append("目录\n第3章 数据洽埋43\n3.1 引言43 3.1.1 业务驱动因素45 3.1.2 目标和原则46\n3.2 活动999\n3.2.1 规划组织数据治理53\n3.2.2\n新的方法54")
@@ -100,9 +107,72 @@ extension PrintedLinksTests {
                                          RuleTests.line("We counted \(i) snowflakes.", y: 533)], index: i))
         }
         for i in pages.indices { pages[i].recognized = true }
-        let links = try PrintedLinks.analyze(&pages)
+        stripMargins(&pages)
+        let links = try PrintedLinks.analyze(pages)
         #expect(links[3] == .heading("Chapter 1 Snow", 0))
         #expect(pages[1].lines.last?.text == "Chapter 1 Snow was our favorite.")
         #expect(pages.dropFirst(2).allSatisfy { $0.lines.count == 1 })
+    }
+}
+
+extension PrintedLinksTests {
+    @Test func fragmentedDirectoryAndUnmatchedChapterKeepTheHierarchy() throws {
+        var stored = StoredPDFContents()
+        stored.append("目录\n第1章 春天1\n1.1 花开2\n无法辨认。\n第2章 山中旧事15\n2.1 沿途17\n2.1.1 风景19\n附录：484")
+        stored.append("第1章 春天\n1.1 花开\n正文。")
+        stored.append("第2章 远方\n2.1 沿途\n正文。\n第 2 章 远方\n2.1.1 风景\n序、组织和访问。通过评估会揭示内容创建的生产、工作流程和审批流程的简化方法。一个统一的")
+        let entries = try stored.detected()
+        #expect(entries.map(\.title) == ["目录", "第1章 春天", "1.1 花开", "第2章 远方", "2.1 沿途", "2.1.1 风景"])
+        #expect(entries.map(\.level) == [0, 0, 1, 0, 1, 2])
+    }
+
+    @Test func linkedChildUsesRecoveredParentLevel() throws {
+        var stored = StoredPDFContents()
+        stored.append("Contents\nChapter 11 Snow ... 10\n11.1.1 Snowflakes ... 12\n11.1.2 Ice ... 14")
+        stored.append("Chapter 11 Snow\n11.1 Winter\nThe first snow.\n11.1.1 Snowflakes\n11. 1. 2 Ice")
+        #expect(try stored.detected().map(\.level) == [0, 0, 1, 2, 2])
+    }
+
+    @Test func marginRemovalDoesNotRequireAPrintedList() throws {
+        var pages = [RuleTests.page([RuleTests.line("第3章 数据治理", y: 430), RuleTests.line("正文。", y: 400)])]
+        for i in 1...5 {
+            var lines = [RuleTests.line("第3章数据治理", y: 540)]
+            if i == 4 { lines = [RuleTests.line("第3章数据洽理", y: 540)] }
+            if i == 2 { lines = [RuleTests.line("第3章", y: 540), RuleTests.line("数据治理", x: 80, y: 540)] }
+            pages.append(RuleTests.page(lines + [RuleTests.line("第\(i)段。", y: 526)], index: i))
+        }
+        for i in pages.indices { pages[i].recognized = true }
+        stripMargins(&pages)
+        #expect(pages.first?.lines.count == 2)
+        #expect(pages.dropFirst().allSatisfy { $0.lines.count == 1 })
+    }
+
+    @Test func scannedCitationWaitsForTheEndOfTheParagraph() throws {
+        var pages = [RuleTests.page([RuleTests.line("标准应该具有强", y: 100, width: 300),
+                                     RuleTests.line("• http: //example.org", y: 72, style: .init(size: 7))]),
+                     RuleTests.page([RuleTests.line("制性。", y: 480)], index: 1)]
+        for i in pages.indices { pages[i].recognized = true }
+        try PDFOCRReader.normalizeBody(in: &pages)
+        #expect(try RuleTests.paragraphs(pages) == ["标准应该具有强制性。", "• http: //example.org"])
+    }
+}
+
+extension PrintedLinksTests {
+    @Test func consecutiveDirectoryPagesSurviveDamagedRows() throws {
+        let pages = [
+            ["Inhalt", "Kapitel 1 Frühling ... 1", "Kapitel 2 Sommer ... 4", "Kapitel 3 Herbst ... 9"],
+            ["Unlesbar。", "Fortsetzung。", "Kapitel 4 Winter ... 15", "Kapitel 5 Eis ... 20", "Kapitel 6 Schnee ... 25"],
+            ["Kapitel 1 Frühling", "Der Tag beginnt.", "Kapitel 2 Sommer", "Es ist warm."],
+            ["Kapitel 3 Herbst", "Die Blätter fallen.", "Kapitel 4 Winter", "Es schneit."]
+        ]
+        var rows: [PrintedLinks.Row] = []
+        for (page, lines) in pages.enumerated() {
+            for line in lines { rows.append(.init(text: line, index: rows.count, page: page)) }
+        }
+        let links = try PrintedLinks.resolve(rows)
+        #expect(links[0] == .contents("Inhalt"))
+        #expect((1...8).allSatisfy { links[$0] == .contents(nil) })
+        #expect(links[9] == .heading("Kapitel 1 Frühling", 0))
+        #expect(links[15] == .heading("Kapitel 4 Winter", 0))
     }
 }

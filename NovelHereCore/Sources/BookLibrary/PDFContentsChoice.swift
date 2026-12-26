@@ -4,6 +4,11 @@ import ListeningContracts
 import PDFImport
 
 public enum PDFContentsPreference {
+    // Older links included running headers. Rebuild them from stored text
+    // without changing reading offsets or the user's bookmark preference.
+    static let automaticMode = "automatic-linked-v2"
+    static let linkedFile = "pdf-linked-contents-v2"
+
     public static func key(_ bookID: String) -> String { "pdfAutomaticContents." + bookID }
 }
 
@@ -16,7 +21,7 @@ extension BookLibrary {
     func needsLegacyLinking(_ book: BookRecord) -> Bool {
         guard let source = sourceFileURL(of: book) else { return false }
         let marker = source.deletingLastPathComponent().appendingPathComponent("pdf-contents-mode")
-        return (try? String(contentsOf: marker, encoding: .utf8)) != "automatic-linked"
+        return (try? String(contentsOf: marker, encoding: .utf8)) != PDFContentsPreference.automaticMode
     }
 
     @concurrent
@@ -32,7 +37,7 @@ extension BookLibrary {
         guard book.format == .pdf else { return book.toc }
         if let entries = detectedPDFContents.value(for: book.id) { return entries }
         if let source = sourceFileURL(of: book) {
-            let url = source.deletingLastPathComponent().appendingPathComponent("pdf-linked-contents")
+            let url = source.deletingLastPathComponent().appendingPathComponent(PDFContentsPreference.linkedFile)
             if let data = try? Data(contentsOf: url), let links = try? JSONDecoder().decode([TOCEntry].self, from: data),
                !links.isEmpty {
                 detectedPDFContents.insert(links, for: book.id, cost: 1)

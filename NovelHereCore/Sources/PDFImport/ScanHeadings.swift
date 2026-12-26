@@ -5,7 +5,7 @@ import Foundation
 /// gaps, infer additional destinations from standalone, ordered section numbers.
 enum ScanHeadings {
     private static let section = try! NSRegularExpression(
-        pattern: #"^([0-9]{1,4}(?:[.．][0-9]{1,3}){1,3})[ ：:、]*([\p{Lo}\p{Lu}\p{Lt}][^。！？；，,;!?…]{0,60})$"#)
+        pattern: #"^([0-9]{1,4}(?: *[.．] *[0-9]{1,3}){1,3})[ ：:、]*([\p{Lo}\p{Lu}\p{Lt}][^。！？；，,;!?…]{0,60})$"#)
     private static let chapter = try! NSRegularExpression(pattern: #"^(?:第 *|(?i:chapter) +)([0-9]{1,4})(?: *章|\b)"#)
 
     static func path(_ text: String) -> [Int]? {
@@ -13,7 +13,7 @@ enum ScanHeadings {
               let match = section.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let range = Range(match.range(at: 1), in: text), text.last?.isNumber != true,
               !text.hasSuffix(".") else { return nil }
-        return text[range].split(whereSeparator: { $0 == "." || $0 == "．" }).compactMap { Int($0) }
+        return text[range].filter { !$0.isWhitespace }.split(whereSeparator: { $0 == "." || $0 == "．" }).compactMap { Int($0) }
     }
 
     static func enrich(_ contents: inout PDFContents) {
@@ -23,11 +23,13 @@ enum ScanHeadings {
         // a TOC entry, but later parts can still contain linked subsections.
         var previous: [Int] = []
         var baseLevel = 0
+        var levels: [[Int]: Int] = [:]
         for (index, stored) in contents.chapters.enumerated() {
             let span = stored.paragraphs
             if let entries = grouped[index] {
                 result += entries
                 previous = []
+                levels.removeAll(keepingCapacity: true)
                 guard entries.count == 1, let entry = entries.first, entry.utf16Offset == 0,
                       let first = span.first else { continue }
                 baseLevel = entry.level
@@ -44,19 +46,24 @@ enum ScanHeadings {
                 let paragraph = contents.paragraphs[i]
                 defer { offset += paragraph.length + 1 }
                 let title: String
-                let level: Int
+                var level: Int
                 if case .heading(let label, let depth) = paragraph.printedLink, depth > 0 {
                     title = label
                     level = depth
-                    if let path = path(label) { previous = path }
                 } else {
                     guard paragraph.printedLink == nil, paragraph.scannedHeading, !previous.isEmpty,
                           let path = path(paragraph.text), path.first == previous.first,
                           path.count <= previous.count + 1, path.dropLast().elementsEqual(previous.prefix(path.count - 1)),
                           previous.lexicographicallyPrecedes(path) else { continue }
-                    previous = path
                     title = paragraph.text
                     level = baseLevel + path.count - 1
+                }
+                // A parent missed in the printed list can still have been
+                // recovered from the body. Use its actual navigation depth.
+                if let path = path(title) {
+                    if let parent = levels[Array(path.dropLast())] { level = parent + 1 }
+                    levels[path] = level
+                    previous = path
                 }
                 result.append(TOCEntry(title: title, level: level, chapterIndex: index, utf16Offset: offset))
                 contents.paragraphs[i].runs.append(.init(range: 0..<paragraph.length, kind: .heading(level: level + 1)))

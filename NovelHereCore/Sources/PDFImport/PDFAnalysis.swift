@@ -98,7 +98,7 @@ enum PDFAnalysis {
         for index in pages.indices where !furniture[index].isEmpty {
             pages[index].lines = pages[index].lines.enumerated().filter { !furniture[index].contains($0.offset) }.map(\.element)
         }
-        let links = try PrintedLinks.analyze(&pages)
+        let links = try PrintedLinks.analyze(pages)
         let profile = BodyProfile(pages: pages)
         try Task.checkCancellation()
 

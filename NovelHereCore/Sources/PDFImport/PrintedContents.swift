@@ -94,8 +94,34 @@ struct PrintedContents {
         detect(count: paragraphs.count) { paragraphs[$0].text }
     }
 
-    init(rows: [PrintedLinks.Row]) {
-        detect(count: rows.count) { rows[$0].text }
+    init(rows input: [PrintedLinks.Row]) {
+        detect(count: input.count) { input[$0].text }
+        // A damaged leader or stray punctuation can break a long directory
+        // into several islands. Use consecutive reference-dense pages as a
+        // second signal. Never extend through a page of ordinary prose.
+        guard input.first?.page != nil else { return }
+        var start = 0
+        var active: Int?
+        while start < input.count {
+            var end = start + 1
+            while end < input.count, input[end].page == input[start].page { end += 1 }
+            let range = start..<end
+            defer { start = end }
+            let refs = range.filter { i in
+                input[i].text.utf16.count <= 100 && Self.reference(input[i].text, at: i) != nil
+            }
+            guard refs.count >= 3, refs.count * 4 >= range.count, let last = refs.last else {
+                active = nil
+                continue
+            }
+            if active == nil {
+                active = range.first { titles[$0] != nil || Self.isCaption(input[$0].text) }
+            }
+            guard let first = active, first <= last else { continue }
+            if titles[first] == nil { titles[first] = input[first].text }
+            for i in range where i > first && i <= last { titles[i] = nil }
+            rows.insert(integersIn: first...last)
+        }
     }
 
     private mutating func detect(count: Int, text: (Int) -> String) {
@@ -105,7 +131,15 @@ struct PrintedContents {
             defer { references.removeAll(keepingCapacity: true); marker = nil }
             guard let first = references.first, let last = references.last else { return }
             let start = marker ?? first.index
-            let continuation = rows.last.map { start - $0 <= 2 } ?? false
+            let continuation = rows.last.map { previous in
+                if start - previous <= 2 { return true }
+                guard start - previous <= 16 else { return false }
+                return (previous + 1..<start).allSatisfy { i in
+                    let line = text(i)
+                    return !line.contains("。") && line.utf16.count <= 100
+                        && HeadingChapters.standard.kind(of: line) == nil
+                }
+            } ?? false
             guard references.count >= (marker == nil && !continuation ? 3 : 2),
                   references.count * 4 >= last.index - first.index + 1 else { return }
             let leaders = references.filter(\.leader).count
@@ -117,7 +151,8 @@ struct PrintedContents {
             if !continuation {
                 titles[start] = marker.map(text) ?? String(localized: "Contents")
             }
-            rows.insert(integersIn: start...last.index)
+            let lower = continuation ? (rows.last ?? start) : start
+            rows.insert(integersIn: lower...last.index)
         }
         for i in 0..<count {
             let raw = text(i)

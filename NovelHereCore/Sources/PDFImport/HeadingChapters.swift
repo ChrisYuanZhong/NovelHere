@@ -53,7 +53,7 @@ struct HeadingChapters {
 
     func kind(of text: String) -> ChapterRule.Kind? {
         let length = text.utf16.count
-        guard length <= ChapterCut.maxTitleLength else { return nil }
+        guard length <= ChapterCut.maxTitleLength, !text.contains("。") else { return nil }
         let range = NSRange(location: 0, length: length)
         return matchers.first { $0.expression.firstMatch(in: text, range: range) != nil }?.kind
     }
@@ -93,7 +93,12 @@ struct HeadingChapters {
                 stretch = Stretch(title: title, kind: .chapter, headingParagraph: index, start: index, end: index)
             } else if paragraph.printedLink == nil, !printed.rows.contains(index), let kind = kind(of: paragraph.text) {
                 // Some books print every heading twice; the repeat stays in the chapter as text.
-                let repeats = stretch.map { $0.paragraphCount == 1 && $0.kind != nil && $0.title == paragraph.text } ?? false
+                let repeats = stretch.map { current in
+                    if current.paragraphCount == 1 && current.kind != nil && current.title == paragraph.text { return true }
+                    guard paragraph.scannedHeading, current.kind != nil else { return false }
+                    let title = PrintedLinks.Title(paragraph.text)
+                    return title.repeats(PrintedLinks.Title(current.title))
+                } ?? false
                 if !repeats {
                     close()
                     stretch = Stretch(title: paragraph.text, kind: kind, headingParagraph: index, start: index, end: index)

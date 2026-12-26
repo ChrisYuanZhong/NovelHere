@@ -21,7 +21,7 @@ enum PrintedLinks {
 
     // Keep the page, indentation and reading order before paragraph reflow. Vision
     // frequently reports the section number, title and page as three observations.
-    static func analyze(_ pages: inout [PDFPageText]) throws -> [Int: PrintedLink] {
+    static func analyze(_ pages: [PDFPageText]) throws -> [Int: PrintedLink] {
         var rows: [Row] = []
         var ordinal = 0
         for page in pages {
@@ -41,40 +41,7 @@ enum PrintedLinks {
             }
             ordinal += page.lines.count
         }
-        let links = try resolve(rows)
-        guard !links.isEmpty else { return [:] }
-
-        // A confirmed title repeated in the same upper margin on several
-        // scanned pages is a running header. Only remove complete rows and
-        // never the selected opening or repetitions within body paragraphs.
-        var repeats: [String: [(page: Int, range: Range<Int>, y: Double)]] = [:]
-        var base = 0
-        for (page, data) in pages.enumerated() {
-            defer { base += data.lines.count }
-            guard data.recognized, case .repeatedTitle = links[base],
-                  let first = data.lines.first, first.box.midY > data.height * (1 - PageFurniture.bandShare) else { continue }
-            var end = 1
-            while end < data.lines.count, Reflow.sameRow(data.lines[end - 1].box, data.lines[end].box) { end += 1 }
-            guard end < data.lines.count else { continue }
-            let key = Title(data.lines[..<end].map(\.text).joined(separator: " ")).key
-            repeats[key, default: []].append((page, base..<(base + end), first.box.midY / max(data.height, 1)))
-        }
-        var removed = IndexSet()
-        for group in repeats.values where group.count >= 3 {
-            let center = group.map(\.y).sorted()[group.count / 2]
-            let aligned = group.filter { abs($0.y - center) < 0.01 }
-            guard aligned.count >= 3 else { continue }
-            for row in aligned {
-                pages[row.page].lines.removeFirst(row.range.count)
-                removed.insert(integersIn: row.range)
-            }
-        }
-        guard !removed.isEmpty else { return links }
-        var mapped: [Int: PrintedLink] = [:]
-        for (index, link) in links where !removed.contains(index) {
-            mapped[index - removed.count(in: 0..<index)] = link
-        }
-        return mapped
+        return try resolve(rows)
     }
 
     // A legacy paragraph may contain several entries. Split only at a page
@@ -99,6 +66,12 @@ enum PrintedLinks {
         let number: String?
         let words: String
         var identity: String { (number ?? "") + "|" + key }
+        func repeats(_ other: Title) -> Bool {
+            guard let number, number == other.number else { return false }
+            return key == other.key || (min(words.count, other.words.count) >= 4 &&
+                PageFurniture.oneEditApart(key, other.key))
+        }
+
         // Separate the number before removing punctuation: 1.11 and 11.1 differ.
         private static let prefix = try! NSRegularExpression(
             pattern: #"^(?:第\s*([0-9]+)\s*[章回话話節节篇卷]|(?:[\p{L}]+\s+)?([0-9]+(?:\s*\.\s*[0-9]+)*)(?![0-9]))"#)
@@ -140,12 +113,12 @@ enum PrintedLinks {
         let starts = printed.titles.keys.sorted()
         guard let start = starts.first(where: { PrintedContents.isCaption(rows[$0].text) }) ?? starts.first,
               let caption = printed.titles[start] else { return [:] }
-        let limit = starts.first { $0 > start } ?? rows.count
-        guard let end = printed.rows.integerLessThan(limit), end + 1 < rows.count else { return [:] }
+        guard let end = printed.rows.rangeView.first(where: { $0.contains(start) })?.upperBound,
+              end < rows.count else { return [:] }
         var items: [Item] = []
         var pending = ""
         var positions: [Double] = []
-        for i in start...end {
+        for i in start..<end {
             let row = rows[i]
             let text = row.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !PrintedContents.isCaption(text), !text.isEmpty else { continue }
@@ -173,10 +146,10 @@ enum PrintedLinks {
                 }
             }
         }
-        let matches = try align(items, rows: rows, from: end + 1)
+        let matches = try align(items, rows: rows, from: end)
         guard matches.count >= 2 else { return [:] }
         var links: [Int: PrintedLink] = [:]
-        for i in start...end { links[rows[i].index] = .contents(nil) }
+        for i in start..<end { links[rows[i].index] = .contents(nil) }
         links[rows[start].index] = .contents(caption)
         var seen: Set<String> = []
         var paths: [String: Int] = [:]
@@ -188,6 +161,7 @@ enum PrintedLinks {
                 var parent = number.split(separator: ".").dropLast()
                 while !parent.isEmpty && paths[parent.joined(separator: ".")] == nil { parent = parent.dropLast() }
                 level = min(priorLevel + 1, parent.isEmpty ? 0 : (paths[parent.joined(separator: ".")] ?? -1) + 1)
+                if item.level > 0 && parent.isEmpty { continue }
                 paths[number] = level
             }
             priorLevel = level
@@ -199,7 +173,7 @@ enum PrintedLinks {
         }
         // A running chapter label can be indistinguishable from the opening in
         // stored text. Only suppress repetitions of an already linked numbered title.
-        for i in (end + 1)..<rows.count {
+        for i in end..<rows.count {
             let row = rows[i]
             guard links[row.index] == nil, row.text.utf16.count <= 120,
                   HeadingChapters.standard.kind(of: row.text) != nil,

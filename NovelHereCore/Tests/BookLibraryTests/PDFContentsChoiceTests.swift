@@ -98,7 +98,7 @@ extension PDFContentsChoiceTests {
         defer { UserDefaults.standard.removeObject(forKey: key) }
         #expect(book.toc.map(\.title) == ["Bookmark 1", "Bookmark 2"])
         let source = try #require(fixture.library.sourceFileURL(of: book))
-        let cache = source.deletingLastPathComponent().appendingPathComponent("pdf-linked-contents")
+        let cache = source.deletingLastPathComponent().appendingPathComponent(PDFContentsPreference.linkedFile)
         #expect(FileManager.default.fileExists(atPath: cache.path))
         UserDefaults.standard.set(true, forKey: key)
         let library = fixture.relaunched()
@@ -109,6 +109,8 @@ extension PDFContentsChoiceTests {
             #expect((chapter.text as NSString).substring(from: entry.utf16Offset).hasPrefix(entry.title))
         }
         try FileManager.default.removeItem(at: cache)
+        let stale = cache.deletingLastPathComponent().appendingPathComponent("pdf-linked-contents")
+        try JSONEncoder().encode(book.toc).write(to: stale)
         #expect(try await fixture.relaunched().outline(bookID: book.id).toc == outline.toc)
         UserDefaults.standard.set(false, forKey: key)
         #expect(try await library.outline(bookID: book.id).toc == book.toc)

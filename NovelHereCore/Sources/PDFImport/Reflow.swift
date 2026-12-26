@@ -167,7 +167,7 @@ struct Reflow {
         for (pageIndex, page) in pages.enumerated() {
             try Task.checkCancellation()
             let layout = pageIndex < layouts.count ? layouts[pageIndex] : PageLayout(columns: [], lineGap: 0, pitch: 12)
-            let notesStart = page.recognized ? nil : footnotesStart(in: page.lines, layout: layout)
+            let notesStart = page.recognized ? scannedURLNote(in: page) : footnotesStart(in: page.lines, layout: layout)
             var dropCapBottom: Double?
             for (index, line) in page.lines.enumerated() {
                 defer { ordinal += 1 }
@@ -198,6 +198,21 @@ struct Reflow {
     }
 
     // MARK: Classifying lines
+
+    /// OCR font sizes are normalized. Use the original geometry and a
+    /// URL at the bottom of the scan to defer a small, isolated citation.
+    private func scannedURLNote(in page: PDFPageText) -> Int? {
+        guard let last = page.lines.last, page.lines.count >= 2,
+              last.box.maxY < page.height * PageFurniture.bandShare else { return nil }
+        var start = page.lines.count - 1
+        while start > 0, Self.sameRow(page.lines[start - 1].box, page.lines[start].box) { start -= 1 }
+        guard start > 0 else { return nil }
+        let above = page.lines[start - 1].box
+        guard last.box.height < above.height * PageFurniture.smallSizeRatio,
+              above.minY - last.box.maxY > last.box.height * 0.5 else { return nil }
+        let label = page.lines[start...].map(\.text).joined().lowercased().filter { !$0.isWhitespace }
+        return label.range(of: #"^[•*†‡①-⑳0-9]*https?://"#, options: .regularExpression) == nil ? nil : start
+    }
 
     /// Where a page's footnotes start: the index of the first of its last lines in reading
     /// order that are smaller than the body, sit below all the rest with a gap between, and

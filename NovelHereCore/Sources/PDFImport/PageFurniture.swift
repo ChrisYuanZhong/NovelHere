@@ -219,11 +219,42 @@ enum PageFurniture {
             }
             if slotPages.count >= slotRepeats { dropped[candidate.page].insert(candidate.line) }
         }
+        removeRunningTitles(in: pages, dropped: &dropped)
         return dropped
     }
 
+    private static func removeRunningTitles(in pages: [PDFPageText], dropped: inout [Set<Int>]) {
+        // Find running chapter titles before linking. Otherwise a missing
+        // directory entry lets every occurrence become a chapter, and a
+        // cleaner OCR reading in the margin can win over the real opening.
+        var previous: PrintedLinks.Title?
+        var firstOccurrence: [String: Int] = [:]
+        var repeats: [String: [(page: Int, end: Int, y: Double)]] = [:]
+        for (page, data) in pages.enumerated() {
+            guard data.recognized, let first = data.lines.first, data.height > 0 else { continue }
+            var end = 1
+            while end < data.lines.count, Reflow.sameRow(data.lines[end - 1].box, data.lines[end].box) { end += 1 }
+            let label = data.lines[..<end].map(\.text).joined(separator: " ")
+            guard HeadingChapters.standard.kind(of: label) != nil else { continue }
+            let title = PrintedLinks.Title(label)
+            if previous.map({ title.repeats($0) }) != true { previous = title }
+            let key = previous?.identity ?? title.identity
+            if firstOccurrence[key] == nil { firstOccurrence[key] = page }
+            guard end < data.lines.count, first.box.midY > data.height * (1 - PageFurniture.bandShare) else { continue }
+            repeats[key, default: []].append((page, end, first.box.midY / data.height))
+        }
+        for (key, group) in repeats where group.count >= 3 {
+            let center = group.map(\.y).sorted()[group.count / 2]
+            let aligned = group.filter { abs($0.y - center) < 0.01 }
+            guard aligned.count >= 3 else { continue }
+            for row in aligned where row.page != firstOccurrence[key] {
+                dropped[row.page].formUnion(0..<row.end)
+            }
+        }
+    }
+
     /// Bounded Levenshtein distance without a matrix. Digits must agree.
-    private static func oneEditApart(_ a: String, _ b: String) -> Bool {
+    static func oneEditApart(_ a: String, _ b: String) -> Bool {
         let left = Array(a), right = Array(b)
         guard abs(left.count - right.count) <= 1, left.filter(\.isNumber) == right.filter(\.isNumber) else { return false }
         var i = 0
