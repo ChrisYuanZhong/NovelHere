@@ -411,3 +411,63 @@ import Testing
         #expect(throws: CancellationError.self) { try vocabulary.get() }
     }
 }
+
+extension RuleTests {
+    @Test func bookTitleWithVariableGlyphBoundsDoesNotInterruptPageTurn() throws {
+        var pages: [PDFPageText] = []
+        for i in 0..<7 {
+            var lines: [PDFTextLine] = []
+            if i == 2 {
+                lines = [Self.line("A History", y: 538, width: 50), Self.line("of Rivers", x: 108, y: 538)]
+            } else if i.isMultiple(of: 2) {
+                lines = [Self.line("A History of Rivers", y: 538, style: .init(size: i == 4 ? 14 : 10))]
+            }
+            lines.append(Self.line(i == 4 ? "们还会受到影响。" : "Opening line \(i)", y: i == 4 ? 519 : 508,
+                                   width: i == 4 ? 90 : Self.full))
+            lines.append(Self.line(i == 3 ? "人" : "End \(i)", y: 490, width: Self.full))
+            var page = Self.page(lines, index: i)
+            page.recognized = true
+            pages.append(page)
+        }
+        try PDFOCRReader.normalizeBody(in: &pages)
+        let text = try Self.paragraphs(pages).joined(separator: "\n")
+        #expect(!text.contains("History"))
+        #expect(!text.contains("Rivers"))
+        #expect(text.contains("人们还会受到影响。"))
+    }
+
+    @Test func repeatedProseAndAnIdenticalLineInsideTheTextBlockSurvive() {
+        let pages = (0..<7).map { i in
+            PDFPageText(index: i, width: 400, height: 600, lines: [
+                Self.line("A History of Rivers", y: 540, width: i == 3 ? Self.full : 100),
+                Self.line("The river flooded.", y: i == 3 ? 523 : (i == 4 ? 528 : 510), width: Self.full),
+                Self.line("A History of Rivers", y: 480)
+            ], recognized: true)
+        }
+        let dropped = PageFurniture.furniture(in: pages, bodySize: 10)
+        #expect(dropped[3].isEmpty)
+        #expect(dropped[4].isEmpty)
+        #expect(dropped.allSatisfy { !$0.contains(2) })
+    }
+}
+
+extension RuleTests {
+    @Test func shiftedChapterAndShortAppendixUseNearbyRunningHeads() {
+        var pages: [PDFPageText] = []
+        for i in 0...9 {
+            let opening = i == 0 || i == 7
+            let title = i == 7 ? "附录 B 访谈记录" : i == 9 ? "附录B 访谈记录" : "Chapter 8 Rivers"
+            var lines = [Self.line(title, x: opening ? 150 : 250, y: opening ? 450 : i == 5 ? 514 : 540, width: 100)]
+            if i == 3 { lines.insert(Self.line("23", y: 575), at: 0) }
+            if i > 0 && i.isMultiple(of: 2) { lines = [] }
+            lines.append(Self.line("Text on page \(i)", y: opening ? 405 : 480))
+            lines.append(Self.line("Next paragraph.", y: opening ? 390 : 468))
+            pages.append(PDFPageText(index: i, width: 400, height: 600, lines: lines, recognized: true))
+        }
+        let dropped = PageFurniture.furniture(in: pages, bodySize: 10)
+        #expect(dropped[0].isEmpty && dropped[7].isEmpty)
+        #expect(dropped[3] == [0, 1])
+        #expect(dropped[5] == [0])
+        #expect(dropped[9] == [0])
+    }
+}

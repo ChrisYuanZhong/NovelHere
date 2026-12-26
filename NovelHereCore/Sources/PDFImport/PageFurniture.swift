@@ -227,28 +227,80 @@ enum PageFurniture {
         // Find running chapter titles before linking. Otherwise a missing
         // directory entry lets every occurrence become a chapter, and a
         // cleaner OCR reading in the margin can win over the real opening.
+        struct Row {
+            let key: String
+            let end: Int
+            let left: Double
+            let right: Double
+            let y: Double
+            let isolated: Bool
+        }
         var previous: PrintedLinks.Title?
         var firstOccurrence: [String: Int] = [:]
-        var repeats: [String: [(page: Int, end: Int, y: Double)]] = [:]
+        var rows: [Int: Row] = [:]
         for (page, data) in pages.enumerated() {
-            guard data.recognized, let first = data.lines.first, data.height > 0 else { continue }
-            var end = 1
+            guard data.recognized, data.height > 0, data.width > 0 else { continue }
+            // A stray mark or a folio may already have been discarded above the title.
+            var start = 0
+            // Keep already identified headers as evidence for nearby pages.
+            while start < data.lines.count, dropped[page].contains(start),
+                  data.lines[start].text.count <= 1 || PageNumberPattern.matches(data.lines[start].text) {
+                start += 1
+            }
+            guard start < data.lines.count else { continue }
+            let first = data.lines[start]
+            var end = start + 1
             while end < data.lines.count, Reflow.sameRow(data.lines[end - 1].box, data.lines[end].box) { end += 1 }
-            let label = data.lines[..<end].map(\.text).joined(separator: " ")
-            guard HeadingChapters.standard.kind(of: label) != nil else { continue }
+            let label = data.lines[start..<end].map(\.text).joined(separator: " ")
+            guard label.utf16.count <= 100 else { continue }
             let title = PrintedLinks.Title(label)
-            if previous.map({ title.repeats($0) }) != true { previous = title }
-            let key = previous?.identity ?? title.identity
-            if firstOccurrence[key] == nil { firstOccurrence[key] = page }
-            guard end < data.lines.count, first.box.midY > data.height * (1 - PageFurniture.bandShare) else { continue }
-            repeats[key, default: []].append((page, end, first.box.midY / data.height))
+            let key: String
+            // A lost space can make a repeat fail the chapter rule even
+            // though its normalized title matches a known opening.
+            if firstOccurrence[title.identity] != nil || HeadingChapters.standard.kind(of: label) != nil {
+                if previous.map({ title.repeats($0) }) != true { previous = title }
+                key = previous?.identity ?? title.identity
+                if firstOccurrence[key] == nil { firstOccurrence[key] = page }
+            } else {
+                // A book title may be split across observations. Require a
+                // compact row and some separation even when Vision inflates
+                // the glyph box. Never remove a full-width continuation.
+                guard end < data.lines.count,
+                      data.lines[end - 1].box.maxX - first.box.minX < data.width * 0.7,
+                      first.box.minY - data.lines[end].box.maxY >= first.box.height * 0.5 else { continue }
+                key = title.key
+                guard key.count >= 6 else { continue }
+            }
+            guard end < data.lines.count, first.box.midY > data.height * (1 - bandShare) else { continue }
+            rows[page] = Row(key: key, end: end, left: first.box.minX / data.width,
+                             right: data.lines[end - 1].box.maxX / data.width, y: first.box.midY / data.height,
+                             isolated: first.box.minY - data.lines[end].box.maxY >= first.box.height)
         }
-        for (key, group) in repeats where group.count >= 3 {
-            let center = group.map(\.y).sorted()[group.count / 2]
-            let aligned = group.filter { abs($0.y - center) < 0.01 }
-            guard aligned.count >= 3 else { continue }
-            for row in aligned where row.page != firstOccurrence[key] {
-                dropped[row.page].formUnion(0..<row.end)
+        for (page, row) in rows where page != firstOccurrence[row.key] {
+            let chapter = firstOccurrence[row.key] != nil
+            var matches = 0
+            for i in (page - window)...(page + window) where i != page {
+                guard let other = rows[i] else { continue }
+                let aligned = abs(other.y - row.y) < 0.01
+                let sameEdge = abs(other.left - row.left) < 0.03 || abs(other.right - row.right) < 0.03
+                if !chapter {
+                    // Two isolated copies corroborate a less distinct book title.
+                    guard other.key == row.key, aligned, sameEdge, other.isolated else { continue }
+                } else if other.key == row.key {
+                    // A skewed scan can move the entire row down in the top band.
+                    guard aligned || (row.isolated && other.isolated && sameEdge) else { continue }
+                } else {
+                    // Short chapters may have just one repeat of the opener.
+                    // Require the same running-head position on two like-sided pages.
+                    guard firstOccurrence[other.key] != nil, firstOccurrence[other.key] != i,
+                          (page - i).isMultiple(of: 2), aligned, sameEdge,
+                          row.isolated, other.isolated else { continue }
+                }
+                matches += 1
+                if matches == slotRepeats {
+                    dropped[page].formUnion(0..<row.end)
+                    break
+                }
             }
         }
     }
