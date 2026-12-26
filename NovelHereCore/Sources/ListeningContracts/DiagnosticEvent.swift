@@ -445,6 +445,8 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         /// mixes with any app's, 2 primary audio (music, a video); `seconds` since the
         /// interruption began; `attempt` is the one-based check number.
         case otherAudioChecked
+        /// Session decisions. Same audio codes as otherAudioChecked, independent of interruption retries.
+        case audioBeforeActivation, audioAfterActivation, audioClaimChecked, otherAudioStopHint
         /// The book goes on together with the app that interrupted it: `seconds` since the
         /// interruption began, `attempt` is the one-based check number.
         case rejoinedOtherAudio
@@ -494,7 +496,11 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
             public let category: DiagnosticLabel
             public let mode: DiagnosticLabel
             public let options: UInt
-            public init(category: String, mode: String, options: UInt) {
+            public let otherPlaying: Bool?
+            public let primaryPlaying: Bool?
+            public init(category: String, mode: String, options: UInt, otherPlaying: Bool? = nil, primaryPlaying: Bool? = nil) {
+                self.otherPlaying = otherPlaying
+                self.primaryPlaying = primaryPlaying
                 self.category = DiagnosticLabel(orHashOf: category)
                 self.mode = DiagnosticLabel(orHashOf: mode)
                 self.options = options

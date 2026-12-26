@@ -130,6 +130,24 @@ import Testing
         #expect(entries(harness, .sessionActivated).last?.mixes == true)
     }
 
+    @Test(arguments: [OtherAudio.none, .mixable, .primary])
+    func traceAudioChangeWithoutChangingTheDecision(after: OtherAudio) async throws {
+        let harness = try await playing()
+        await harness.coordinator.pause()
+        await harness.advance(by: 8)
+        harness.session.hold()
+        let play = Task { @MainActor in try await harness.coordinator.play() }
+        await harness.waitUntil { harness.session.heldCount == 1 }
+        harness.session.setOtherAudio(after)
+        harness.session.release()
+        _ = try await play.value
+        #expect(entries(harness, .audioAfterActivation).last?.code == after.rawValue)
+        #expect(harness.coordinator.isMixing == (after != .none))
+        let reads = harness.session.otherAudioReads
+        await harness.advance(by: 6)
+        #expect(harness.session.otherAudioReads == reads)
+    }
+
     @Test func musicPausedByExclusiveActivationLeavesTheBookExclusive() async throws {
         let harness = try await playing()
         await harness.coordinator.pause()

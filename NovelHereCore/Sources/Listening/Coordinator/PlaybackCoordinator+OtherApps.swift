@@ -96,7 +96,7 @@ extension PlaybackCoordinator {
 
     func activateSession(start: SessionStart = .automatic) async throws(PlaybackError) {
         let mixes = switch start {
-        case .automatic: await sharing().mixes
+        case .automatic: await sharing(.audioBeforeActivation).mixes
         case .rejoin: true
         case .exclusiveFirst: false
         }
@@ -122,10 +122,16 @@ extension PlaybackCoordinator {
         if start != .rejoin { interruptedSince = nil }
     }
 
+    private func checkedAudio(_ event: LifecycleDiagnostic.Event) async -> OtherAudio {
+        let other = await dependencies.session.otherAudio()
+        record(event, code: other.rawValue, mixes: isMixing)
+        return other
+    }
+
     /// Exclusive activation may already have paused the other app. Only switch
     /// if it is still audible. A refused exclusive start may already be mixing.
     func mixAfterRequestedStart() async throws(PlaybackError) {
-        guard !isMixing, await dependencies.session.otherAudio() != .none else { return }
+        guard !isMixing, await checkedAudio(.audioAfterActivation) != .none else { return }
         do throws(PlaybackError) {
             try await activateSession(mixing: true)
         } catch {
@@ -164,9 +170,9 @@ extension PlaybackCoordinator {
         }
     }
 
-    private func sharing() async -> SessionSharing {
+    private func sharing(_ event: LifecycleDiagnostic.Event) async -> SessionSharing {
         SessionSharing(
-            isAllowed: preferences.playsWithOtherApps, other: await dependencies.session.otherAudio(),
+            isAllowed: preferences.playsWithOtherApps, other: await checkedAudio(event),
             isInBackground: isInBackground, isMixing: isMixing, isInterrupted: interruptedSince != nil)
     }
 
@@ -188,7 +194,7 @@ extension PlaybackCoordinator {
     func claimAudioIfAlone(interruptionEnded: Bool = false) async {
         claimDeadline = nil
         guard isMixing, lifecycle.phase == .playing else { return }
-        var sharing = await sharing()
+        var sharing = await sharing(.audioClaimChecked)
         if interruptionEnded { sharing.isInBackground = false }
         guard !sharing.mixes else { return }
         do throws(PlaybackError) {

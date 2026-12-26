@@ -92,6 +92,7 @@ extension PlaybackCoordinator {
                 retrySoonAfterRouteChange()
             }
         case .otherAudioStopped:
+            record(.otherAudioStopHint, mixes: isMixing)
             claimAudioSoon()
         case .mediaServicesReset:
             record(.mediaServicesReset, route: await dependencies.session.route())

@@ -6,9 +6,7 @@ import Testing
 import UIKit
 @testable import NovelHere
 
-/// The Home Screen icon's menu (decision 78): Continue Listening and Sleep Timer while
-/// "Audiobook Continue" has a book to play, with that book's title (the active listening
-/// progress, else the book read last: decision 91); nothing otherwise.
+/// The menu names the same book that Continue selects.
 struct HomeScreenMenuTests {
     private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
@@ -69,15 +67,13 @@ struct HomeScreenMenuTests {
         #expect(menu(open: "b", active: "a", positions)?.bookTitle == "Alpha")
     }
 
-    /// With no active progress (stopped, ended), the book read last is named, not the one
-    /// listened to last.
-    @Test func withNoActiveListeningTheBookReadLastIsNamed() {
+    @Test func savedListeningIsNamedBeforeReading() {
         let positions = [
             "a": BookPositions(
                 reading: saved("a", .reading, minutes: 5), listening: saved("a", .listening, minutes: 30)),
             "b": BookPositions(reading: saved("b", .reading, minutes: 20)),
         ]
-        #expect(menu(open: "a", positions)?.bookTitle == "天才俱乐部")
+        #expect(menu(open: "a", positions)?.bookTitle == "Alpha")
     }
 
     /// A book only read, never listened to, is what Continue plays: the actions show.
@@ -108,14 +104,11 @@ struct HomeScreenMenuTests {
         #expect(menu(active: "gone", positions) == nil)
     }
 
-    /// Only listening positions and no active progress (an ended book never read, nothing
-    /// open): nothing to continue.
-    @Test func listeningPositionsAloneHaveNoActions() {
+    @Test func listeningPositionsAloneOfferContinue() {
         let positions = ["a": BookPositions(listening: saved("a", .listening, minutes: 10))]
-        #expect(menu(positions) == nil)
+        #expect(menu(positions)?.bookTitle == "Alpha")
     }
 
-    /// The items: Continue Listening first, then Sleep Timer, with their types and subtitles.
     @Test func theItemsAreContinueThenSleepTimer() {
         let items = HomeScreenMenu(bookTitle: "Alpha", sleepMinutes: 15).shortcutItems
         #expect(items.map(\.type) == HomeScreenAction.allCases.map(\.rawValue))

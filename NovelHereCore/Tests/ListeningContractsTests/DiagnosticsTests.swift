@@ -169,6 +169,21 @@ import TTSControl
         }
     }
 
+    @Test func sessionSignalsSurviveExportAndOlderEntriesRemainReadable() throws {
+        typealias Configuration = LifecycleDiagnostic.SessionOperation.Configuration
+        let before = Configuration(category: "Playback", mode: "Default", options: 0,
+                                   otherPlaying: false, primaryPlaying: false)
+        let after = Configuration(category: "Playback", mode: "Default", options: 1,
+                                  otherPlaying: true, primaryPlaying: false)
+        var entry = LifecycleDiagnostic(.sessionOperation)
+        entry.sessionOperation = .init(stage: .activate, before: before, after: after, applicationState: 0, error: nil)
+        let data = try JSONEncoder().encode(entry)
+        #expect(try JSONDecoder().decode(LifecycleDiagnostic.self, from: data) == entry)
+        let old = Configuration(category: "Playback", mode: "Default", options: 0)
+        let oldData = try JSONEncoder().encode(old)
+        #expect(try JSONDecoder().decode(Configuration.self, from: oldData).primaryPlaying == nil)
+    }
+
     @Test func engineStartKeepsErrorCodesWithoutDescriptions() throws {
         let cause = NSError(domain: NSOSStatusErrorDomain, code: 42,
                             userInfo: [NSLocalizedDescriptionKey: "private device name"])

@@ -31,7 +31,8 @@ public struct SystemAudioSession: AudioSessionControlling {
     private typealias Operation = LifecycleDiagnostic.SessionOperation
 
     private static func configuration(_ session: AVAudioSession) -> Operation.Configuration {
-        .init(category: session.category.rawValue, mode: session.mode.rawValue, options: session.categoryOptions.rawValue)
+        .init(category: session.category.rawValue, mode: session.mode.rawValue, options: session.categoryOptions.rawValue,
+              otherPlaying: session.isOtherAudioPlaying, primaryPlaying: session.secondaryAudioShouldBeSilencedHint)
     }
 
     public func activate(mixesWithOthers: Bool, diagnostics: any DiagnosticsSink) async throws(AudioSessionError) {

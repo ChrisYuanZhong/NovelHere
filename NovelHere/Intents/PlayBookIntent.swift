@@ -35,7 +35,13 @@ struct PlayBookIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
         let bookID = book?.id
         let start = start
         try await startingAudio(provider, intent: .playBook) { services, retryingRefusal throws(IntentFailure) in
-            let plan = try PlayPlan(book: bookID, start: start, openBookID: services.coordinator.snapshot.book?.bookID)
+            let plan: PlayPlan
+            if let bookID {
+                plan = PlayPlan(book: bookID, start: start, openBookID: services.coordinator.snapshot.book?.bookID)
+            } else {
+                let progress = try await ContinueListeningIntent.plan(services)
+                plan = PlayPlan(progress: progress, start: start)
+            }
             return try await plan.run(services, retryingRefusal: retryingRefusal)
         }
         return .result()

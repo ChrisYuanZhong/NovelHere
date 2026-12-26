@@ -26,9 +26,7 @@ struct SetBookPlaybackIntent: SetValueIntent, AudioPlaybackIntent {
     func perform() async throws -> some IntentResult {
         defer { provider.refreshBookControl(expected: value) }
         try await startingAudio(provider, intent: .controlToggle) { services, retryingRefusal throws(IntentFailure) in
-            try await IntentFailure.command { () async throws(PlaybackError) in
-                try await services.coordinator.togglePlayPause(retryingRefusal: retryingRefusal)
-            }
+            try await TogglePlayPauseIntent.toggle(services, retryingRefusal: retryingRefusal)
         }
         return .result()
     }

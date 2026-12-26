@@ -2,11 +2,8 @@ import Foundation
 import Listening
 import ListeningCoordinator
 
-/// What PLAN 8's `PlayBook` does with its parameters. "Continue" with no book plays the
-/// book open for listening from its playhead (the launch opens the one listened to last,
-/// PLAN 7); a book that is not the open one, or a start other than 继续, is opened there
-/// first (`PlaybackCoordinator.open`, which never plays by itself), then played. 继续 is the
-/// listening position, else the reading progress (decision 68: `OpenPosition.resume`).
+/// Explicit book selections take priority. With no selection, use the same
+/// progress as Continue, honoring a requested chapter or book start.
 nonisolated struct PlayPlan: Equatable {
     struct Opening: Equatable {
         var bookID: String
@@ -16,13 +13,15 @@ nonisolated struct PlayPlan: Equatable {
     /// The book to open first, and where; nil plays the open book from where it is.
     var opening: Opening?
 
-    /// - Parameters:
-    ///   - book: the book the intent names; nil for the current one.
-    ///   - openBookID: the book open in the coordinator, if any.
-    /// - Throws: `.playback(.noBookOpen)` when no book is named and none is open: nothing is
-    ///   guessed, so nothing is bought for a book the listener did not ask for.
-    init(book: String?, start: PlayFromOption, openBookID: String?) throws(IntentFailure) {
-        guard let target = book ?? openBookID else { throw .playback(.noBookOpen) }
+    init(progress: ContinuePlan, start: PlayFromOption) {
+        if start == .whereLeftOff {
+            opening = progress.opening.map { Opening(bookID: $0.bookID, position: $0.openPosition) }
+        } else {
+            opening = Opening(bookID: progress.bookID, position: start.openPosition)
+        }
+    }
+
+    init(book target: String, start: PlayFromOption, openBookID: String?) {
         if target == openBookID, start == .whereLeftOff {
             opening = nil
         } else {

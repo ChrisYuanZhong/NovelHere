@@ -8,7 +8,7 @@ import OSLog
 
 /// "Audiobook Continue" / "听书继续" (requests-4 decision 21): App Shortcut 1, with nothing
 /// to choose, so "Hey Siri, Audiobook continue" works with no setup. Plays the active
-/// listening progress, else the book read last from where it was read (`ContinuePlan`,
+/// listening progress, then saved listening, then reading progress (`ContinuePlan`,
 /// decision 91). Works from a terminated app: the launch reopens the active listening
 /// progress, and audio is started inside the intent (PLAN 7). Returns once playback is
 /// committed. To pick a book, the Shortcuts app has "Audiobook Play Book" (`PlayBookIntent`).
@@ -58,7 +58,7 @@ extension ContinuePlan {
     fileprivate var logText: String {
         switch opening?.start {
         case nil: "the open book \(bookID) where it is"
-        case .listening?: "book \(bookID), the active listening, from its listening position"
+        case .listening?: "book \(bookID), from its listening position"
         case .reading(let place)?: "book \(bookID) from its reading position (chapter \(place.chapterIndex))"
         }
     }
