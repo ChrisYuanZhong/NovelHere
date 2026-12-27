@@ -274,10 +274,14 @@ public actor BookLibrary: BookTextSource {
             return .duplicate(of: existing)
         }
         try Self.checkCancellation()
-        let source = try OpenedSource.open(
-            url, as: facts.format, title: options.title, txtEncoding: options.txtEncoding,
-            chapterRules: options.chapterRules, ocr: try options.scan?.validatedSettings(hash: facts.sha256, progress: progress),
-            offerRecognition: options.scan == nil)
+        let source: OpenedSource
+        if let settings = try options.scan?.validatedSettings(hash: facts.sha256, progress: progress) {
+            source = try await OpenedSource.scan(url, title: options.title, settings: settings)
+        } else {
+            source = try OpenedSource.open(
+                url, as: facts.format, title: options.title, txtEncoding: options.txtEncoding,
+                chapterRules: options.chapterRules, offerRecognition: options.scan == nil)
+        }
         let bookID = UUID().uuidString
         let staged = try BookStaging(layout: layout, progress: progress)
             .stage(source, bookID: bookID, copying: url, sourceHash: facts.sha256)

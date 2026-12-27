@@ -141,7 +141,7 @@ struct Reflow {
 
         func feed(_ placed: Placed, ordinal: Int, indentExempt: Bool) {
             if let current = draft {
-                let forced = breaksBefore.contains(ordinal) || current.isLong || placed.startsHeading
+                let forced = placed.line.tableRow == true || current.last.line.tableRow == true || breaksBefore.contains(ordinal) || current.isLong || placed.startsHeading
                     || (current.startsHeading && !Self.continuesPrintedLine(current.last, with: placed))
                 if forced || breaks(between: current.last, and: placed, indentExempt: indentExempt, list: current.list) {
                     finishReleasingNotes()

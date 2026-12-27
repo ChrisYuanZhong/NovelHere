@@ -243,65 +243,94 @@ public final class PDFBook: BookSource {
         }
     }
 
-    /// Every page's lines.
-    /// - Throws: `CancellationError`, `BookImportError.tooLong` past `maxCharacters` or
-    ///   `maxLines`, or `.malformed` when a batch's document does not open again or a page
-    ///   is not returned.
-    private func readPages() throws -> [PDFPageText] {
-        let count = pageCount
-        let checkpoint = try ocr.map { try PDFOCRCheckpoint(settings: $0, pageCount: count) }
+    /// The async import can use Vision's document request. Keep at most one
+    /// candidate bitmap alive, and checkpoint the final reading order.
+    public static func recognizing(url: URL, ocr: PDFOCRSettings) async throws -> PDFBook {
+        guard #available(iOS 26, macOS 26, *) else { return try PDFBook(url: url, ocr: ocr) }
+        let book = try PDFBook(url: url, limits: Limits(), ocr: ocr)
+        let checkpoint = try PDFOCRCheckpoint(settings: ocr, pageCount: book.pageCount)
         var pages: [PDFPageText] = []
-        pages.reserveCapacity(count)
-        var characters = 0
-        var lines = 0
-        var start = 0
-        while start < count {
-            // Pages read through this document: up to `pagesPerDocument`, fewer once it has
-            // given out `charactersPerDocument`.
-            // A document that no longer opens, or a page it does not return, would lose text:
-            // the import fails with the reason instead of going on with pages left blank.
-            let read = try autoreleasepool { () throws -> [PDFPageText] in
-                var opened: PDFDocument?
-                var batch: [PDFPageText] = []
-                var batchCharacters = 0
-                // Native pages share a document. End the batch immediately after a
-                // scan so PDFKit releases its decoded image before the next scan.
-                for index in start..<min(start + Self.pagesPerDocument, count) {
-                    try Task.checkCancellation()
-                    // PDFKit's text objects are autoreleased: drained page by page.
-                    let page = try autoreleasepool { () throws -> PDFPageText in
-                        if let saved = try checkpoint?.page(at: index) { return saved }
-                        if opened == nil { opened = Self.openDocument(data) }
-                        guard let document = opened, !document.isLocked else {
-                            throw BookImportError.malformed("PDF could not be opened again at page \(index + 1)")
-                        }
-                        guard let page = document.page(at: index) else {
-                            throw BookImportError.malformed("page \(index + 1) unreadable")
-                        }
-                        var text = PDFPageReader.read(page, index: index)
-                        if let ocr, ocr.needsRecognition(text) {
-                            text = try PDFOCRReader.read(page, index: index, settings: ocr)
-                        }
-                        try Task.checkCancellation()
-                        try checkpoint?.save(text)
-                        return text
-                    }
-                    let pageCharacters = page.lines.reduce(0) { $0 + $1.text.utf16.count }
-                    characters += pageCharacters
-                    lines += page.lines.count
-                    guard characters <= limits.characters, lines <= limits.lines else {
-                        throw BookImportError.tooLong
-                    }
-                    ocr?.progress(index + 1, count)
-                    batch.append(page)
-                    batchCharacters += pageCharacters
-                    if page.recognized || batchCharacters >= Self.charactersPerDocument { break }
-                }
-                return batch
+        var characters = 0, lines = 0
+        while pages.count < book.pageCount {
+            var image: CGImage?
+            var batch = try book.readBatch(start: pages.count, checkpoint: checkpoint,
+                                           characters: &characters, lines: &lines) { image = $0 }
+            if let image, let last = batch.indices.last {
+                let originalCount = batch[last].lines.reduce(0) { $0 + $1.text.utf16.count }
+                batch[last] = await OCRTable.read(batch[last], image: image, language: ocr.language)
+                try Task.checkCancellation()
+                characters += batch[last].lines.reduce(0) { $0 + $1.text.utf16.count } - originalCount
+                guard characters <= book.limits.characters else { throw BookImportError.tooLong }
+                try checkpoint.save(batch[last])
+                ocr.progress(batch[last].index + 1, book.pageCount)
             }
-            pages += read
-            start += read.count
+            pages += batch
+        }
+        try PDFOCRReader.normalizeBody(in: &pages)
+        let result = try PDFAnalysis.analyze(pages: pages, outline: book.outline)
+        try Task.checkCancellation()
+        book.contents.withLock { $0 = .done(result) }
+        return book
+    }
+
+    private func readPages() throws -> [PDFPageText] {
+        let checkpoint = try ocr.map { try PDFOCRCheckpoint(settings: $0, pageCount: pageCount) }
+        var pages: [PDFPageText] = []
+        var characters = 0, lines = 0
+        while pages.count < pageCount {
+            let batch = try readBatch(start: pages.count, checkpoint: checkpoint, characters: &characters, lines: &lines)
+            pages += batch
         }
         return pages
+    }
+
+    private func readBatch(start: Int, checkpoint: PDFOCRCheckpoint?, characters: inout Int, lines: inout Int,
+                           tableImage: ((CGImage) -> Void)? = nil) throws -> [PDFPageText] {
+        let count = pageCount
+        // Pages read through this document: up to `pagesPerDocument`, fewer once it has
+        // given out `charactersPerDocument`.
+        // A document that no longer opens, or a page it does not return, would lose text:
+        // the import fails with the reason instead of going on with pages left blank.
+        return try autoreleasepool { () throws -> [PDFPageText] in
+            var opened: PDFDocument?
+            var batch: [PDFPageText] = []
+            var batchCharacters = 0
+            // Native pages share a document. End the batch immediately after a
+            // scan so PDFKit releases its decoded image before the next scan.
+            for index in start..<min(start + Self.pagesPerDocument, count) {
+                try Task.checkCancellation()
+                var pending: CGImage?
+                // PDFKit's text objects are autoreleased: drained page by page.
+                let page = try autoreleasepool { () throws -> PDFPageText in
+                    if let saved = try checkpoint?.page(at: index) { return saved }
+                    if opened == nil { opened = Self.openDocument(data) }
+                    guard let document = opened, !document.isLocked else {
+                        throw BookImportError.malformed("PDF could not be opened again at page \(index + 1)")
+                    }
+                    guard let page = document.page(at: index) else {
+                        throw BookImportError.malformed("page \(index + 1) unreadable")
+                    }
+                    var text = PDFPageReader.read(page, index: index)
+                    if let ocr, ocr.needsRecognition(text) {
+                        text = try PDFOCRReader.read(page, index: index, settings: ocr) { pending = $0 }
+                    }
+                    try Task.checkCancellation()
+                    if let pending, let tableImage { tableImage(pending) }
+                    else { try checkpoint?.save(text) }
+                    return text
+                }
+                let pageCharacters = page.lines.reduce(0) { $0 + $1.text.utf16.count }
+                characters += pageCharacters
+                lines += page.lines.count
+                guard characters <= limits.characters, lines <= limits.lines else {
+                    throw BookImportError.tooLong
+                }
+                if pending == nil || tableImage == nil { ocr?.progress(index + 1, count) }
+                batch.append(page)
+                batchCharacters += pageCharacters
+                if page.recognized || batchCharacters >= Self.charactersPerDocument { break }
+            }
+            return batch
+        }
     }
 }

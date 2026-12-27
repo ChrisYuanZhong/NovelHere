@@ -72,6 +72,7 @@ struct PDFTextLine: Sendable, Hashable, Codable {
     /// the cap.
     var dropCap: PDFBox?
     var recognitionConfidence: Float?
+    var tableRow: Bool?
 
     init(text: String, box: PDFBox, spans: [PDFTextSpan], size: Double? = nil, dropCap: PDFBox? = nil) {
         self.text = text

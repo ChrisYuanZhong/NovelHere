@@ -24,6 +24,21 @@ struct OpenedSource: Sendable {
     let txtDecoding: TXTDecoding?
     var recognized = false
 
+    static func scan(_ url: URL, title: String?, settings: PDFOCRSettings) async throws(BookImportFailure) -> OpenedSource {
+        do {
+            let book = try await PDFBook.recognizing(url: url, ocr: settings)
+            var source = OpenedSource(book: book, format: .pdf, title: title)
+            source.recognized = true
+            return source
+        } catch PDFOCRError.page(let index) {
+            throw .recognitionFailed(page: index + 1)
+        } catch PDFOCRError.storage {
+            throw .storage
+        } catch {
+            throw refusal(error, of: url, as: .pdf)
+        }
+    }
+
     /// - Parameters:
     ///   - title: replaces the book's own title (the book's metadata, the file name); nil
     ///     keeps it.
@@ -33,7 +48,7 @@ struct OpenedSource: Sendable {
     ///     RTF, HTML and Markdown.
     static func open(
         _ url: URL, as format: BookFormat, title: String?, txtEncoding: String.Encoding?, chapterRules: [ChapterRule],
-        ocr: PDFOCRSettings? = nil, offerRecognition: Bool = true
+        offerRecognition: Bool = true
     ) throws(BookImportFailure) -> OpenedSource {
         switch format {
         case .epub:
@@ -56,18 +71,7 @@ struct OpenedSource: Sendable {
         case .pdf:
             let book: PDFBook
             do {
-                if let ocr {
-                    book = try PDFBook(url: url, ocr: ocr)
-                    try Task.checkCancellation()
-                    var source = OpenedSource(book: book, format: .pdf, title: title)
-                    source.recognized = true
-                    return source
-                }
                 book = try PDFBook(url: url)
-            } catch PDFOCRError.page(let index) {
-                throw .recognitionFailed(page: index + 1)
-            } catch PDFOCRError.storage {
-                throw .storage
             } catch {
                 throw refusal(error, of: url, as: .pdf)
             }

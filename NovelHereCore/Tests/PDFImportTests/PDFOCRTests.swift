@@ -110,7 +110,7 @@ import Testing
         }
     }
 
-    @Test func canceledImportRetainsCompletedPagesForResume() async throws {
+    @Test(arguments: [true, false]) func canceledImportRetainsCompletedPagesForResume(asyncImport: Bool) async throws {
         let writer = try PDFWriter()
         for _ in 0..<3 {
             writer.beginPage()
@@ -123,7 +123,12 @@ import Testing
             let settings = PDFOCRSettings(directory: directory, language: nil, progress: { completed, _ in
                 if completed == 1 { withUnsafeCurrentTask { $0?.cancel() } }
             })
-            let canceled = await Task { Result { try PDFBook(url: url, ocr: settings) } }.value
+            let canceled = await Task { () -> Result<PDFBook, Error> in
+                do {
+                    if asyncImport { return .success(try await PDFBook.recognizing(url: url, ocr: settings)) }
+                    return .success(try PDFBook(url: url, ocr: settings))
+                } catch { return .failure(error) }
+            }.value
             #expect(throws: CancellationError.self) { _ = try canceled.get() }
             #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("ocr-page-0.json").path))
             #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("ocr-page-1.json").path))

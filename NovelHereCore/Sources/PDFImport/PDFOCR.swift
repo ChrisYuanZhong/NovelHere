@@ -100,7 +100,8 @@ enum PDFOCRReader {
         return image
     }
 
-    static func read(_ page: PDFPage, index: Int, settings: PDFOCRSettings, image: Data? = nil) throws -> PDFPageText {
+    static func read(_ page: PDFPage, index: Int, settings: PDFOCRSettings, image: Data? = nil,
+                     tableImage: ((CGImage) -> Void)? = nil) throws -> PDFPageText {
         try Task.checkCancellation()
         let bitmap: CGImage
         if let image {
@@ -166,6 +167,7 @@ enum PDFOCRReader {
                 lines.append(line)
             }
         }
+        if let tableImage, OCRTable.candidate(lines, width: width) { tableImage(bitmap) }
         return PDFPageText(index: index, width: width, height: height, lines: lines, recognized: true)
     }
 }
