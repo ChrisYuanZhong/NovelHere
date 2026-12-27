@@ -13,6 +13,8 @@ extension PlaybackCoordinator {
         let time = now
         let start: SessionStart = switch input {
         case .rejoin: .rejoin
+        case .system(.interruptionEnded): .systemResume
+        case .play where requestedPlay == nil && activationRetry?.purpose == .resume: .systemResume
         case .play where requestedPlay != nil: await requestedSessionStart(at: time, remote: requestedPlay?.remoteCode != nil)
         default: .automatic
         }
@@ -33,7 +35,7 @@ extension PlaybackCoordinator {
             throw error
         }
         if lifecycle.phase.isQuiet, isInBackground { mayHaveBeenSuspended = true }
-        if lifecycle.phase != .playing { claimDeadline = nil }
+        if lifecycle.phase != .playing { pendingClaim = nil }
         publishKeepAlive()
     }
 

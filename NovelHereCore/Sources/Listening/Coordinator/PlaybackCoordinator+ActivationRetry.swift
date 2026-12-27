@@ -65,6 +65,8 @@ struct ActivationRetry {
     /// brings a retry sooner (a resume's). A resume's retries a play takes over stay a
     /// resume's.
     let purpose: Purpose
+    /// Only a system-recommended resume permits reclaiming controls in the background.
+    var reclaimAfterResume = false
     /// When the first activation failed (listening clock).
     let since: TimeInterval
     /// When the retries are due (listening clock), in order.
@@ -109,6 +111,7 @@ struct ActivationRetry {
     mutating func takeOver(for request: PlayRequest, error: PlaybackError, now: TimeInterval) -> PlayRequest? {
         let superseded = play
         play = request
+        reclaimAfterResume = false
         self.error = error
         due = (due + Purpose.play.schedule.map { now + $0 }).sorted()
         givesUpAt = max(givesUpAt, now + Purpose.play.window)
@@ -255,8 +258,12 @@ extension PlaybackCoordinator {
             try await perform(.play, requestedPlay: retry.play)
         } catch {
             activationAttempt = 0
-            // A Pause was given meanwhile: it ends the retries at its turn.
-            guard error != .gaveWay else { return }
+            // A queued Pause ends an explicit Play at its turn. An unsafe output
+            // cancels an automatic resume even if no disconnect event arrives.
+            if error == .gaveWay {
+                if retry.play == nil { await cancelActivationRetry() }
+                return
+            }
             retry.error = error
             guard Self.refusedToStartPlaying(error) else {
                 await giveUpActivationRetry(retry)
@@ -283,7 +290,9 @@ extension PlaybackCoordinator {
         await endActivationRetryTask()
         lastError = nil
         switch retry.purpose {
-        case .resume: await resumeAfterInterruption(forPlay: retry.play != nil)
+        case .resume:
+            await resumeAfterInterruption(forPlay: retry.play != nil)
+            if retry.reclaimAfterResume { claimAudioSoon(interruptionEnded: true) }
         case .play:
             // A change of pronunciations saved while the play was retried let go of the
             // chapters and read nothing, since nobody listened then (`receive`). Playback

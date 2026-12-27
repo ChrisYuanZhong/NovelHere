@@ -354,7 +354,7 @@ public final class PlaybackCoordinator {
     /// Retained after the check finishes, for the system's later resumption notification.
     var mayResumeOnSpeaker = false
     /// When a book that mixes takes the output for itself, unless another app is heard then.
-    var claimDeadline: TimeInterval?
+    var pendingClaim: (deadline: TimeInterval, interruptionEnded: Bool)?
     /// An existing item gets no second started event. Confirm that its samples advance.
     var positionBeforeResume: RenderPosition?
     var isInBackground = false

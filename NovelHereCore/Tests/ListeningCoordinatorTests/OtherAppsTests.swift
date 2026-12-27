@@ -471,6 +471,66 @@ import Testing
         #expect(harness.tasks.held.isEmpty)
     }
 
+    @Test(arguments: [false, true])
+    func headphonesLostDuringSystemResume(retrying: Bool) async throws {
+        let harness = try await playing()
+        harness.session.setRoute(AudioRoute(ports: [.bluetoothA2DP]))
+        await harness.coordinator.handle(.routeChanged(.other))
+        harness.session.setSpeechDeferred(true)
+        await harness.coordinator.handle(.interruptionBegan())
+        harness.session.setSpeechDeferred(false)
+        if retrying {
+            harness.session.fail(with: .activationFailed(code: PlaybackCoordinator.cannotStartPlayingCode))
+            await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+            harness.session.fail(with: nil)
+        }
+        harness.renderer.clearCalls()
+        harness.session.hold()
+        let task = Task { @MainActor in
+            if retrying { await harness.advance(by: 0.5) }
+            else { await harness.coordinator.handle(.interruptionEnded(shouldResume: true)) }
+        }
+        await harness.waitUntil { harness.session.heldCount == 1 }
+        harness.session.setRoute(AudioRoute(ports: [.speaker]))
+        harness.session.release()
+        await task.value
+        #expect(!harness.renderer.calls.contains(.play))
+        #expect(harness.coordinator.snapshot.state == .paused)
+        #expect(harness.coordinator.snapshot.lastError == nil)
+        #expect(harness.coordinator.activationRetry == nil)
+    }
+
+    @Test func delayedSystemResumeStillChecksForOtherAudio() async throws {
+        let harness = try await beside()
+        harness.session.setSpeechDeferred(true)
+        await harness.coordinator.handle(.interruptionBegan())
+        harness.session.setSpeechDeferred(false)
+        harness.session.setOtherAudio(.none)
+        harness.session.fail(with: .activationFailed(code: PlaybackCoordinator.cannotStartPlayingCode))
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        harness.session.fail(with: nil)
+        await harness.advance(by: 0.5)
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(harness.coordinator.isMixing)
+        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
+        #expect(!harness.coordinator.isMixing)
+        #expect(entries(harness, .audioClaimed).count == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func backgroundTransitionDuringRecovery(recommended: Bool) async throws {
+        let harness = try await beside()
+        await harness.coordinator.handle(.enteredForeground)
+        harness.session.setOtherAudio(.none)
+        if recommended { await harness.coordinator.handle(.interruptionEnded(shouldResume: true)) }
+        await harness.coordinator.handle(.otherAudioStopped)
+        await harness.advance(by: 1)
+        await harness.coordinator.handle(.enteredBackground)
+        await harness.advance(by: PlaybackCoordinator.claimDelaySeconds - 1)
+        #expect(harness.coordinator.isMixing == !recommended)
+        #expect(harness.coordinator.snapshot.state == .playing)
+    }
+
     @Test func headphonesLostDuringActivationNeverRenderToSpeaker() async throws {
         let harness = try await playing()
         harness.session.setRoute(AudioRoute(ports: [.bluetoothA2DP]))
@@ -547,7 +607,7 @@ import Testing
         harness.session.setOtherAudio(.none)
         let published = harness.nowPlaying.infos.count
         await harness.coordinator.handle(.enteredForeground)
-        #expect(harness.coordinator.claimDeadline == nil)
+        #expect(harness.coordinator.pendingClaim == nil)
         #expect(harness.session.modes == [false, true, false])
         #expect(!harness.coordinator.isMixing)
         #expect(harness.coordinator.snapshot.state == .playing)
@@ -570,7 +630,7 @@ import Testing
     @Test func aGapBetweenTwoSongsKeepsTheMusic() async throws {
         let harness = try await beside()
         await harness.coordinator.handle(.enteredForeground)
-        #expect(harness.coordinator.claimDeadline == nil)
+        #expect(harness.coordinator.pendingClaim == nil)
         #expect(harness.coordinator.isMixing)
         harness.session.setOtherAudio(.none)
         await harness.coordinator.handle(.otherAudioStopped)
@@ -622,7 +682,7 @@ import Testing
         if otherResumed { harness.session.setOtherAudio(.primary) }
         await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
         #expect(harness.coordinator.isMixing == otherResumed)
-        #expect(harness.coordinator.claimDeadline == nil)
+        #expect(harness.coordinator.pendingClaim == nil)
         #expect(harness.coordinator.snapshot.state == .playing)
     }
 
@@ -646,7 +706,7 @@ import Testing
         harness.session.setOtherAudio(.primary)
         await harness.advance(by: PlaybackCoordinator.claimDelaySeconds)
         #expect(harness.session.modes == [false, true])
-        #expect(harness.coordinator.claimDeadline == nil)
+        #expect(harness.coordinator.pendingClaim == nil)
     }
 
     @Test func aRefusedClaimPlaysOn() async throws {

@@ -40,7 +40,7 @@ extension PlaybackCoordinator {
             let lasted = interruptedSince.map { now - $0 }
             let route = await dependencies.session.route()
             let unsafeOutput = preferences.playsWithOtherApps && lasted != nil
-                && (route.ports.isEmpty || (route.ports.contains(.speaker) && !mayResumeOnSpeaker))
+                && !safeResumeOutput(route)
             let shouldResume = !unsafeOutput && (recommended || resumesAnyway(lasted: lasted, route: route))
             record(.sessionInterruptionEnded, code: recommended ? 1 : shouldResume ? 2 : 0, seconds: lasted, route: route)
             interruptedSince = nil
@@ -57,11 +57,15 @@ extension PlaybackCoordinator {
                     reportFailedPlay(play.request, error: play.error)
                 }
             } catch {
+                if error == .gaveWay { return }
                 // `'!pla'` while the output moves (CarPlay): paused and ready, tried again
                 // shortly (for the play that asked, if one did); anything else is reported at
                 // once.
                 var retrying = false
-                if resumes { retrying = await beginActivationRetry(.resume, for: play?.request, after: error) }
+                if resumes {
+                    retrying = await beginActivationRetry(.resume, for: play?.request, after: error)
+                    if retrying { activationRetry?.reclaimAfterResume = recommended }
+                }
                 if !retrying {
                     lastError = error
                     if let play { reportFailedPlay(play.request, error: error) }
@@ -96,7 +100,9 @@ extension PlaybackCoordinator {
             }
         case .enteredBackground:
             isInBackground = true
-            claimDeadline = nil
+            // A system resume permits recovery in the background. A foreground
+            // silence hint alone does not.
+            if pendingClaim?.interruptionEnded == false { pendingClaim = nil }
             record(.enteredBackground)
             if lifecycle.phase.isQuiet { mayHaveBeenSuspended = true }
             // In the background a wait ends in the pause path after 60 s of silence.

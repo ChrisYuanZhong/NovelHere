@@ -38,7 +38,7 @@ extension PlaybackCoordinator {
 
     // MARK: - Activating
 
-    enum SessionStart { case automatic, rejoin, manualMix, remoteExclusive, exclusiveFirst }
+    enum SessionStart { case automatic, systemResume, rejoin, manualMix, remoteExclusive, exclusiveFirst }
 
     // A long background pause can prevent a mixed engine from restarting.
     // Compare once at activation. No timer or audio change while paused.
@@ -65,7 +65,7 @@ extension PlaybackCoordinator {
 
     func activateSession(start: SessionStart = .automatic) async throws(PlaybackError) {
         let mixes = switch start {
-        case .automatic: await sharing(.audioBeforeActivation).mixes
+        case .automatic, .systemResume: await sharing(.audioBeforeActivation).mixes
         case .rejoin, .manualMix: true
         case .remoteExclusive, .exclusiveFirst: false
         }
@@ -85,6 +85,13 @@ extension PlaybackCoordinator {
                   error == .sessionActivationFailed(code: Self.cannotInterruptOthersCode)
             else { throw error }
             try await activateSession(mixing: true)
+        }
+        // Activation may have moved headphones to the speaker before iOS delivers
+        // the disconnect notification. Check again before any automatic rendering.
+        if start == .systemResume, preferences.playsWithOtherApps,
+           !safeResumeOutput(await dependencies.session.route()) {
+            await deactivateSession()
+            throw .gaveWay
         }
         if start == .rejoin, !(await mayRejoin(on: dependencies.session.route())) {
             // Activation itself can move the output. Stop before starting the renderer.
@@ -155,7 +162,9 @@ extension PlaybackCoordinator {
     /// Recheck after a stop hint so a short gap between tracks keeps mixing.
     func claimAudioSoon(interruptionEnded: Bool = false) {
         guard interruptionEnded || !isInBackground, isMixing, lifecycle.phase == .playing else { return }
-        claimDeadline = now + Self.claimDelaySeconds
+        // A coincident silence hint must not downgrade a system resume.
+        if !interruptionEnded, pendingClaim?.interruptionEnded == true { return }
+        pendingClaim = (now + Self.claimDelaySeconds, interruptionEnded)
         armTimer()
     }
 
@@ -166,7 +175,7 @@ extension PlaybackCoordinator {
     ///   is over: the other app gave the output back, so the book may take it in the
     ///   background too.
     func claimAudioIfAlone(interruptionEnded: Bool = false) async {
-        claimDeadline = nil
+        pendingClaim = nil
         guard isMixing, lifecycle.phase == .playing else { return }
         var sharing = await sharing(.audioClaimChecked)
         if interruptionEnded { sharing.isInBackground = false }
@@ -193,10 +202,12 @@ extension PlaybackCoordinator {
 
     // MARK: - Going on beside the app that interrupted
 
-    /// Check again after activation because the audio route can change during the switch.
+    func safeResumeOutput(_ route: AudioRoute) -> Bool {
+        !route.ports.isEmpty && (mayResumeOnSpeaker || !route.ports.contains(.speaker))
+    }
+
     private func mayRejoin(on route: AudioRoute) async -> Bool {
-        guard !route.ports.isEmpty, !route.isTwoWay,
-              mayResumeOnSpeaker || !route.ports.contains(.speaker) else { return false }
+        guard safeResumeOutput(route), !route.isTwoWay else { return false }
         return !(await dependencies.session.shouldDeferSpeech())
     }
 

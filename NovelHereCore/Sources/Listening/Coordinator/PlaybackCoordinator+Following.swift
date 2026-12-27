@@ -313,7 +313,7 @@ extension PlaybackCoordinator {
     func armTimer() {
         let next = [
             boundaryDeadline, stayRefreshDeadline, graceDeadline, keepReadyDeadline, fade?.deadline, sleepTimer?.deadline,
-            traceDeadline, noticeDeadline, activationRetry?.deadline, claimDeadline,
+            traceDeadline, noticeDeadline, activationRetry?.deadline, pendingClaim?.deadline,
         ].compactMap { $0 }.min()
         guard next != armedDeadline else { return }
         timerTask?.cancel()
@@ -341,8 +341,8 @@ extension PlaybackCoordinator {
     }
 
     /// What `runDueWork` does inside the gate, in this order: a finished fade, the sleep
-    /// timer, the grace, the keep-ready window, an activation retry, a look for the audio of
-    /// the app that interrupted, taking the output back from other apps, the next boundary, the
+    /// timer, the grace, the keep-ready window, an activation retry, reclaiming the
+    /// output from other apps, the next boundary, the
     /// stay refresh, the startup trace's give-up, the notice's end.
     func performDueWork() async {
         let now = self.now
@@ -357,10 +357,8 @@ extension PlaybackCoordinator {
             try? await perform(.graceWindowElapsed)
         }
         if let deadline = activationRetry?.deadline, deadline <= now { await runDueActivationRetry() }
-        if let deadline = claimDeadline, deadline <= now {
-            // Entering background cancels foreground hints. Only a recommended
-            // interruption end can schedule a claim while already backgrounded.
-            await claimAudioIfAlone(interruptionEnded: isInBackground)
+        if let claim = pendingClaim, claim.deadline <= now {
+            await claimAudioIfAlone(interruptionEnded: claim.interruptionEnded)
         }
         if let deadline = boundaryDeadline, deadline <= now { await follow() }
         if let deadline = stayRefreshDeadline, deadline <= now { await refreshStay() }
